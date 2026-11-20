@@ -20,6 +20,7 @@ import '../../core/app_settings_service.dart';
 import '../../core/document_scanner_service.dart';
 import '../../core/file_converter_service.dart';
 import '../../platform/windows_file_dialog.dart';
+import '../document_studio/document_studio_screen.dart';
 
 /// Dedicated File Conversions & Offline Processing Studio Flow.
 /// Houses format transformations, in-app clip trimming & soundtrack extraction,
@@ -688,6 +689,25 @@ class _FileConverterFlowViewState extends State<FileConverterFlowView> {
             spacing: 8,
             runSpacing: 8,
             children: [
+              ElevatedButton.icon(
+                key: const Key('hero_open_document_studio_button'),
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (ctx) => const DocumentStudioScreen(),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.auto_stories_rounded, size: 16),
+                label: const Text('Open Document Studio', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF7C3AED),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                ),
+              ),
               ElevatedButton.icon(
                 key: const Key('hero_scanner_camera_button'),
                 onPressed: _addEmbeddedCameraPage,
