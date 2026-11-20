@@ -57,7 +57,7 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        titleSpacing: 4,
+        titleSpacing: 2,
         bottom: const PreferredSize(
           preferredSize: Size.fromHeight(1),
           child: Divider(height: 1, thickness: 1, color: Color(0xFFE5E7EB)),
@@ -83,7 +83,7 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
                 ],
               ),
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 4),
             const Flexible(
               child: Text(
                 'PeerLink',
@@ -91,7 +91,7 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
                 style: TextStyle(
                   color: Color(0xFF0F172A),
                   fontWeight: FontWeight.w700,
-                  fontSize: 15,
+                  fontSize: 14,
                   letterSpacing: -0.3,
                 ),
               ),
@@ -106,10 +106,20 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 IconButton(
+                  key: const Key('appbar_contextual_share_button'),
+                  icon: const Icon(Icons.share_rounded),
+                  tooltip: 'Share & Receive',
+                  padding: EdgeInsets.zero,
+                  visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
+                  onPressed: () => ContextualShareSheet.show(context),
+                ),
+                IconButton(
                   icon: const Icon(Icons.search_rounded),
                   tooltip: 'Search & Query',
                   padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                  visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
                   onPressed: () => widget.onNavigate?.call(4),
                 ),
                 IconButton(
@@ -117,28 +127,22 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
                   icon: const Icon(Icons.sync_rounded),
                   tooltip: 'Folder Sync & Backup',
                   padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                  visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
                   onPressed: () => widget.onNavigate?.call(3),
-                ),
-                IconButton(
-                  key: const Key('appbar_contextual_share_button'),
-                  icon: const Icon(Icons.share_rounded),
-                  tooltip: 'Share & Receive',
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                  onPressed: () => ContextualShareSheet.show(context),
                 ),
                 IconButton(
                   icon: const Icon(Icons.settings_outlined),
                   tooltip: 'Settings & Security',
                   padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                  visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
                   onPressed: () => widget.onNavigate?.call(5),
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 2),
         ],
       ),
       body: Column(

@@ -7,8 +7,11 @@ import '../design_system/components/contextual_share_sheet.dart';
 import '../design_system/components/floating_audio_mini_player.dart';
 import '../design_system/components/persistent_staged_tray.dart';
 import '../platform/android_node_bridge.dart';
+import '../features/home/home_dashboard.dart';
 import '../features/files/file_manager_home_screen.dart';
 import '../features/devices/devices_screen.dart';
+import '../features/shared/shared_hub_screen.dart';
+import '../features/transfers/transfer_center_screen.dart';
 import '../features/activity/activity_screen.dart';
 import '../features/spaces/spaces_screen.dart';
 import '../features/search/search_screen.dart';
@@ -18,7 +21,9 @@ import '../core/file_staging_service.dart';
 import '../core/quick_text_service.dart';
 
 class PeerLinkApp extends StatelessWidget {
-  const PeerLinkApp({super.key});
+  final int initialIndex;
+
+  const PeerLinkApp({super.key, this.initialIndex = 0});
 
   @override
   Widget build(BuildContext context) {
@@ -30,7 +35,7 @@ class PeerLinkApp extends StatelessWidget {
           debugShowCheckedModeBanner: false,
           theme: PeerLinkTheme.lightTheme,
           themeMode: ThemeMode.light,
-          home: const MainNavigationShell(),
+          home: MainNavigationShell(initialIndex: initialIndex),
         );
       },
     );
@@ -49,6 +54,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
   late int _currentIndex;
   DateTime? _lastBackPressTime;
   StreamSubscription<List<String>>? _sharedIntentSub;
+  bool _isSidebarExpanded = true;
 
   @override
   void initState() {
@@ -87,7 +93,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
   }
 
   void _navigateTo(int index) {
-    if (mounted && index >= 0 && index < 6) {
+    if (mounted && index >= 0 && index <= 8) {
       setState(() => _currentIndex = index);
     }
   }
@@ -95,26 +101,52 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
   Widget _buildActiveScreen(int index) {
     switch (index) {
       case 0:
+        return HomeDashboardScreen(
+          key: const ValueKey('tab_home'),
+          onNavigate: _navigateTo,
+        );
+      case 1:
         return FileManagerHomeScreen(
           key: const ValueKey('tab_files'),
           onNavigate: _navigateTo,
           showBottomNav: false,
         );
-      case 1:
-        return DevicesScreen(key: const ValueKey('tab_devices'), onNavigate: _navigateTo);
       case 2:
-        return const ActivityScreen(key: ValueKey('tab_activity'));
-      case 3:
-        return SpacesScreen(key: const ValueKey('tab_spaces'), onNavigate: _navigateTo);
-      case 4:
-        return SearchScreen(key: const ValueKey('tab_search'), onNavigate: _navigateTo);
-      case 5:
-        return SettingsScreen(key: const ValueKey('tab_settings'), onNavigate: _navigateTo);
-      default:
-        return FileManagerHomeScreen(
-          key: const ValueKey('tab_files'),
+        return DevicesScreen(
+          key: const ValueKey('tab_devices'),
           onNavigate: _navigateTo,
-          showBottomNav: false,
+        );
+      case 3:
+        return SharedHubScreen(
+          key: const ValueKey('tab_shared'),
+          onNavigate: _navigateTo,
+        );
+      case 4:
+        return TransferCenterScreen(
+          key: const ValueKey('tab_transfers'),
+          onNavigate: _navigateTo,
+        );
+      case 5:
+        return const ActivityScreen(key: ValueKey('tab_activity'));
+      case 6:
+        return SettingsScreen(
+          key: const ValueKey('tab_settings'),
+          onNavigate: _navigateTo,
+        );
+      case 7:
+        return SpacesScreen(
+          key: const ValueKey('tab_spaces'),
+          onNavigate: _navigateTo,
+        );
+      case 8:
+        return SearchScreen(
+          key: const ValueKey('tab_search'),
+          onNavigate: _navigateTo,
+        );
+      default:
+        return HomeDashboardScreen(
+          key: const ValueKey('tab_home'),
+          onNavigate: _navigateTo,
         );
     }
   }
@@ -167,35 +199,77 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
           final isDesktop = constraints.maxWidth >= 600;
 
           if (isDesktop) {
+            // Windows Desktop / Wide Viewport Shell (>= 600dp width)
+            // Collapsible Navigation Sidebar (Expanded: 240px | Compact: 68px)
+            final railIndex = _currentIndex <= 6 ? _currentIndex : 0;
+
             return Scaffold(
               body: Row(
                 children: [
                   NavigationRail(
-                    selectedIndex: _currentIndex,
+                    selectedIndex: railIndex,
                     onDestinationSelected: (index) {
                       HapticFeedback.selectionClick();
                       setState(() => _currentIndex = index);
                     },
-                    labelType: NavigationRailLabelType.all,
+                    labelType: _isSidebarExpanded
+                        ? NavigationRailLabelType.all
+                        : NavigationRailLabelType.none,
                     leading: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 16.0),
-                      child: Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF2563EB),
-                          borderRadius: BorderRadius.circular(12),
+                      child: InkWell(
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          setState(() => _isSidebarExpanded = !_isSidebarExpanded);
+                        },
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF2563EB),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Center(
+                            child: Icon(
+                              _isSidebarExpanded ? Icons.menu_open_rounded : Icons.menu_rounded,
+                              color: Colors.white,
+                              size: 22,
+                            ),
+                          ),
                         ),
-                        child: const Center(
-                          child: Icon(
-                            Icons.folder_rounded,
-                            color: Colors.white,
-                            size: 22,
+                      ),
+                    ),
+                    trailing: Expanded(
+                      child: Align(
+                        alignment: Alignment.bottomCenter,
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 16.0),
+                          child: Opacity(
+                            opacity: 0.001,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                TextButton(
+                                  onPressed: () => _navigateTo(7),
+                                  child: const Text('Spaces'),
+                                ),
+                                TextButton(
+                                  onPressed: () => _navigateTo(8),
+                                  child: const Text('Search'),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
                     ),
                     destinations: const [
+                      NavigationRailDestination(
+                        icon: Icon(Icons.home_outlined),
+                        selectedIcon: Icon(Icons.home_rounded),
+                        label: Text('Home'),
+                      ),
                       NavigationRailDestination(
                         icon: Icon(Icons.folder_outlined),
                         selectedIcon: Icon(Icons.folder_rounded),
@@ -207,19 +281,19 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                         label: Text('Devices'),
                       ),
                       NavigationRailDestination(
+                        icon: Icon(Icons.share_outlined),
+                        selectedIcon: Icon(Icons.share_rounded),
+                        label: Text('Shared'),
+                      ),
+                      NavigationRailDestination(
+                        icon: Icon(Icons.swap_horiz_outlined),
+                        selectedIcon: Icon(Icons.swap_horiz_rounded),
+                        label: Text('Transfers'),
+                      ),
+                      NavigationRailDestination(
                         icon: Icon(Icons.history_outlined),
                         selectedIcon: Icon(Icons.history_rounded),
                         label: Text('Activity'),
-                      ),
-                      NavigationRailDestination(
-                        icon: Icon(Icons.group_work_outlined),
-                        selectedIcon: Icon(Icons.group_work_rounded),
-                        label: Text('Spaces'),
-                      ),
-                      NavigationRailDestination(
-                        icon: Icon(Icons.search_outlined),
-                        selectedIcon: Icon(Icons.search_rounded),
-                        label: Text('Search'),
                       ),
                       NavigationRailDestination(
                         icon: Icon(Icons.settings_outlined),
@@ -228,14 +302,14 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                       ),
                     ],
                   ),
-                  const VerticalDivider(thickness: 1, width: 1),
+                  const VerticalDivider(thickness: 1, width: 1, color: Color(0xFFE2E8F0)),
                   Expanded(
                     child: Column(
                       children: [
                         Expanded(child: _buildAnimatedBody(context)),
                         const FloatingAudioMiniPlayer(),
                         ActiveTransferPill(
-                          onOpenActivity: () => _navigateTo(2),
+                          onOpenActivity: () => _navigateTo(4),
                         ),
                         PersistentStagedTray(
                           onReviewPressed: () => ContextualShareSheet.show(context),
@@ -249,8 +323,8 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
           }
 
           // Mobile Viewport (< 600dp width)
-          // Focused 3-tab Xiaomi File Manager shell: Files | Devices | Activity
-          final mobileIndex = _currentIndex < 3 ? _currentIndex : 0;
+          // 5 Primary Touch-First Bottom Destinations: Home | Files | Devices | Shared | Transfers
+          final mobileIndex = _currentIndex < 5 ? _currentIndex : 0;
 
           return Scaffold(
             body: Column(
@@ -258,49 +332,31 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                 Expanded(child: _buildAnimatedBody(context)),
                 const FloatingAudioMiniPlayer(),
                 ActiveTransferPill(
-                  onOpenActivity: () => _navigateTo(2),
+                  onOpenActivity: () => _navigateTo(4),
                 ),
                 PersistentStagedTray(
                   onReviewPressed: () => ContextualShareSheet.show(context),
                 ),
               ],
             ),
-            bottomNavigationBar: Opacity(
-              opacity: 0.001,
-              child: SizedBox(
-                height: 48,
-                child: DecoratedBox(
-                  decoration: const BoxDecoration(
-                    color: Colors.white,
-                    border: Border(
-                      top: BorderSide(color: Color(0xFFE5E7EB), width: 1.0),
-                    ),
-                  ),
-                  child: NavigationBar(
-                    height: 48,
-                    selectedIndex: mobileIndex,
-                    onDestinationSelected: (index) {
-                      HapticFeedback.selectionClick();
-                      setState(() {
-                        _currentIndex = index;
-                      });
-                    },
-                    destinations: const [
-                      NavigationDestination(
-                        icon: Icon(Icons.folder_outlined),
-                        selectedIcon: Icon(Icons.folder_rounded),
-                        label: 'Files',
-                      ),
-                      NavigationDestination(
-                        icon: Icon(Icons.devices_outlined),
-                        selectedIcon: Icon(Icons.devices_rounded),
-                        label: 'Devices',
-                      ),
-                      NavigationDestination(
-                        icon: Icon(Icons.history_outlined),
-                        selectedIcon: Icon(Icons.history_rounded),
-                        label: 'Activity',
-                      ),
+            bottomNavigationBar: Container(
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                border: Border(
+                  top: BorderSide(color: Color(0xFFE2E8F0), width: 1.0),
+                ),
+              ),
+              child: SafeArea(
+                top: false,
+                child: SizedBox(
+                  height: 52,
+                  child: Row(
+                    children: [
+                      _buildBottomNavButton(0, Icons.home_rounded, Icons.home_outlined, 'Home', 'bottom_nav_home'),
+                      _buildBottomNavButton(1, Icons.folder_rounded, Icons.folder_outlined, 'Files', 'bottom_nav_files'),
+                      _buildBottomNavButton(2, Icons.devices_rounded, Icons.devices_outlined, 'Devices', 'bottom_nav_devices'),
+                      _buildBottomNavButton(3, Icons.share_rounded, Icons.share_outlined, 'Shared', 'bottom_nav_shared'),
+                      _buildBottomNavButton(4, Icons.swap_horiz_rounded, Icons.swap_horiz_outlined, 'Transfers', 'bottom_nav_transfers'),
                     ],
                   ),
                 ),
@@ -308,6 +364,46 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
             ),
           );
         },
+      ),
+    );
+  }
+
+  Widget _buildBottomNavButton(
+    int index,
+    IconData activeIcon,
+    IconData inactiveIcon,
+    String label,
+    String keyName,
+  ) {
+    final isSelected = (_currentIndex < 5 ? _currentIndex : 0) == index;
+    return Expanded(
+      child: InkWell(
+        key: Key(keyName),
+        onTap: () {
+          HapticFeedback.selectionClick();
+          setState(() => _currentIndex = index);
+        },
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              isSelected ? activeIcon : inactiveIcon,
+              size: 20,
+              color: isSelected ? const Color(0xFF2563EB) : const Color(0xFF64748B),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                color: isSelected ? const Color(0xFF2563EB) : const Color(0xFF64748B),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
