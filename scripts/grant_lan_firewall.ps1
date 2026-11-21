@@ -1,4 +1,4 @@
-﻿# PeerLink Firewall Authorization Script for LAN Access
+# PeerLink Firewall Authorization Script for LAN Access
 # Grants inbound access on Windows Firewall for the HTTP Distribution Portal (8080)
 # and PeerLink P2P Mesh direct transfer ports (TCP 53317, 50000-50010, UDP 53317).
 
