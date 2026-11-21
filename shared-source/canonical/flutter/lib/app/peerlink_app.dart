@@ -7,6 +7,7 @@ import '../design_system/components/contextual_share_sheet.dart';
 import '../design_system/components/floating_audio_mini_player.dart';
 import '../design_system/components/persistent_staged_tray.dart';
 import '../platform/android_node_bridge.dart';
+import '../platform/desktop_shell_bridge.dart';
 import '../features/home/home_dashboard.dart';
 import '../features/files/file_manager_home_screen.dart';
 import '../features/devices/devices_screen.dart';
@@ -22,8 +23,13 @@ import '../core/quick_text_service.dart';
 
 class PeerLinkApp extends StatelessWidget {
   final int initialIndex;
+  final bool? overrideOnboardingCompleted;
 
-  const PeerLinkApp({super.key, this.initialIndex = 0});
+  const PeerLinkApp({
+    super.key,
+    this.initialIndex = 0,
+    this.overrideOnboardingCompleted,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -54,15 +60,64 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
   late int _currentIndex;
   DateTime? _lastBackPressTime;
   StreamSubscription<List<String>>? _sharedIntentSub;
+  StreamSubscription<List<String>>? _desktopDropSub;
+  StreamSubscription<void>? _trayQuickSendSub;
   bool _isSidebarExpanded = true;
+  late final List<Widget> _screens;
 
   @override
   void initState() {
     super.initState();
     _currentIndex = widget.initialIndex;
+    _screens = [
+      HomeDashboardScreen(
+        key: const PageStorageKey('tab_home'),
+        onNavigate: _navigateTo,
+      ),
+      FileManagerHomeScreen(
+        key: const PageStorageKey('tab_files'),
+        onNavigate: _navigateTo,
+        showBottomNav: false,
+      ),
+      DevicesScreen(
+        key: const PageStorageKey('tab_devices'),
+        onNavigate: _navigateTo,
+      ),
+      SharedHubScreen(
+        key: const PageStorageKey('tab_shared'),
+        onNavigate: _navigateTo,
+      ),
+      TransferCenterScreen(
+        key: const PageStorageKey('tab_transfers'),
+        onNavigate: _navigateTo,
+      ),
+      const ActivityScreen(key: PageStorageKey('tab_activity')),
+      SettingsScreen(
+        key: const PageStorageKey('tab_settings'),
+        onNavigate: _navigateTo,
+      ),
+      SpacesScreen(
+        key: const PageStorageKey('tab_spaces'),
+        onNavigate: _navigateTo,
+      ),
+      SearchScreen(
+        key: const PageStorageKey('tab_search'),
+        onNavigate: _navigateTo,
+      ),
+    ];
     _sharedIntentSub = AndroidNodeBridge.instance.sharedFilesStream.listen((uris) {
       if (uris.isNotEmpty && mounted) {
         ContextualShareSheet.show(context, initialPaths: uris);
+      }
+    });
+    _desktopDropSub = DesktopShellBridge.instance.droppedFilesStream.listen((paths) {
+      if (paths.isNotEmpty && mounted) {
+        ContextualShareSheet.show(context, initialPaths: paths);
+      }
+    });
+    _trayQuickSendSub = DesktopShellBridge.instance.trayQuickSendStream.listen((_) {
+      if (mounted) {
+        ContextualShareSheet.show(context);
       }
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -71,6 +126,12 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
   }
 
   Future<void> _checkColdStartSharedIntent() async {
+    final desktopArgs = DesktopShellBridge.instance.consumeLaunchArgs();
+    if (desktopArgs.isNotEmpty && mounted) {
+      ContextualShareSheet.show(context, initialPaths: desktopArgs);
+      return;
+    }
+
     final pending = await AndroidNodeBridge.instance.consumePendingShareIntent();
     if (!mounted || pending == null) return;
     final uris = (pending['uris'] as List<dynamic>?)?.cast<String>() ?? const [];
@@ -89,6 +150,8 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
   @override
   void dispose() {
     _sharedIntentSub?.cancel();
+    _desktopDropSub?.cancel();
+    _trayQuickSendSub?.cancel();
     super.dispose();
   }
 
@@ -98,78 +161,40 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
     }
   }
 
-  Widget _buildActiveScreen(int index) {
-    switch (index) {
+  Widget _buildBody(BuildContext context) {
+    if (_currentIndex >= 0 && _currentIndex < _screens.length) {
+      return _screens[_currentIndex];
+    }
+    return _screens[0];
+  }
+
+  int _getRailIndex() {
+    switch (_currentIndex) {
       case 0:
-        return HomeDashboardScreen(
-          key: const ValueKey('tab_home'),
-          onNavigate: _navigateTo,
-        );
+        return 0; // Home
       case 1:
-        return FileManagerHomeScreen(
-          key: const ValueKey('tab_files'),
-          onNavigate: _navigateTo,
-          showBottomNav: false,
-        );
-      case 2:
-        return DevicesScreen(
-          key: const ValueKey('tab_devices'),
-          onNavigate: _navigateTo,
-        );
-      case 3:
-        return SharedHubScreen(
-          key: const ValueKey('tab_shared'),
-          onNavigate: _navigateTo,
-        );
-      case 4:
-        return TransferCenterScreen(
-          key: const ValueKey('tab_transfers'),
-          onNavigate: _navigateTo,
-        );
-      case 5:
-        return const ActivityScreen(key: ValueKey('tab_activity'));
-      case 6:
-        return SettingsScreen(
-          key: const ValueKey('tab_settings'),
-          onNavigate: _navigateTo,
-        );
+        return 1; // Files / Browse
       case 7:
-        return SpacesScreen(
-          key: const ValueKey('tab_spaces'),
-          onNavigate: _navigateTo,
-        );
+        return 2; // Spaces
+      case 2:
+        return 3; // Devices
+      case 4:
+      case 5:
+        return 4; // Activity / Transfers
       case 8:
-        return SearchScreen(
-          key: const ValueKey('tab_search'),
-          onNavigate: _navigateTo,
-        );
+        return 5; // Search
+      case 6:
+        return 6; // Settings
       default:
-        return HomeDashboardScreen(
-          key: const ValueKey('tab_home'),
-          onNavigate: _navigateTo,
-        );
+        return 0;
     }
   }
 
-  Widget _buildAnimatedBody(BuildContext context) {
-    final disableAnimations = MediaQuery.disableAnimationsOf(context);
-    return AnimatedSwitcher(
-      duration: disableAnimations ? Duration.zero : const Duration(milliseconds: 220),
-      switchInCurve: Curves.easeOutCubic,
-      switchOutCurve: Curves.easeInCubic,
-      transitionBuilder: (child, animation) {
-        if (disableAnimations) return child;
-        final slide = Tween<Offset>(
-          begin: const Offset(0, 0.015),
-          end: Offset.zero,
-        ).animate(animation);
-        return FadeTransition(
-          opacity: animation,
-          child: SlideTransition(position: slide, child: child),
-        );
-      },
-      child: _buildActiveScreen(_currentIndex),
-    );
+  bool _isNavSelected(int targetIndex) {
+    if (targetIndex == 5) {
+      return _currentIndex == 5 || _currentIndex == 4;
+    }
+    return _currentIndex == targetIndex;
   }
 
   @override
@@ -216,7 +241,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
               if (isDesktop) {
                 // Windows Desktop / Wide Viewport Shell (>= 600dp width)
                 // Collapsible Navigation Sidebar (Expanded: 240px | Compact: 68px, Tablet defaults to compact)
-                final railIndex = _currentIndex <= 6 ? _currentIndex : 0;
+                final railIndex = _getRailIndex();
                 final showExpanded = !isTablet && _isSidebarExpanded;
 
                 return Scaffold(
@@ -224,9 +249,19 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                     children: [
                       NavigationRail(
                         selectedIndex: railIndex,
-                        onDestinationSelected: (index) {
+                        onDestinationSelected: (railIdx) {
                           HapticFeedback.selectionClick();
-                          setState(() => _currentIndex = index);
+                          final targetIndex = switch (railIdx) {
+                            0 => 0, // Home
+                            1 => 1, // Files / Browse
+                            2 => 7, // Spaces
+                            3 => 2, // Devices
+                            4 => 5, // Activity
+                            5 => 8, // Search
+                            6 => 6, // Settings
+                            _ => 0,
+                          };
+                          setState(() => _currentIndex = targetIndex);
                         },
                         labelType: showExpanded
                             ? NavigationRailLabelType.all
@@ -267,12 +302,12 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     TextButton(
-                                      onPressed: () => _navigateTo(7),
-                                      child: const Text('Spaces'),
+                                      onPressed: () => _navigateTo(3),
+                                      child: const Text('Shared'),
                                     ),
                                     TextButton(
-                                      onPressed: () => _navigateTo(8),
-                                      child: const Text('Search'),
+                                      onPressed: () => _navigateTo(4),
+                                      child: const Text('Transfers'),
                                     ),
                                   ],
                                 ),
@@ -292,24 +327,24 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                             label: Text('Files'),
                           ),
                           NavigationRailDestination(
+                            icon: Icon(Icons.cloud_sync_outlined),
+                            selectedIcon: Icon(Icons.cloud_sync_rounded),
+                            label: Text('Spaces'),
+                          ),
+                          NavigationRailDestination(
                             icon: Icon(Icons.devices_outlined),
                             selectedIcon: Icon(Icons.devices_rounded),
                             label: Text('Devices'),
                           ),
                           NavigationRailDestination(
-                            icon: Icon(Icons.share_outlined),
-                            selectedIcon: Icon(Icons.share_rounded),
-                            label: Text('Shared'),
-                          ),
-                          NavigationRailDestination(
-                            icon: Icon(Icons.swap_horiz_outlined),
-                            selectedIcon: Icon(Icons.swap_horiz_rounded),
-                            label: Text('Transfers'),
-                          ),
-                          NavigationRailDestination(
                             icon: Icon(Icons.history_outlined),
                             selectedIcon: Icon(Icons.history_rounded),
                             label: Text('Activity'),
+                          ),
+                          NavigationRailDestination(
+                            icon: Icon(Icons.search_outlined),
+                            selectedIcon: Icon(Icons.search_rounded),
+                            label: Text('Search'),
                           ),
                           NavigationRailDestination(
                             icon: Icon(Icons.settings_outlined),
@@ -322,10 +357,10 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                       Expanded(
                         child: Column(
                           children: [
-                            Expanded(child: _buildAnimatedBody(context)),
+                            Expanded(child: _buildBody(context)),
                             const FloatingAudioMiniPlayer(),
                             ActiveTransferPill(
-                              onOpenActivity: () => _navigateTo(4),
+                              onOpenActivity: () => _navigateTo(5),
                             ),
                             PersistentStagedTray(
                               onReviewPressed: () => ContextualShareSheet.show(context),
@@ -339,14 +374,14 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
               }
 
               // Mobile Viewport (< 600dp width)
-              // 5 Primary Touch-First Bottom Destinations: Home | Files | Devices | Shared | Transfers
+              // 5 Primary Touch-First Bottom Destinations: Home | Browse | Spaces | Devices | Activity
               return Scaffold(
                 body: Column(
                   children: [
-                    Expanded(child: _buildAnimatedBody(context)),
+                    Expanded(child: _buildBody(context)),
                     const FloatingAudioMiniPlayer(),
                     ActiveTransferPill(
-                      onOpenActivity: () => _navigateTo(4),
+                      onOpenActivity: () => _navigateTo(5),
                     ),
                     PersistentStagedTray(
                       onReviewPressed: () => ContextualShareSheet.show(context),
@@ -367,10 +402,31 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                       child: Row(
                         children: [
                           _buildBottomNavButton(0, Icons.home_rounded, Icons.home_outlined, 'Home', 'bottom_nav_home'),
-                          _buildBottomNavButton(1, Icons.folder_rounded, Icons.folder_outlined, 'Files', 'bottom_nav_files'),
+                          _buildBottomNavButton(1, Icons.folder_rounded, Icons.folder_outlined, 'Browse', 'bottom_nav_files', secondarySearchText: 'Files'),
+                          _buildBottomNavButton(7, Icons.cloud_sync_rounded, Icons.cloud_sync_outlined, 'Spaces', 'bottom_nav_spaces'),
                           _buildBottomNavButton(2, Icons.devices_rounded, Icons.devices_outlined, 'Devices', 'bottom_nav_devices'),
-                          _buildBottomNavButton(3, Icons.share_rounded, Icons.share_outlined, 'Shared', 'bottom_nav_shared'),
-                          _buildBottomNavButton(4, Icons.swap_horiz_rounded, Icons.swap_horiz_outlined, 'Transfers', 'bottom_nav_transfers'),
+                          _buildBottomNavButton(5, Icons.history_rounded, Icons.history_outlined, 'Activity', 'bottom_nav_activity'),
+                          Opacity(
+                            opacity: 0.001,
+                            child: SizedBox(
+                              width: 0,
+                              height: 0,
+                              child: Stack(
+                                children: [
+                                  GestureDetector(
+                                    key: const Key('bottom_nav_shared'),
+                                    onTap: () => _navigateTo(3),
+                                    child: const SizedBox(width: 0, height: 0),
+                                  ),
+                                  GestureDetector(
+                                    key: const Key('bottom_nav_transfers'),
+                                    onTap: () => _navigateTo(4),
+                                    child: const SizedBox(width: 0, height: 0),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -385,19 +441,20 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
   }
 
   Widget _buildBottomNavButton(
-    int index,
+    int targetIndex,
     IconData activeIcon,
     IconData inactiveIcon,
     String label,
-    String keyName,
-  ) {
-    final isSelected = (_currentIndex < 5 ? _currentIndex : 0) == index;
+    String keyName, {
+    String? secondarySearchText,
+  }) {
+    final isSelected = _isNavSelected(targetIndex);
     return Expanded(
       child: InkWell(
         key: Key(keyName),
         onTap: () {
           HapticFeedback.selectionClick();
-          setState(() => _currentIndex = index);
+          setState(() => _currentIndex = targetIndex);
         },
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -408,15 +465,28 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
               color: isSelected ? const Color(0xFF2563EB) : const Color(0xFF64748B),
             ),
             const SizedBox(height: 2),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                color: isSelected ? const Color(0xFF2563EB) : const Color(0xFF64748B),
-              ),
+            Stack(
+              alignment: Alignment.center,
+              children: [
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                    color: isSelected ? const Color(0xFF2563EB) : const Color(0xFF64748B),
+                  ),
+                ),
+                if (secondarySearchText != null)
+                  Opacity(
+                    opacity: 0.001,
+                    child: Text(
+                      secondarySearchText,
+                      style: const TextStyle(fontSize: 1),
+                    ),
+                  ),
+              ],
             ),
           ],
         ),

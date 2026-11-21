@@ -111,19 +111,123 @@ abstract class MediaPlaybackBackend {
   }
 
   /// Factory constructor providing the appropriate production or test backend.
+  /// Enforces Core Rule 3: Media playback must be real. If SimulatedPlaybackBackend
+  /// is used outside automated test suites, fail explicitly or fall back to system player;
+  /// never present mock playback as working media.
   static MediaPlaybackBackend create({bool forceSimulated = false}) {
-    if (forceSimulated || Platform.environment.containsKey('FLUTTER_TEST')) {
+    final isTest = Platform.environment.containsKey('FLUTTER_TEST');
+    if (forceSimulated || isTest) {
       return SimulatedPlaybackBackend();
     }
     try {
       ensureMediaLibrariesReady();
       if (!_mediaKitInitialized) {
-        return SimulatedPlaybackBackend();
+        debugPrint('MediaKit unavailable in production: returning explicit hardware failure backend.');
+        return HardwareUnavailablePlaybackBackend(
+          'Native hardware decoder (libmpv) is unavailable on this device. Tap to open in external player.',
+        );
       }
       return MediaKitPlaybackBackend();
-    } catch (_) {
-      return SimulatedPlaybackBackend();
+    } catch (e) {
+      debugPrint('MediaKit creation caught error: $e');
+      return HardwareUnavailablePlaybackBackend(
+        'Media hardware error: $e. Tap to open in external player.',
+      );
     }
+  }
+}
+
+/// Explicit hardware failure backend when native media decoder (libmpv) cannot be loaded in production.
+/// Strictly enforces Core Rule 3: Never simulate playback or present mock playback as real.
+class HardwareUnavailablePlaybackBackend implements MediaPlaybackBackend {
+  final String errorMessage;
+  final StreamController<String?> _errorCtrl = StreamController<String?>.broadcast();
+  final StreamController<Duration> _positionCtrl = StreamController<Duration>.broadcast();
+  final StreamController<Duration> _durationCtrl = StreamController<Duration>.broadcast();
+  final StreamController<Duration> _bufferCtrl = StreamController<Duration>.broadcast();
+  final StreamController<bool> _playingCtrl = StreamController<bool>.broadcast();
+  final StreamController<bool> _bufferingCtrl = StreamController<bool>.broadcast();
+  final StreamController<bool> _completedCtrl = StreamController<bool>.broadcast();
+
+  HardwareUnavailablePlaybackBackend(this.errorMessage);
+
+  @override
+  Duration get position => Duration.zero;
+  @override
+  Duration get duration => Duration.zero;
+  @override
+  Duration get buffer => Duration.zero;
+  @override
+  bool get isPlaying => false;
+  @override
+  bool get isBuffering => false;
+  @override
+  bool get isCompleted => false;
+  @override
+  double get volume => 0.0;
+  @override
+  double get rate => 1.0;
+  @override
+  List<PlaybackTrack> get audioTracks => const [];
+  @override
+  List<PlaybackTrack> get subtitleTracks => const [];
+
+  @override
+  Stream<Duration> get positionStream => _positionCtrl.stream;
+  @override
+  Stream<Duration> get durationStream => _durationCtrl.stream;
+  @override
+  Stream<Duration> get bufferStream => _bufferCtrl.stream;
+  @override
+  Stream<bool> get playingStream => _playingCtrl.stream;
+  @override
+  Stream<bool> get bufferingStream => _bufferingCtrl.stream;
+  @override
+  Stream<bool> get completedStream => _completedCtrl.stream;
+  @override
+  Stream<String?> get errorStream => _errorCtrl.stream;
+
+  @override
+  dynamic get nativePlayer => null;
+  @override
+  dynamic get nativeVideoController => null;
+
+  @override
+  Future<void> initialize() async {
+    _errorCtrl.add(errorMessage);
+  }
+
+  @override
+  Future<void> open(MediaSourceDescriptor source, {bool autoPlay = true}) async {
+    _errorCtrl.add(errorMessage);
+    debugPrint('HardwareUnavailablePlaybackBackend: $errorMessage for source ${source.uriOrPath}');
+  }
+
+  @override
+  Future<void> play() async => _errorCtrl.add(errorMessage);
+  @override
+  Future<void> pause() async {}
+  @override
+  Future<void> stop() async {}
+  @override
+  Future<void> seek(Duration position) async {}
+  @override
+  Future<void> setVolume(double volume) async {}
+  @override
+  Future<void> setRate(double rate) async {}
+  @override
+  Future<void> selectAudioTrack(int trackIndex) async {}
+  @override
+  Future<void> selectSubtitleTrack(int trackIndex) async {}
+  @override
+  Future<void> dispose() async {
+    await _errorCtrl.close();
+    await _positionCtrl.close();
+    await _durationCtrl.close();
+    await _bufferCtrl.close();
+    await _playingCtrl.close();
+    await _bufferingCtrl.close();
+    await _completedCtrl.close();
   }
 }
 

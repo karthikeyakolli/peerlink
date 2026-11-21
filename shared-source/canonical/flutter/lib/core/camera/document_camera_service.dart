@@ -14,6 +14,7 @@ import 'package:flutter/foundation.dart';
 import '../../platform/android_node_bridge.dart';
 import '../../platform/platform_capabilities.dart';
 import '../file_converter_service.dart';
+import 'camera_arbiter_service.dart';
 
 enum CameraLifecycleStatus {
   uninitialized,
@@ -34,6 +35,7 @@ class DocumentCameraService extends ChangeNotifier {
   static final DocumentCameraService instance = DocumentCameraService._();
 
   CameraController? _controller;
+  CameraLease? _cameraLease;
   List<CameraDescription> _availableCameras = [];
   int _selectedCameraIndex = 0;
   CameraLifecycleStatus _status = CameraLifecycleStatus.uninitialized;
@@ -81,6 +83,12 @@ class DocumentCameraService extends ChangeNotifier {
     }
 
     try {
+      // 0. Acquire exclusive hardware camera lease (Core Rule 6)
+      _cameraLease = await CameraArbiterService.instance.acquireCamera(
+        CameraClient.documentScanner,
+        onRevoke: () => releaseCamera(),
+      );
+
       // 1. Android Runtime Permission Request
       if (PlatformCapabilities.isAndroid) {
         try {
@@ -269,6 +277,10 @@ class DocumentCameraService extends ChangeNotifier {
   /// Releases camera hardware locks and frees all resources.
   @override
   Future<void> dispose() async {
+    if (_cameraLease != null) {
+      CameraArbiterService.instance.releaseCamera(_cameraLease!);
+      _cameraLease = null;
+    }
     await _controller?.dispose();
     _controller = null;
     _status = CameraLifecycleStatus.uninitialized;
@@ -278,6 +290,10 @@ class DocumentCameraService extends ChangeNotifier {
 
   /// Releases the camera without destroying the service singleton.
   Future<void> releaseCamera() async {
+    if (_cameraLease != null) {
+      CameraArbiterService.instance.releaseCamera(_cameraLease!);
+      _cameraLease = null;
+    }
     await _controller?.dispose();
     _controller = null;
     _status = CameraLifecycleStatus.uninitialized;

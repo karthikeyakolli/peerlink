@@ -68,31 +68,34 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
           preferredSize: Size.fromHeight(1),
           child: Divider(height: 1, thickness: 1, color: Color(0xFFE2E8F0)),
         ),
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 28,
-              height: 28,
-              decoration: BoxDecoration(
-                color: const Color(0xFF2563EB),
-                borderRadius: BorderRadius.circular(8),
+        title: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF2563EB),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Center(
+                  child: Icon(Icons.hub_rounded, color: Colors.white, size: 16),
+                ),
               ),
-              child: const Center(
-                child: Icon(Icons.hub_rounded, color: Colors.white, size: 16),
+              const SizedBox(width: 8),
+              const Text(
+                'PeerLink',
+                style: TextStyle(
+                  color: Color(0xFF0F172A),
+                  fontWeight: FontWeight.w700,
+                  fontSize: 15,
+                  letterSpacing: -0.3,
+                ),
               ),
-            ),
-            const SizedBox(width: 8),
-            const Text(
-              'PeerLink',
-              style: TextStyle(
-                color: Color(0xFF0F172A),
-                fontWeight: FontWeight.w700,
-                fontSize: 15,
-                letterSpacing: -0.3,
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
         actions: [
           IconButton(
@@ -186,28 +189,31 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                       ? Border.all(color: const Color(0xFFCBD5E1))
                       : null,
                 ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons.shield_rounded,
-                      size: 16,
-                      color: !_browseInternalStorage
-                          ? const Color(0xFF2563EB)
-                          : const Color(0xFF64748B),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      'PeerLink Vault',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: !_browseInternalStorage ? FontWeight.w700 : FontWeight.w500,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.shield_rounded,
+                        size: 16,
                         color: !_browseInternalStorage
-                            ? const Color(0xFF0F172A)
+                            ? const Color(0xFF2563EB)
                             : const Color(0xFF64748B),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 6),
+                      Text(
+                        'PeerLink Vault',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: !_browseInternalStorage ? FontWeight.w700 : FontWeight.w500,
+                          color: !_browseInternalStorage
+                              ? const Color(0xFF0F172A)
+                              : const Color(0xFF64748B),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -232,28 +238,31 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                       ? Border.all(color: const Color(0xFFCBD5E1))
                       : null,
                 ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons.phone_android_rounded,
-                      size: 16,
-                      color: _browseInternalStorage
-                          ? const Color(0xFF2563EB)
-                          : const Color(0xFF64748B),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      'Internal Storage',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: _browseInternalStorage ? FontWeight.w700 : FontWeight.w500,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.phone_android_rounded,
+                        size: 16,
                         color: _browseInternalStorage
-                            ? const Color(0xFF0F172A)
+                            ? const Color(0xFF2563EB)
                             : const Color(0xFF64748B),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 6),
+                      Text(
+                        'Internal Storage',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: _browseInternalStorage ? FontWeight.w700 : FontWeight.w500,
+                          color: _browseInternalStorage
+                              ? const Color(0xFF0F172A)
+                              : const Color(0xFF64748B),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -283,15 +292,18 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
             children: [
               const Icon(Icons.pie_chart_outline_rounded, size: 18, color: Color(0xFF2563EB)),
               const SizedBox(width: 8),
-              const Text(
-                'Storage Overview',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: Color(0xFF0F172A),
+              const Expanded(
+                child: Text(
+                  'Storage Overview',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF0F172A),
+                  ),
                 ),
               ),
-              const Spacer(),
               Text(
                 '${_formatBytes(totalUsed)} used',
                 style: const TextStyle(
@@ -313,13 +325,18 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              _buildMiniStorageStat('Received', breakdown?.receivedBytes ?? 0, const Color(0xFF2563EB)),
-              _buildMiniStorageStat('Staging', breakdown?.stagingBytes ?? 0, const Color(0xFF7C3AED)),
-              _buildMiniStorageStat('Items', breakdown?.fileCount ?? 0, const Color(0xFF16A34A)),
-            ],
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                _buildMiniStorageStat('Received', breakdown?.receivedBytes ?? 0, const Color(0xFF2563EB)),
+                const SizedBox(width: 8),
+                _buildMiniStorageStat('Staging', breakdown?.stagingBytes ?? 0, const Color(0xFF7C3AED)),
+                const SizedBox(width: 8),
+                _buildMiniStorageStat('Items', breakdown?.fileCount ?? 0, const Color(0xFF16A34A)),
+              ],
+            ),
           ),
         ],
       ),
@@ -542,15 +559,18 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
   Widget _buildRecentFilesHeader() {
     return Row(
       children: [
-        const Text(
-          'Recent Files',
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
-            color: Color(0xFF0F172A),
+        const Expanded(
+          child: Text(
+            'Recent Files',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF0F172A),
+            ),
           ),
         ),
-        const Spacer(),
         TextButton(
           onPressed: () => widget.onNavigate?.call(1),
           style: TextButton.styleFrom(
