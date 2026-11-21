@@ -36,21 +36,20 @@ class FileManagerHomeScreen extends StatefulWidget {
 }
 
 class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
-  static bool _hasShownGlobalIntro = false;
-
   int _selectedMode = 0; // 0: Files, 1: Media, 2: Share, 3: Conversions
   StreamSubscription<CanaryTripEvent>? _canarySub;
-  bool _showCinematicIntro = false;
-  int? _activeTransitionMode;
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+  late final List<Widget> _flowViews;
 
   @override
   void initState() {
     super.initState();
-    if (!Platform.environment.containsKey('FLUTTER_TEST') && !_hasShownGlobalIntro) {
-      _showCinematicIntro = true;
-      _hasShownGlobalIntro = true;
-    }
+    _flowViews = const [
+      ReceivedVaultView(key: PageStorageKey('flow_vault')),
+      MediaHubFlowView(key: PageStorageKey('flow_media')),
+      ShareHubFlowView(key: PageStorageKey('flow_share')),
+      FileConverterFlowView(key: PageStorageKey('flow_converter')),
+    ];
     _canarySub = RansomwareCanaryGuard.instance.onTrip.listen((event) {
       if (mounted) RansomwareAlertModal.show(context, event);
     });
@@ -67,9 +66,6 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
     HapticFeedback.selectionClick();
     setState(() {
       _selectedMode = index;
-      if (!Platform.environment.containsKey('FLUTTER_TEST')) {
-        _activeTransitionMode = index;
-      }
     });
   }
 
@@ -148,18 +144,18 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
                           ),
                           const SizedBox(width: 6),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                             decoration: BoxDecoration(
-                              color: activePersonality.containerColor,
-                              borderRadius: BorderRadius.circular(4),
-                              border: Border.all(color: activePersonality.primaryColor.withValues(alpha: 0.3)),
+                              color: const Color(0xFFF1F5F9),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(color: const Color(0xFFE2E8F0)),
                             ),
                             child: Text(
                               activePersonality.name,
-                              style: TextStyle(
+                              style: const TextStyle(
                                 fontSize: 9.5,
                                 fontWeight: FontWeight.w700,
-                                color: activePersonality.primaryColor,
+                                color: Color(0xFF475569),
                               ),
                             ),
                           ),
@@ -260,23 +256,6 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
                 );
               },
             ),
-
-            // Cinematic Netflix-style Launch Intro Overlay
-            if (_showCinematicIntro)
-              Positioned.fill(
-                child: PeerLinkCinematicIntro(
-                  onFinish: () => setState(() => _showCinematicIntro = false),
-                ),
-              ),
-
-            // Cinematic Netflix-style Space Switch Banner Overlay
-            if (_activeTransitionMode != null)
-              Positioned.fill(
-                child: PeerLinkSpaceTransitionOverlay(
-                  spaceIndex: _activeTransitionMode!,
-                  onDismissed: () => setState(() => _activeTransitionMode = null),
-                ),
-              ),
           ],
         ),
       ),
@@ -552,10 +531,10 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
           duration: const Duration(milliseconds: 140),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
           decoration: BoxDecoration(
-            color: isSelected ? personality.containerColor : Colors.transparent,
+            color: isSelected ? const Color(0xFFEFF6FF) : Colors.transparent,
             borderRadius: BorderRadius.circular(10),
             border: isSelected
-                ? Border.all(color: personality.primaryColor.withValues(alpha: 0.4), width: 1.2)
+                ? Border.all(color: const Color(0xFFBFDBFE), width: 1.2)
                 : null,
           ),
           child: Row(
@@ -563,7 +542,7 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
               Container(
                 padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(
-                  color: isSelected ? personality.primaryColor : const Color(0xFFF1F5F9),
+                  color: isSelected ? const Color(0xFF2563EB) : const Color(0xFFF1F5F9),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Icon(
@@ -584,7 +563,7 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
-                        color: isSelected ? personality.primaryColor : const Color(0xFF1E293B),
+                        color: isSelected ? const Color(0xFF1E3A8A) : const Color(0xFF1E293B),
                       ),
                     ),
                     Text(
@@ -593,7 +572,7 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 9.5,
-                        color: isSelected ? personality.primaryColor.withOpacity(0.8) : const Color(0xFF94A3B8),
+                        color: isSelected ? const Color(0xFF3B82F6) : const Color(0xFF94A3B8),
                       ),
                     ),
                   ],
@@ -602,7 +581,7 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1.5),
                 decoration: BoxDecoration(
-                  color: isSelected ? personality.primaryColor.withValues(alpha: 0.15) : const Color(0xFFF1F5F9),
+                  color: isSelected ? const Color(0xFFDBEAFE) : const Color(0xFFF1F5F9),
                   borderRadius: BorderRadius.circular(4),
                 ),
                 child: Text(
@@ -610,7 +589,7 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
                   style: TextStyle(
                     fontSize: 8.5,
                     fontWeight: FontWeight.bold,
-                    color: isSelected ? personality.primaryColor : const Color(0xFF94A3B8),
+                    color: isSelected ? const Color(0xFF1E40AF) : const Color(0xFF94A3B8),
                   ),
                 ),
               ),
@@ -623,7 +602,6 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
 
   Widget _buildBottomNavSpaceButton(int mode, IconData icon, String label, String keyName) {
     final isSelected = _selectedMode == mode;
-    final personality = PeerLinkTokens.getWorkspacePersonality(mode);
     return Expanded(
       child: InkWell(
         key: Key(keyName),
@@ -634,7 +612,7 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
             Icon(
               icon,
               size: 20,
-              color: isSelected ? personality.primaryColor : const Color(0xFF64748B),
+              color: isSelected ? const Color(0xFF2563EB) : const Color(0xFF64748B),
             ),
             const SizedBox(height: 2),
             Text(
@@ -644,7 +622,7 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
               style: TextStyle(
                 fontSize: 10,
                 fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                color: isSelected ? personality.primaryColor : const Color(0xFF64748B),
+                color: isSelected ? const Color(0xFF2563EB) : const Color(0xFF64748B),
               ),
             ),
           ],
@@ -701,27 +679,34 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
 
   Widget _buildModeButton(int index, IconData icon, String tooltip, String keyName) {
     final isSelected = _selectedMode == index;
-    final personality = PeerLinkTokens.getWorkspacePersonality(index);
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
     return Tooltip(
       message: tooltip,
       child: InkWell(
         key: Key(keyName),
         onTap: () => _switchMode(index),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(7),
         child: AnimatedContainer(
           duration: disableAnimations ? Duration.zero : const Duration(milliseconds: 140),
           curve: Curves.easeOutCubic,
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4.5),
           decoration: BoxDecoration(
-            color: isSelected ? personality.containerColor : Colors.transparent,
-            borderRadius: BorderRadius.circular(8),
-            border: isSelected ? Border.all(color: personality.primaryColor.withValues(alpha: 0.5), width: 1) : null,
+            color: isSelected ? Colors.white : Colors.transparent,
+            borderRadius: BorderRadius.circular(7),
+            boxShadow: isSelected
+                ? [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.08),
+                      blurRadius: 4,
+                      offset: const Offset(0, 1),
+                    ),
+                  ]
+                : null,
           ),
           child: Icon(
             icon,
             size: 16,
-            color: isSelected ? personality.primaryColor : const Color(0xFF64748B),
+            color: isSelected ? const Color(0xFF2563EB) : const Color(0xFF64748B),
           ),
         ),
       ),
@@ -729,16 +714,9 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
   }
 
   Widget _buildFlowContent() {
-    switch (_selectedMode) {
-      case 1:
-        return const MediaHubFlowView();
-      case 2:
-        return const ShareHubFlowView();
-      case 3:
-        return const FileConverterFlowView();
-      case 0:
-      default:
-        return const ReceivedVaultView();
-    }
+    return IndexedStack(
+      index: _selectedMode,
+      children: _flowViews,
+    );
   }
 }
