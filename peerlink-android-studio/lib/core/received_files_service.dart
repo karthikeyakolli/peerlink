@@ -160,6 +160,8 @@ class ReceivedFilesService {
       case 'bmp':
       case 'svg':
       case 'heic':
+      case 'dng':
+      case 'raw':
         return ReceivedFileCategory.photos;
       case 'mp4':
       case 'mkv':

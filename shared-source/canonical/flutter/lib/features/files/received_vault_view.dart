@@ -45,6 +45,7 @@ import '../../core/media/playback_backend.dart';
 import '../../design_system/components/file_preview_thumbnail.dart';
 import '../../design_system/components/send_receive_hero.dart';
 import '../../design_system/components/qr_pairing_sheet.dart';
+import '../share/peerlink_send_select_view.dart';
 
 class _FolderTabState {
   bool browseInternalStorage;
@@ -1005,7 +1006,7 @@ class _ReceivedVaultViewState extends State<ReceivedVaultView> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
                   child: SendReceiveHero(
-                    onSendPressed: () => ContextualShareSheet.show(context),
+                    onSendPressed: () => PeerLinkSendSelectView.open(context),
                     onReceivePressed: () => QrPairingSheet.show(
                       context,
                       deviceName: 'PeerLink Node',

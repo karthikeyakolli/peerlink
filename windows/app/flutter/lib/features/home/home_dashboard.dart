@@ -9,6 +9,7 @@ import '../../core/operation_journal_service.dart';
 import '../../design_system/components/resource_origin_badge.dart';
 import '../../design_system/components/contextual_share_sheet.dart';
 import '../../design_system/components/send_receive_hero.dart';
+import '../share/peerlink_send_select_view.dart';
 import '../../design_system/components/qr_pairing_sheet.dart';
 import '../../design_system/components/file_preview_thumbnail.dart';
 import '../../design_system/components/media_preview_modal.dart';
@@ -141,7 +142,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               SendReceiveHero(
-                onSendPressed: () => ContextualShareSheet.show(context),
+                onSendPressed: () => PeerLinkSendSelectView.open(context),
                 onReceivePressed: () => QrPairingSheet.show(
                   context,
                   deviceName: 'PeerLink Node',

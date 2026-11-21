@@ -11,6 +11,7 @@ import '../../core/bluetooth_service.dart';
 import '../../platform/android_node_bridge.dart';
 import '../../platform/platform_capabilities.dart';
 import '../../design_system/components/send_receive_hero.dart';
+import '../share/peerlink_send_select_view.dart';
 import '../../design_system/components/transfer_speedometer.dart';
 import '../../design_system/components/radar_sonar_view.dart';
 import '../../design_system/components/qr_pairing_sheet.dart';
@@ -605,7 +606,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         final isOnline = state.isOperational;
                         final deviceCount = DeviceTrustService.instance.devices.length;
                         return SendReceiveHero(
-                          onSendPressed: () => widget.onNavigate?.call(2), // Files tab
+                          onSendPressed: () => PeerLinkSendSelectView.open(context),
                           onReceivePressed: () => _showReceiveModal(context),
                           discoveredPeersCount: deviceCount,
                           isNodeOnline: isOnline,
@@ -620,7 +621,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         final isOnline = snapshot.data?.status == IpcConnectionStatus.connected;
                         final deviceCount = DeviceTrustService.instance.devices.length;
                         return SendReceiveHero(
-                          onSendPressed: () => widget.onNavigate?.call(2), // Files tab
+                          onSendPressed: () => PeerLinkSendSelectView.open(context),
                           onReceivePressed: () => _showReceiveModal(context),
                           discoveredPeersCount: deviceCount,
                           isNodeOnline: isOnline,
