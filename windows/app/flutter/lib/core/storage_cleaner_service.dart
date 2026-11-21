@@ -7,6 +7,7 @@ enum JunkCategory {
   zeroByteFile,
   duplicateCopy,
   emptyDirectory,
+  scannerTempCache,
 }
 
 class ScrubItem {
@@ -55,6 +56,9 @@ class StorageScrubSummary {
 
   List<ScrubItem> get emptyDirectories =>
       items.where((i) => i.category == JunkCategory.emptyDirectory).toList();
+
+  List<ScrubItem> get scannerCaches =>
+      items.where((i) => i.category == JunkCategory.scannerTempCache).toList();
 
   String get formattedTotalSize {
     if (totalSizeBytes <= 0) return '0 B';
@@ -161,6 +165,49 @@ class StorageCleanerService {
     }
 
     scan(root, 0);
+
+    // Scan temporary scanner sessions and loose scan temp files
+    try {
+      final baseTemp = Directory('${Directory.systemTemp.path}${Platform.pathSeparator}peerlink_scan_sessions');
+      if (baseTemp.existsSync()) {
+        for (final entity in baseTemp.listSync(recursive: true)) {
+          if (entity is File) {
+            try {
+              final stat = entity.statSync();
+              found.add(ScrubItem(
+                path: entity.path,
+                name: entity.uri.pathSegments.last,
+                sizeBytes: stat.size,
+                category: JunkCategory.scannerTempCache,
+                lastModified: stat.modified,
+              ));
+              totalBytes += stat.size;
+            } catch (_) {}
+          }
+        }
+      }
+
+      // Also detect loose legacy scan BMP files in systemTemp
+      final sysTemp = Directory.systemTemp;
+      if (sysTemp.existsSync()) {
+        for (final entity in sysTemp.listSync().whereType<File>()) {
+          final n = entity.uri.pathSegments.isNotEmpty ? entity.uri.pathSegments.last : '';
+          if (n.startsWith('doc_scan_') || n.startsWith('scan_capture_') || n.startsWith('camera_scan_page_')) {
+            try {
+              final stat = entity.statSync();
+              found.add(ScrubItem(
+                path: entity.path,
+                name: n,
+                sizeBytes: stat.size,
+                category: JunkCategory.scannerTempCache,
+                lastModified: stat.modified,
+              ));
+              totalBytes += stat.size;
+            } catch (_) {}
+          }
+        }
+      }
+    } catch (_) {}
 
     return StorageScrubSummary(
       items: found,

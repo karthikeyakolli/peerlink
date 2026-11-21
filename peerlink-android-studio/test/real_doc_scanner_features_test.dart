@@ -130,13 +130,11 @@ void main() {
       expect(find.byIcon(Icons.flash_on_rounded), findsOneWidget);
 
       // Tap shutter button
-      final shutterFinder = find.byWidgetPredicate(
-        (widget) => widget is Container && widget.decoration is BoxDecoration && (widget.decoration as BoxDecoration).shape == BoxShape.circle,
-      );
-      expect(shutterFinder, findsWidgets);
-
-      await tester.tap(shutterFinder.last);
-      await tester.pump(const Duration(milliseconds: 300));
+      await tester.runAsync(() async {
+        await tester.tap(find.byKey(const Key('camera_shutter_button')));
+        await Future.delayed(const Duration(milliseconds: 350));
+      });
+      await tester.pump(const Duration(milliseconds: 100));
 
       expect(capturedPage, isNotNull);
       expect(capturedPage!.filter, equals(DocScanFilter.magicColor));

@@ -1,7 +1,10 @@
 import 'dart:io';
+import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../core/camera/document_camera_service.dart';
 import '../../core/document_scanner_service.dart';
+import '../../core/document_studio/services/scan_session_manager.dart';
 import '../../core/file_converter_service.dart';
 import '../../platform/windows_file_dialog.dart';
 import '../../platform/android_node_bridge.dart';
@@ -94,10 +97,17 @@ class _CameraScannerViewfinderModalState extends State<CameraScannerViewfinderMo
       vsync: this,
       duration: const Duration(milliseconds: 1800),
     )..repeat(reverse: true);
+    DocumentCameraService.instance.addListener(_onCameraChanged);
+    DocumentCameraService.instance.initialize();
+  }
+
+  void _onCameraChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    DocumentCameraService.instance.removeListener(_onCameraChanged);
     _laserController.dispose();
     super.dispose();
   }
@@ -107,30 +117,11 @@ class _CameraScannerViewfinderModalState extends State<CameraScannerViewfinderMo
     HapticFeedback.heavyImpact();
     setState(() => _isSnapping = true);
 
-    await Future.delayed(const Duration(milliseconds: 250));
+    await Future.delayed(const Duration(milliseconds: 150));
 
-    final tempDir = Directory.systemTemp;
+    final session = ScanSessionManager.instance.createSession();
+    final realFile = await DocumentCameraService.instance.takePicture(destinationDir: session.directory);
     final now = DateTime.now().millisecondsSinceEpoch;
-    final sampleFile = File('${tempDir.path}/doc_scan_${widget.pageIndex}_$now.bmp');
-
-    int w = 600;
-    int h = 840;
-    if (_selectedPreset == ScanPreset.idCard) {
-      w = 800;
-      h = 500;
-    } else if (_selectedPreset == ScanPreset.receipt) {
-      w = 400;
-      h = 900;
-    }
-
-    final bmpBytes = FileConverterService.instance.createSolidBmp(
-      width: (w / 4).round(),
-      height: (h / 4).round(),
-      red: 255,
-      green: 255,
-      blue: 255,
-    );
-    sampleFile.writeAsBytesSync(bmpBytes);
 
     final defaultFilter = _selectedPreset == ScanPreset.idCard
         ? DocScanFilter.magicColor
@@ -138,7 +129,7 @@ class _CameraScannerViewfinderModalState extends State<CameraScannerViewfinderMo
 
     final page = ScannedPage(
       id: 'scan_$now',
-      file: sampleFile,
+      file: realFile,
       filter: defaultFilter,
     );
 
@@ -217,6 +208,15 @@ class _CameraScannerViewfinderModalState extends State<CameraScannerViewfinderMo
                   ),
                   Row(
                     children: [
+                      if (DocumentCameraService.instance.availableCameras.length > 1)
+                        IconButton(
+                          tooltip: 'Switch Camera',
+                          icon: const Icon(Icons.flip_camera_ios_rounded, color: Colors.white, size: 20),
+                          onPressed: () {
+                            HapticFeedback.selectionClick();
+                            DocumentCameraService.instance.switchCamera();
+                          },
+                        ),
                       // Flash Toggle
                       IconButton(
                         tooltip: 'Flash Mode: $_flashMode',
@@ -285,6 +285,13 @@ class _CameraScannerViewfinderModalState extends State<CameraScannerViewfinderMo
                 ),
                 child: Stack(
                   children: [
+                    if (DocumentCameraService.instance.isReady && DocumentCameraService.instance.controller != null)
+                      Positioned.fill(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(16),
+                          child: CameraPreview(DocumentCameraService.instance.controller!),
+                        ),
+                      ),
                     // Grid lines if enabled
                     if (_showGrid) ...[
                       Column(

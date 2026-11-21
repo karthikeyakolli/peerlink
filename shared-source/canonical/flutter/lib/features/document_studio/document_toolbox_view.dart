@@ -180,8 +180,26 @@ class _DocumentToolboxViewState extends State<DocumentToolboxView> {
       case ToolboxAction.encryptAes256:
         _showEncryptDialog(vaultDir);
         break;
+      case ToolboxAction.decryptPassword:
+        _showUnlockDialog(vaultDir);
+        break;
       case ToolboxAction.watermarkText:
         _showWatermarkDialog(vaultDir);
+        break;
+      case ToolboxAction.rotatePages:
+        _showRotateDialog(vaultDir);
+        break;
+      case ToolboxAction.pageNumbers:
+        _showPageNumbersDialog(vaultDir);
+        break;
+      case ToolboxAction.repairXref:
+        _runRepair(vaultDir);
+        break;
+      case ToolboxAction.pdfToText:
+        _runExtractText(vaultDir);
+        break;
+      case ToolboxAction.pdfToImages:
+        _runExtractImages(vaultDir);
         break;
       case ToolboxAction.sanitizeMetadata:
         _runSanitize(vaultDir);
@@ -190,6 +208,247 @@ class _DocumentToolboxViewState extends State<DocumentToolboxView> {
         _showGenericActionNotice(action);
         break;
     }
+  }
+
+  void _showUnlockDialog(Directory vaultDir) {
+    final recentPdfs = DocumentStudioService.instance
+        .listRecentDocuments(vaultDir)
+        .where((f) => f.path.toLowerCase().endsWith('.pdf'))
+        .toList();
+
+    if (recentPdfs.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No PDF document found in Vault to unlock.')),
+      );
+      return;
+    }
+
+    final targetFile = recentPdfs.first;
+    final passController = TextEditingController(text: 'PeerLink123');
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Unlock PDF', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Target: ${targetFile.uri.pathSegments.last}', style: const TextStyle(fontSize: 12)),
+            const SizedBox(height: 12),
+            TextField(
+              controller: passController,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'Password', border: OutlineInputBorder()),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () async {
+              Navigator.pop(ctx);
+              setState(() => _isProcessing = true);
+              final out = File('${vaultDir.path}${Platform.pathSeparator}Unlocked_${targetFile.uri.pathSegments.last}');
+              try {
+                await _toolbox.unlockPdf(sourcePdf: targetFile, targetPdf: out, password: passController.text.trim());
+                setState(() {
+                  _isProcessing = false;
+                  _statusBanner = 'Document unlocked: ${out.uri.pathSegments.last}';
+                });
+                widget.onOperationComplete?.call();
+              } catch (e) {
+                setState(() {
+                  _isProcessing = false;
+                  _statusBanner = 'Failed to unlock: $e';
+                });
+              }
+            },
+            child: const Text('Unlock'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showRotateDialog(Directory vaultDir) {
+    final recentPdfs = DocumentStudioService.instance
+        .listRecentDocuments(vaultDir)
+        .where((f) => f.path.toLowerCase().endsWith('.pdf'))
+        .toList();
+
+    if (recentPdfs.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No PDF document found in Vault to rotate.')),
+      );
+      return;
+    }
+
+    final targetFile = recentPdfs.first;
+    int rotation = 90;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) => AlertDialog(
+          title: const Text('Rotate Pages', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Target: ${targetFile.uri.pathSegments.last}', style: const TextStyle(fontSize: 12)),
+              const SizedBox(height: 12),
+              DropdownButton<int>(
+                value: rotation,
+                isExpanded: true,
+                items: const [
+                  DropdownMenuItem(value: 90, child: Text('Rotate 90° Clockwise')),
+                  DropdownMenuItem(value: 180, child: Text('Rotate 180°')),
+                  DropdownMenuItem(value: 270, child: Text('Rotate 270° (90° Counter-Clockwise)')),
+                ],
+                onChanged: (val) {
+                  if (val != null) setDlgState(() => rotation = val);
+                },
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            ElevatedButton(
+              onPressed: () async {
+                Navigator.pop(ctx);
+                setState(() => _isProcessing = true);
+                final out = File('${vaultDir.path}${Platform.pathSeparator}Rotated_${targetFile.uri.pathSegments.last}');
+                await _toolbox.rotatePdf(sourcePdf: targetFile, targetPdf: out, rotationDegrees: rotation);
+                setState(() {
+                  _isProcessing = false;
+                  _statusBanner = 'Rotated PDF saved: ${out.uri.pathSegments.last}';
+                });
+                widget.onOperationComplete?.call();
+              },
+              child: const Text('Rotate'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showPageNumbersDialog(Directory vaultDir) {
+    final recentPdfs = DocumentStudioService.instance
+        .listRecentDocuments(vaultDir)
+        .where((f) => f.path.toLowerCase().endsWith('.pdf'))
+        .toList();
+
+    if (recentPdfs.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No PDF document found in Vault to number.')),
+      );
+      return;
+    }
+
+    final targetFile = recentPdfs.first;
+    String position = 'bottom-center';
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) => AlertDialog(
+          title: const Text('Add Page Numbers', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Target: ${targetFile.uri.pathSegments.last}', style: const TextStyle(fontSize: 12)),
+              const SizedBox(height: 12),
+              DropdownButton<String>(
+                value: position,
+                isExpanded: true,
+                items: const [
+                  DropdownMenuItem(value: 'bottom-center', child: Text('Footer: Bottom Center')),
+                  DropdownMenuItem(value: 'top-center', child: Text('Header: Top Center')),
+                ],
+                onChanged: (val) {
+                  if (val != null) setDlgState(() => position = val);
+                },
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            ElevatedButton(
+              onPressed: () async {
+                Navigator.pop(ctx);
+                setState(() => _isProcessing = true);
+                final out = File('${vaultDir.path}${Platform.pathSeparator}Numbered_${targetFile.uri.pathSegments.last}');
+                await _toolbox.addPageNumbers(sourcePdf: targetFile, targetPdf: out, position: position);
+                setState(() {
+                  _isProcessing = false;
+                  _statusBanner = 'Numbered PDF saved: ${out.uri.pathSegments.last}';
+                });
+                widget.onOperationComplete?.call();
+              },
+              child: const Text('Add Numbers'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _runRepair(Directory vaultDir) async {
+    final recentPdfs = DocumentStudioService.instance
+        .listRecentDocuments(vaultDir)
+        .where((f) => f.path.toLowerCase().endsWith('.pdf'))
+        .toList();
+
+    if (recentPdfs.isEmpty) return;
+    setState(() => _isProcessing = true);
+    final target = recentPdfs.first;
+    final out = File('${vaultDir.path}${Platform.pathSeparator}Repaired_${target.uri.pathSegments.last}');
+    await _toolbox.repairPdf(sourcePdf: target, targetPdf: out);
+    setState(() {
+      _isProcessing = false;
+      _statusBanner = 'Repaired PDF saved: ${out.uri.pathSegments.last}';
+    });
+    widget.onOperationComplete?.call();
+  }
+
+  Future<void> _runExtractText(Directory vaultDir) async {
+    final recentPdfs = DocumentStudioService.instance
+        .listRecentDocuments(vaultDir)
+        .where((f) => f.path.toLowerCase().endsWith('.pdf'))
+        .toList();
+
+    if (recentPdfs.isEmpty) return;
+    setState(() => _isProcessing = true);
+    final target = recentPdfs.first;
+    final text = await _toolbox.extractText(sourcePdf: target);
+    final out = File('${vaultDir.path}${Platform.pathSeparator}${target.uri.pathSegments.last.replaceAll(RegExp(r'\.pdf$', caseSensitive: false), '')}_transcript.txt');
+    await out.writeAsString(text, flush: true);
+    setState(() {
+      _isProcessing = false;
+      _statusBanner = 'Text extracted -> ${out.uri.pathSegments.last}';
+    });
+    widget.onOperationComplete?.call();
+  }
+
+  Future<void> _runExtractImages(Directory vaultDir) async {
+    final recentPdfs = DocumentStudioService.instance
+        .listRecentDocuments(vaultDir)
+        .where((f) => f.path.toLowerCase().endsWith('.pdf'))
+        .toList();
+
+    if (recentPdfs.isEmpty) return;
+    setState(() => _isProcessing = true);
+    final target = recentPdfs.first;
+    final outDir = Directory('${vaultDir.path}${Platform.pathSeparator}extracted_images');
+    final images = await _toolbox.extractImages(sourcePdf: target, outputDir: outDir);
+    setState(() {
+      _isProcessing = false;
+      _statusBanner = 'Extracted ${images.length} images to /extracted_images';
+    });
+    widget.onOperationComplete?.call();
   }
 
   void _showMergePdfsDialog(Directory vaultDir) {

@@ -1,12 +1,17 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import '../../core/ai_gateway_service.dart';
 import '../../core/app_settings_service.dart';
 import '../../core/device_trust_service.dart';
+import '../../core/document_studio/document_studio.dart';
 import '../../core/operation_journal_service.dart';
+import '../../core/received_files_service.dart';
 import '../../core/sync_backup_service.dart';
 import '../../design_system/components/ai_proposal_card.dart';
 import '../../design_system/components/glass_container.dart';
 import '../../design_system/components/interactive_glass_card.dart';
+import '../../design_system/components/media_preview_modal.dart';
+import '../document_studio/document_reader_view.dart';
 
 enum ResultAvailability {
   localRetrievable,
@@ -113,7 +118,10 @@ class _SearchScreenState extends State<SearchScreen> {
 
   List<SearchResultItem> _generateResults(String query) {
     final results = <SearchResultItem>[];
-    final q = query.toLowerCase();
+    if (query.trim().isEmpty) {
+      return results;
+    }
+    final q = query.toLowerCase().trim();
 
     // 1. Search configured Sync Spaces
     for (final space in SyncBackupService.instance.spaces) {
@@ -166,7 +174,35 @@ class _SearchScreenState extends State<SearchScreen> {
       }
     }
 
-    // 4. Search Authorized Peer Indexes
+    // 4. Search Local Vault Files & Scanned Documents
+    try {
+      final vaultDir = ReceivedFilesService.instance.saveDirectory;
+      if (vaultDir.existsSync()) {
+        for (final entity in vaultDir.listSync(recursive: true)) {
+          if (entity is File) {
+            final name = entity.uri.pathSegments.last;
+            if (q.isEmpty || name.toLowerCase().contains(q)) {
+              final ext = name.split('.').last.toLowerCase();
+              final isPdf = ext == 'pdf';
+              final isMedia = ['mp4', 'mkv', 'avi', 'mov', 'mp3', 'm4a', 'flac', 'jpg', 'jpeg', 'png', 'bmp', 'webp'].contains(ext);
+              results.add(SearchResultItem(
+                filename: name,
+                path: entity.path,
+                deviceName: 'Vault / Downloads',
+                deviceId: 'local',
+                size: '${(entity.lengthSync() / 1024).toStringAsFixed(1)} KB',
+                category: isPdf ? 'Document' : (isMedia ? 'Media' : 'Vault File'),
+                availability: ResultAvailability.localRetrievable,
+                icon: isPdf ? Icons.picture_as_pdf_rounded : (isMedia ? Icons.movie_rounded : Icons.insert_drive_file_rounded),
+                iconColor: isPdf ? const Color(0xFFDC2626) : const Color(0xFF2563EB),
+              ));
+            }
+          }
+        }
+      }
+    } catch (_) {}
+
+    // 5. Search Authorized Peer Indexes
     if (q.isNotEmpty) {
       for (final peer in DeviceTrustService.instance.devices) {
         if (peer.name.toLowerCase().contains(q) || peer.id.toLowerCase().contains(q) || query.length >= 2) {
@@ -381,6 +417,63 @@ class _SearchScreenState extends State<SearchScreen> {
                             margin: const EdgeInsets.only(bottom: 10),
                             borderRadius: BorderRadius.circular(16),
                             padding: const EdgeInsets.all(14.0),
+                            onTap: () {
+                              if (item.availability == ResultAvailability.localRetrievable) {
+                                final file = File(item.path);
+                                if (!file.existsSync()) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(content: Text('File not found at ${item.path}')),
+                                  );
+                                  return;
+                                }
+                                if (item.path.toLowerCase().endsWith('.pdf')) {
+                                  final proj = DocumentStudioService.instance.createNewProject(
+                                    title: item.filename.replaceAll(RegExp(r'\.pdf$', caseSensitive: false), ''),
+                                  );
+                                  proj.addPage(DocumentPage(
+                                    id: 'search_pg_1',
+                                    index: 0,
+                                    rawImagePath: item.path,
+                                  ));
+                                  Navigator.of(context).push(
+                                    MaterialPageRoute(
+                                      builder: (_) => DocumentReaderView(
+                                        project: proj,
+                                        pdfFile: file,
+                                      ),
+                                    ),
+                                  );
+                                } else {
+                                  final stat = file.statSync();
+                                  final ext = item.path.contains('.')
+                                      ? item.path.split('.').last.toLowerCase()
+                                      : '';
+                                  final receivedItem = ReceivedFileItem(
+                                    path: item.path,
+                                    name: item.filename,
+                                    sizeBytes: stat.size,
+                                    lastModified: stat.modified,
+                                    category: ReceivedFilesService.instance.classifyExtension(ext),
+                                    extension: ext,
+                                  );
+                                  MediaPreviewModal.show(context, receivedItem);
+                                }
+                              } else if (item.availability == ResultAvailability.remoteRetrievable) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text('Connecting to ${item.deviceName} to retrieve ${item.filename}...'),
+                                    backgroundColor: const Color(0xFF10B981),
+                                  ),
+                                );
+                              } else {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text('Device ${item.deviceName} is currently offline.'),
+                                    backgroundColor: const Color(0xFFF59E0B),
+                                  ),
+                                );
+                              }
+                            },
                             child: Row(
                               children: [
                                 Container(

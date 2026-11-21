@@ -8,6 +8,8 @@ import '../../core/safe_folder_service.dart';
 import '../../core/web_beam_server_service.dart';
 import '../../platform/android_node_bridge.dart';
 import '../../design_system/colors/peerlink_colors.dart';
+import '../../design_system/tokens/peerlink_tokens.dart';
+import '../../design_system/components/peerlink_controls.dart';
 import '../../design_system/components/media_preview_modal.dart';
 import '../../design_system/components/deep_clean_sheet.dart';
 import '../../design_system/components/web_beam_modal.dart';
@@ -35,6 +37,11 @@ import '../../design_system/components/visual_diff_comparator_sheet.dart';
 import '../../design_system/components/secure_file_shredder_sheet.dart';
 import '../../core/models/file_item.dart';
 import '../../core/services/file_tagging_service.dart';
+import '../document_studio/document_reader_view.dart';
+import '../document_studio/document_page_organizer_view.dart';
+import '../../core/document_studio/document_studio.dart';
+import '../media/video_theater_player.dart';
+import '../../core/media/playback_backend.dart';
 
 class _FolderTabState {
   bool browseInternalStorage;
@@ -510,23 +517,43 @@ class _ReceivedVaultViewState extends State<ReceivedVaultView> {
     }
   }
 
+  void _batchCompileToPdf() {
+    final paths = _selectedPaths.toList();
+    if (paths.isEmpty) return;
+    final proj = DocumentStudioService.instance.createNewProject(title: 'Compiled Document');
+    for (int i = 0; i < paths.length; i++) {
+      proj.addPage(DocumentPage(
+        id: 'batch_page_$i',
+        index: i,
+        rawImagePath: paths[i],
+      ));
+    }
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (ctx) => DocumentPageOrganizerView(
+          project: proj,
+          onSaved: () {
+            _loadData();
+            setState(() {
+              _isMultiSelect = false;
+              _selectedPaths.clear();
+            });
+          },
+        ),
+      ),
+    );
+  }
+
   Future<void> _batchDeleteSelected() async {
     if (_selectedPaths.isEmpty) return;
     final count = _selectedPaths.length;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Delete $count File(s)?'),
-        content: Text('Are you sure you want to permanently delete $count selected file(s) from your device?'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: PeerLinkColors.dangerRed),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+    final confirmed = await PeerLinkConfirmationDialog.show(
+      context,
+      title: 'Delete $count File(s)?',
+      message: 'Are you sure you want to permanently delete $count selected file(s) from your device?',
+      confirmLabel: 'Delete $count File(s)',
+      isDestructive: true,
     );
 
     if (confirmed == true) {
@@ -534,12 +561,10 @@ class _ReceivedVaultViewState extends State<ReceivedVaultView> {
         await _service.deleteFile(path);
       }
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Deleted $count file(s).'),
-            backgroundColor: const Color(0xFFEF4444),
-            behavior: SnackBarBehavior.floating,
-          ),
+        PeerLinkActionFeedback.showSuccess(
+          context,
+          message: 'Deleted $count file(s)',
+          locationText: 'Cleanly removed from storage',
         );
         setState(() {
           _isMultiSelect = false;
@@ -662,6 +687,36 @@ class _ReceivedVaultViewState extends State<ReceivedVaultView> {
     int successCount = 0;
 
     for (final sourcePath in _clipboardPaths) {
+      final name = File(sourcePath).uri.pathSegments.where((s) => s.isNotEmpty).last;
+      final targetFile = File('$targetDir${Platform.pathSeparator}$name');
+      if (targetFile.existsSync()) {
+        final resolution = await showDialog<String>(
+          context: context,
+          barrierDismissible: false,
+          builder: (ctx) => AlertDialog(
+            title: const Text('File Already Exists', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            content: Text('"$name" already exists in the destination folder. How would you like to proceed?'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, 'skip'), child: const Text('Skip')),
+              TextButton(onPressed: () => Navigator.pop(ctx, 'keep_both'), child: const Text('Keep Both')),
+              FilledButton(onPressed: () => Navigator.pop(ctx, 'replace'), child: const Text('Replace')),
+            ],
+          ),
+        );
+        if (resolution == 'skip' || resolution == null) continue;
+        if (resolution == 'keep_both') {
+          final dotIndex = name.lastIndexOf('.');
+          final base = dotIndex != -1 ? name.substring(0, dotIndex) : name;
+          final ext = dotIndex != -1 ? name.substring(dotIndex) : '';
+          final newName = '$base (copy)$ext';
+          final renamedTarget = '$targetDir${Platform.pathSeparator}$newName';
+          final success = _isCutOperation
+              ? await _service.moveEntity(sourcePath, renamedTarget)
+              : await _service.copyEntity(sourcePath, renamedTarget);
+          if (success) successCount++;
+          continue;
+        }
+      }
       final success = _isCutOperation
           ? await _service.moveEntity(sourcePath, targetDir)
           : await _service.copyEntity(sourcePath, targetDir);
@@ -670,12 +725,10 @@ class _ReceivedVaultViewState extends State<ReceivedVaultView> {
 
     final verb = _isCutOperation ? 'Moved' : 'Copied';
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('$verb $successCount item(s) to ${_currentSubPath.isEmpty ? "Vault root" : _currentSubPath}!'),
-          backgroundColor: const Color(0xFF10B981),
-          behavior: SnackBarBehavior.floating,
-        ),
+      PeerLinkActionFeedback.showSuccess(
+        context,
+        message: '$verb $successCount item(s)',
+        locationText: 'Saved to ${_currentSubPath.isEmpty ? "Vault root" : _currentSubPath}',
       );
       setState(() {
         _clipboardPaths.clear();
@@ -1469,6 +1522,20 @@ class _ReceivedVaultViewState extends State<ReceivedVaultView> {
               ),
             ],
             const SizedBox(width: 4),
+            if (_selectedPaths.isNotEmpty) ...[
+              IconButton.filledTonal(
+                key: const Key('batch_compile_pdf_button'),
+                style: IconButton.styleFrom(
+                  backgroundColor: const Color(0xFF10B981).withValues(alpha: 0.15),
+                  foregroundColor: const Color(0xFF059669),
+                  visualDensity: VisualDensity.compact,
+                ),
+                icon: const Icon(Icons.picture_as_pdf_rounded, size: 18),
+                tooltip: 'Compile into PDF with Document Studio',
+                onPressed: _batchCompileToPdf,
+              ),
+              const SizedBox(width: 4),
+            ],
             IconButton.filledTonal(
               key: const Key('batch_compress_button'),
               style: IconButton.styleFrom(
@@ -1491,7 +1558,7 @@ class _ReceivedVaultViewState extends State<ReceivedVaultView> {
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
               ),
               icon: const Icon(Icons.bolt_rounded, size: 16),
-              label: const Text('Beam', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+              label: Text(_selectedPaths.length > 1 ? 'Beam ${_selectedPaths.length} Files' : 'Beam', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
               onPressed: _batchBeamSelected,
             ),
             const SizedBox(width: 6),
@@ -3307,6 +3374,58 @@ class _ReceivedVaultViewState extends State<ReceivedVaultView> {
                   ],
                 ],
               ),
+              if (!item.isDirectory && (item.category == ReceivedFileCategory.documents || item.extension.toLowerCase() == 'pdf')) ...[
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    key: const Key('file_action_open_studio_button'),
+                    icon: const Icon(Icons.auto_stories_rounded, size: 16, color: Color(0xFF0D9488)),
+                    label: const Text('Open in Document Studio', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF0F766E))),
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: const Color(0xFFF0FDFA),
+                      side: const BorderSide(color: Color(0xFF99F6E4)),
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      final proj = DocumentStudioService.instance.createNewProject(title: item.name);
+                      proj.addPage(DocumentPage(id: 'doc_1', index: 0, rawImagePath: item.path));
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => DocumentReaderView(project: proj, pdfFile: File(item.path)),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+              if (!item.isDirectory && item.category == ReceivedFileCategory.videos) ...[
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    key: const Key('file_action_play_theater_button'),
+                    icon: const Icon(Icons.movie_filter_rounded, size: 16, color: Color(0xFF0284C7)),
+                    label: const Text('Play in Video Theater', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF0369A1))),
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: const Color(0xFFF0F9FF),
+                      side: const BorderSide(color: Color(0xFFBAE6FD)),
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      VideoTheaterPlayer.open(
+                        context,
+                        source: MediaSourceDescriptor.fromFilePath(item.path, title: item.name),
+                      );
+                    },
+                  ),
+                ),
+              ],
             ],
           ),
         );

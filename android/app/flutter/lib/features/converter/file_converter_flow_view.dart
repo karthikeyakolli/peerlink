@@ -18,9 +18,15 @@ import '../../design_system/components/camera_scanner_viewfinder_modal.dart';
 import '../../design_system/components/document_crop_dialog.dart';
 import '../../core/app_settings_service.dart';
 import '../../core/document_scanner_service.dart';
+import '../../core/document_studio/document_studio.dart';
 import '../../core/file_converter_service.dart';
+import '../../core/file_staging_service.dart';
+import '../../design_system/components/contextual_share_sheet.dart';
 import '../../platform/windows_file_dialog.dart';
 import '../document_studio/document_studio_screen.dart';
+import '../document_studio/document_reader_view.dart';
+import '../document_studio/document_toolbox_view.dart';
+import '../document_studio/document_scanner_view.dart';
 
 /// Dedicated File Conversions & Offline Processing Studio Flow.
 /// Houses format transformations, in-app clip trimming & soundtrack extraction,
@@ -67,6 +73,30 @@ class _FileConverterFlowViewState extends State<FileConverterFlowView> {
         });
       }
     } catch (_) {}
+  }
+
+  void _openRecentScan(File file) {
+    if (!file.existsSync()) return;
+    final proj = DocumentStudioService.instance.createNewProject(
+      title: file.uri.pathSegments.last.replaceAll(RegExp(r'\.pdf$', caseSensitive: false), ''),
+    );
+    proj.addPage(DocumentPage(
+      id: 'recent_pg_1',
+      index: 0,
+      rawImagePath: file.path,
+    ));
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (ctx) => DocumentReaderView(project: proj, pdfFile: file),
+      ),
+    );
+  }
+
+  void _shareRecentScan(File file) {
+    if (!file.existsSync()) return;
+    FileStagingService.instance.addPaths([file.path]);
+    ContextualShareSheet.show(context, initialPaths: [file.path]);
   }
 
   @override
@@ -527,6 +557,10 @@ class _FileConverterFlowViewState extends State<FileConverterFlowView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // Document Studio 2.1 Master Gateway Banner
+          _buildDocumentStudio21HeaderCard(),
+          const SizedBox(height: 18),
+
           // Hero: Real Live Document Scanner Workspace
           _buildDocScannerHeroWorkspace(),
           const SizedBox(height: 18),
@@ -612,6 +646,121 @@ class _FileConverterFlowViewState extends State<FileConverterFlowView> {
     );
   }
 
+  Widget _buildDocumentStudio21HeaderCard() {
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFF5B21B6), Color(0xFF4338CA)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF5B21B6).withValues(alpha: 0.25),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(Icons.auto_stories_rounded, color: Colors.white, size: 22),
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'PeerLink Document Studio 2.1',
+                      style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                    ),
+                    Text(
+                      'Create. Refine. Convert. Keep.',
+                      style: TextStyle(color: Color(0xFFE0E7FF), fontSize: 11, fontWeight: FontWeight.w500),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          const Text(
+            'Scan, edit, organize, enhance, and convert your documents 100% locally. Zero cloud storage or Supabase exposure.',
+            style: TextStyle(color: Color(0xFFF5F3FF), fontSize: 12, height: 1.4),
+          ),
+          const SizedBox(height: 16),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              ElevatedButton.icon(
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (ctx) => const DocumentStudioScreen(initialTabIndex: 0)),
+                  );
+                },
+                icon: const Icon(Icons.home_rounded, size: 14),
+                label: const Text('Home', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: const Color(0xFF5B21B6),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                ),
+              ),
+              ElevatedButton.icon(
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (ctx) => const DocumentStudioScreen(initialTabIndex: 1)),
+                  );
+                },
+                icon: const Icon(Icons.grid_view_rounded, size: 14),
+                label: const Text('All Tools (21+)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.white.withValues(alpha: 0.15),
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  side: const BorderSide(color: Colors.white38),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                ),
+              ),
+              ElevatedButton.icon(
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (ctx) => const DocumentStudioScreen(initialTabIndex: 2)),
+                  );
+                },
+                icon: const Icon(Icons.folder_open_rounded, size: 14),
+                label: const Text('Vault Documents', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.white.withValues(alpha: 0.15),
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  side: const BorderSide(color: Colors.white38),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildDocScannerHeroWorkspace() {
     return Container(
       padding: const EdgeInsets.all(16),
@@ -671,15 +820,22 @@ class _FileConverterFlowViewState extends State<FileConverterFlowView> {
               borderRadius: BorderRadius.circular(8),
               border: Border.all(color: const Color(0xFFE2E8F0)),
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: [
-                _buildWorkflowStep('1. Capture / Import', _embeddedPages.isNotEmpty),
-                const Icon(Icons.arrow_forward_ios_rounded, size: 9, color: Color(0xFF94A3B8)),
-                _buildWorkflowStep('2. Enhance & Rotate', _embeddedPages.isNotEmpty),
-                const Icon(Icons.arrow_forward_ios_rounded, size: 9, color: Color(0xFF94A3B8)),
-                _buildWorkflowStep('3. Compile PDF', _embeddedCompiledPdf != null),
-              ],
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [
+                  _buildWorkflowStep('1. Capture / Import', _embeddedPages.isNotEmpty),
+                  const SizedBox(width: 8),
+                  const Icon(Icons.arrow_forward_ios_rounded, size: 9, color: Color(0xFF94A3B8)),
+                  const SizedBox(width: 8),
+                  _buildWorkflowStep('2. Enhance & Rotate', _embeddedPages.isNotEmpty),
+                  const SizedBox(width: 8),
+                  const Icon(Icons.arrow_forward_ios_rounded, size: 9, color: Color(0xFF94A3B8)),
+                  const SizedBox(width: 8),
+                  _buildWorkflowStep('3. Compile PDF', _embeddedCompiledPdf != null),
+                ],
+              ),
             ),
           ),
           const SizedBox(height: 12),
@@ -1036,6 +1192,48 @@ class _FileConverterFlowViewState extends State<FileConverterFlowView> {
             ),
           ),
 
+          if (_embeddedCompiledPdf != null) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF0FDF4),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFBBF7D0)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.check_circle_rounded, color: Color(0xFF16A34A), size: 20),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Compiled: ${_embeddedCompiledPdf!.uri.pathSegments.last}',
+                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFF166534)),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const Text('Saved in Vault • Direct P2P Ready', style: TextStyle(fontSize: 10, color: Color(0xFF15803D))),
+                      ],
+                    ),
+                  ),
+                  TextButton.icon(
+                    icon: const Icon(Icons.visibility_outlined, size: 14),
+                    label: const Text('Open', style: TextStyle(fontSize: 11)),
+                    onPressed: () => _openRecentScan(_embeddedCompiledPdf!),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.share_rounded, size: 16, color: Color(0xFF2563EB)),
+                    tooltip: 'Share via PeerBeam',
+                    onPressed: () => _shareRecentScan(_embeddedCompiledPdf!),
+                  ),
+                ],
+              ),
+            ),
+          ],
+
           if (_embeddedRecentScans.isNotEmpty) ...[
             const SizedBox(height: 12),
             Row(
@@ -1050,30 +1248,42 @@ class _FileConverterFlowViewState extends State<FileConverterFlowView> {
             ),
             const SizedBox(height: 6),
             SizedBox(
-              height: 38,
+              height: 42,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 itemCount: _embeddedRecentScans.length,
                 separatorBuilder: (_, __) => const SizedBox(width: 8),
                 itemBuilder: (ctx, i) {
                   final f = _embeddedRecentScans[i];
-                  return Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF1F5F9),
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: const Color(0xFFCBD5E1)),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.picture_as_pdf_outlined, size: 14, color: Color(0xFFDC2626)),
-                        const SizedBox(width: 6),
-                        Text(
-                          f.uri.pathSegments.last,
-                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
-                        ),
-                      ],
+                  return InkWell(
+                    onTap: () => _openRecentScan(f),
+                    borderRadius: BorderRadius.circular(6),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF1F5F9),
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(color: const Color(0xFFCBD5E1)),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.picture_as_pdf_outlined, size: 14, color: Color(0xFFDC2626)),
+                          const SizedBox(width: 6),
+                          Text(
+                            f.uri.pathSegments.last,
+                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
+                          ),
+                          const SizedBox(width: 4),
+                          InkWell(
+                            onTap: () => _shareRecentScan(f),
+                            child: const Padding(
+                              padding: EdgeInsets.all(2),
+                              child: Icon(Icons.share_rounded, size: 12, color: Color(0xFF64748B)),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   );
                 },
@@ -1136,17 +1346,35 @@ class _FileConverterFlowViewState extends State<FileConverterFlowView> {
             ],
           ),
           const SizedBox(height: 12),
-          FilledButton.icon(
-            key: const Key('open_ilovepdf_studio_button'),
-            style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFF2563EB),
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 16),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            ),
-            icon: const Icon(Icons.auto_stories_rounded, size: 18),
-            label: const Text('Open iLovePDF Suite', style: TextStyle(fontWeight: FontWeight.bold)),
-            onPressed: () => ILovePdfSuiteSheet.show(context),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton.icon(
+                key: const Key('open_ilovepdf_studio_button'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF2563EB),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 16),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                icon: const Icon(Icons.auto_stories_rounded, size: 18),
+                label: const Text('Open iLovePDF Suite', style: TextStyle(fontWeight: FontWeight.bold)),
+                onPressed: () => ILovePdfSuiteSheet.show(context),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const DocumentToolboxView()),
+                ),
+                icon: const Icon(Icons.build_circle_outlined, size: 18, color: Color(0xFF2563EB)),
+                label: const Text('5-Domain Toolbox Hub', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF1D4ED8))),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 16),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -1201,17 +1429,35 @@ class _FileConverterFlowViewState extends State<FileConverterFlowView> {
             ],
           ),
           const SizedBox(height: 12),
-          FilledButton.icon(
-            key: const Key('open_doc_scanner_button'),
-            style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFF2563EB),
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 16),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            ),
-            icon: const Icon(Icons.camera_alt_outlined, size: 18),
-            label: const Text('Launch Document Scanner', style: TextStyle(fontWeight: FontWeight.bold)),
-            onPressed: () => DocumentScannerSheet.show(context),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton.icon(
+                key: const Key('open_doc_scanner_button'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF2563EB),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 16),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                icon: const Icon(Icons.camera_alt_outlined, size: 18),
+                label: const Text('Launch Document Scanner', style: TextStyle(fontWeight: FontWeight.bold)),
+                onPressed: () => DocumentScannerSheet.show(context),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const DocumentScannerView()),
+                ),
+                icon: const Icon(Icons.fullscreen_rounded, size: 18, color: Color(0xFF2563EB)),
+                label: const Text('Full-Screen Camera Studio', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF1D4ED8))),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 16),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+              ),
+            ],
           ),
         ],
       ),

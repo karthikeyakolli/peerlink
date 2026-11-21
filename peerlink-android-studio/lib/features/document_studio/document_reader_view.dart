@@ -3,7 +3,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/app_settings_service.dart';
 import '../../core/document_studio/document_studio.dart';
+import '../../core/document_studio/services/scan_session_manager.dart';
+import '../../core/file_staging_service.dart';
+import '../../core/received_files_service.dart';
 import '../../design_system/colors/peerlink_colors.dart';
+import '../../design_system/components/contextual_share_sheet.dart';
+import '../../platform/platform_capabilities.dart';
+import '../../platform/windows_file_dialog.dart';
 import 'document_annotation_canvas.dart';
 import 'document_page_organizer_view.dart';
 import 'document_toolbox_view.dart';
@@ -15,11 +21,13 @@ import 'table_extractor_view.dart';
 class DocumentReaderView extends StatefulWidget {
   final DocumentProject project;
   final File? pdfFile;
+  final String? sessionId;
 
   const DocumentReaderView({
     super.key,
     required this.project,
     this.pdfFile,
+    this.sessionId,
   });
 
   @override
@@ -181,6 +189,16 @@ class _DocumentReaderViewState extends State<DocumentReaderView> {
           icon: const Icon(Icons.build_circle_outlined, size: 20),
           tooltip: 'Document Toolbox',
           onPressed: _openToolbox,
+        ),
+        IconButton(
+          icon: const Icon(Icons.file_download_outlined, size: 20, color: Color(0xFF7C3AED)),
+          tooltip: 'Export PDF to Vault',
+          onPressed: () => _showExportDialog(context),
+        ),
+        IconButton(
+          icon: const Icon(Icons.share_rounded, size: 20, color: Color(0xFF2563EB)),
+          tooltip: 'Share via PeerBeam',
+          onPressed: _shareDocumentViaPeerBeam,
         ),
         IconButton(
           icon: Icon(_isInspectorOpen ? Icons.info_rounded : Icons.info_outline_rounded, size: 20),
@@ -657,5 +675,177 @@ class _DocumentReaderViewState extends State<DocumentReaderView> {
         builder: (ctx) => const DocumentToolboxView(),
       ),
     );
+  }
+
+  Future<void> _showExportDialog(BuildContext context) async {
+    final titleController = TextEditingController(text: widget.project.title);
+    final watermarkController = TextEditingController();
+    bool addPageNumbers = true;
+    String targetDir = AppSettingsService.instance.saveLocation;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setDlgState) => AlertDialog(
+          backgroundColor: Colors.white,
+          title: const Row(
+            children: [
+              Icon(Icons.picture_as_pdf_rounded, color: Color(0xFFDC2626), size: 22),
+              SizedBox(width: 8),
+              Text('Export PDF to Vault', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: titleController,
+                decoration: const InputDecoration(
+                  labelText: 'Document Title',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: watermarkController,
+                decoration: const InputDecoration(
+                  labelText: 'Optional Watermark (e.g. Confidential)',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 12),
+              CheckboxListTile(
+                value: addPageNumbers,
+                onChanged: (val) => setDlgState(() => addPageNumbers = val ?? true),
+                title: const Text('Include Page Numbers Footer', style: TextStyle(fontSize: 13)),
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  const Icon(Icons.folder_open_rounded, size: 16, color: Color(0xFF64748B)),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Destination: $targetDir',
+                      style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (PlatformCapabilities.isWindows)
+                    TextButton(
+                      onPressed: () async {
+                        final picked = await WindowsFileDialog.pickDirectory(
+                          title: 'Select Destination Folder',
+                        );
+                        if (picked != null && picked.isNotEmpty) {
+                          setDlgState(() => targetDir = picked);
+                        }
+                      },
+                      child: const Text('Change', style: TextStyle(fontSize: 12)),
+                    ),
+                ],
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: const Color(0xFF7C3AED)),
+              icon: const Icon(Icons.download_rounded, size: 16),
+              label: const Text('Save & Export'),
+              onPressed: () => Navigator.pop(ctx, true),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    try {
+      final safeTitle = titleController.text.trim().isEmpty
+          ? 'Scanned_Document'
+          : titleController.text.trim().replaceAll(RegExp(r'[^a-zA-Z0-9_\-]+'), '_');
+      final destDir = Directory(targetDir);
+      if (!destDir.existsSync()) destDir.createSync(recursive: true);
+
+      final targetFile = File('${destDir.path}${Platform.pathSeparator}$safeTitle.pdf');
+
+      final exported = await DocumentStudioService.instance.exportProjectToPdf(
+        targetPdfFile: targetFile,
+        watermarkText: watermarkController.text.trim().isNotEmpty ? watermarkController.text.trim() : null,
+        addPageNumbers: addPageNumbers,
+      );
+
+      if (widget.sessionId != null) {
+        await ScanSessionManager.instance.finalizeSession(
+          sessionId: widget.sessionId!,
+          exportedPdf: exported,
+        );
+      }
+
+      ReceivedFilesService.instance.notifyChanged();
+
+      if (mounted) {
+        _loadMetadata();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Document exported successfully: ${exported.uri.pathSegments.last}'),
+            backgroundColor: const Color(0xFF15803D),
+            behavior: SnackBarBehavior.floating,
+            action: SnackBarAction(
+              label: 'OK',
+              textColor: Colors.white,
+              onPressed: () {},
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to export PDF: $e'),
+            backgroundColor: Colors.red.shade700,
+          ),
+        );
+      }
+    }
+  }
+
+  void _shareDocumentViaPeerBeam() async {
+    File? fileToShare = widget.pdfFile;
+    if (fileToShare == null || !fileToShare.existsSync()) {
+      final vaultDir = Directory(AppSettingsService.instance.saveLocation);
+      if (!vaultDir.existsSync()) vaultDir.createSync(recursive: true);
+      final safeTitle = widget.project.title.replaceAll(RegExp(r'[^a-zA-Z0-9_\-]+'), '_');
+      final targetFile = File('${vaultDir.path}${Platform.pathSeparator}$safeTitle.pdf');
+      try {
+        fileToShare = await DocumentStudioService.instance.exportProjectToPdf(
+          targetPdfFile: targetFile,
+        );
+        ReceivedFilesService.instance.notifyChanged();
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Unable to compile document for sharing: $e')),
+          );
+        }
+        return;
+      }
+    }
+    if (mounted && fileToShare.existsSync()) {
+      FileStagingService.instance.addPaths([fileToShare.path]);
+      ContextualShareSheet.show(context, initialPaths: [fileToShare.path]);
+    }
   }
 }

@@ -202,6 +202,8 @@ class _StorageCleanerSheetState extends State<StorageCleanerSheet> {
                     _buildPill('Duplicates', summary.duplicateCopies.length, const Color(0xFF8B5CF6)),
                   if (summary.emptyDirectories.isNotEmpty)
                     _buildPill('Empty Folders', summary.emptyDirectories.length, const Color(0xFF64748B)),
+                  if (summary.scannerCaches.isNotEmpty)
+                    _buildPill('Scan Temp Cache', summary.scannerCaches.length, const Color(0xFF0D9488)),
                 ],
               ),
               const SizedBox(height: 16),

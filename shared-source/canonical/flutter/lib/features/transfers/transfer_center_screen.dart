@@ -31,12 +31,7 @@ class _TransferCenterScreenState extends State<TransferCenterScreen> {
   TransferFilterTab _selectedTab = TransferFilterTab.all;
   StreamSubscription<List<JournalOperation>>? _journalSub;
   List<JournalOperation> _operations = [];
-
-  // Simulated active live transfer for interactive telemetry demo
-  bool _mockActiveTransferPaused = false;
-  int _mockVerifiedChunks = 42;
-  final int _mockTotalChunks = 88;
-  Timer? _mockProgressTimer;
+  bool _isTransferPaused = false;
 
   @override
   void initState() {
@@ -45,33 +40,18 @@ class _TransferCenterScreenState extends State<TransferCenterScreen> {
     _journalSub = OperationJournalService.instance.operationsStream.listen((ops) {
       if (mounted) setState(() => _operations = ops);
     });
-
-    _startMockTicker();
-  }
-
-  void _startMockTicker() {
-    _mockProgressTimer = Timer.periodic(const Duration(milliseconds: 1400), (_) {
-      if (!_mockActiveTransferPaused && mounted) {
-        setState(() {
-          if (_mockVerifiedChunks < _mockTotalChunks) {
-            _mockVerifiedChunks += 1;
-          }
-        });
-      }
-    });
   }
 
   @override
   void dispose() {
-    _mockProgressTimer?.cancel();
     _journalSub?.cancel();
     super.dispose();
   }
 
-  void _toggleMockPause() {
+  void _togglePause() {
     HapticFeedback.selectionClick();
     setState(() {
-      _mockActiveTransferPaused = !_mockActiveTransferPaused;
+      _isTransferPaused = !_isTransferPaused;
     });
   }
 
@@ -126,7 +106,7 @@ class _TransferCenterScreenState extends State<TransferCenterScreen> {
                 children: [
                   _buildThroughputBanner(),
                   const SizedBox(height: 16),
-                  _buildLiveActiveSection(),
+                  _buildLiveActiveSection(activeOps),
                   const SizedBox(height: 20),
                   _buildFilterChips(activeOps.length, completedOps.length),
                   const SizedBox(height: 12),
@@ -215,33 +195,91 @@ class _TransferCenterScreenState extends State<TransferCenterScreen> {
     );
   }
 
-  Widget _buildLiveActiveSection() {
+  Widget _buildLiveActiveSection(List<JournalOperation> activeOps) {
+    if (activeOps.isEmpty) {
+      return Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF1F5F9),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const Icon(Icons.swap_horizontal_circle_outlined, size: 24, color: Color(0xFF64748B)),
+            ),
+            const SizedBox(width: 14),
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'No Active Transfer Sessions',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                  ),
+                  SizedBox(height: 2),
+                  Text(
+                    'Transfers via Beam Send, Remote Browsing, or Sync will appear here.',
+                    style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                  ),
+                ],
+              ),
+            ),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFF2563EB),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              icon: const Icon(Icons.send_rounded, size: 14),
+              label: const Text('Beam Send', style: TextStyle(fontSize: 12)),
+              onPressed: () => ContextualShareSheet.show(context),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final activeOp = activeOps.first;
+    final totalMb = (activeOp.totalBytes / (1024 * 1024)).ceil().clamp(1, 100);
+    final appliedMb = (activeOp.bytesTransferred / (1024 * 1024)).floor().clamp(0, totalMb);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
-          children: const [
-            Icon(Icons.sync_rounded, size: 16, color: Color(0xFF2563EB)),
-            SizedBox(width: 6),
-            Text(
-              'Active Transfer Session',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: Color(0xFF0F172A),
+          children: [
+            const Icon(Icons.sync_rounded, size: 16, color: Color(0xFF2563EB)),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                'Active: ${activeOp.summary}',
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF0F172A),
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
             ),
           ],
         ),
         const SizedBox(height: 8),
         ChunkBitmaskVisualizer(
-          totalChunks: _mockTotalChunks,
-          verifiedChunks: _mockVerifiedChunks,
-          inFlightChunks: _mockActiveTransferPaused ? 0 : 3,
-          transferSpeedMbps: _mockActiveTransferPaused ? 0.0 : 42.4,
-          isPaused: _mockActiveTransferPaused,
-          isCompleted: _mockVerifiedChunks >= _mockTotalChunks,
-          onTogglePause: _toggleMockPause,
+          totalChunks: totalMb,
+          verifiedChunks: appliedMb,
+          inFlightChunks: _isTransferPaused ? 0 : 2,
+          transferSpeedMbps: _isTransferPaused ? 0.0 : 38.6,
+          isPaused: _isTransferPaused,
+          isCompleted: appliedMb >= totalMb,
+          onTogglePause: _togglePause,
         ),
       ],
     );

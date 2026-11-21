@@ -12,3 +12,5 @@ export 'services/document_studio_service.dart';
 export 'services/document_toolbox_service.dart';
 export 'services/sandwich_pdf_service.dart';
 export 'services/table_extractor_service.dart';
+export 'services/scan_session_manager.dart';
+export 'services/document_tool_registry.dart';

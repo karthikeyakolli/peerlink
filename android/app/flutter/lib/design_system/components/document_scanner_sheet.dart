@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/app_settings_service.dart';
 import '../../core/document_scanner_service.dart';
+import '../../core/document_studio/services/scan_session_manager.dart';
 import '../../core/file_converter_service.dart';
 import '../../platform/windows_file_dialog.dart';
 import '../../platform/android_node_bridge.dart';
@@ -40,6 +41,7 @@ class _DocumentScannerSheetState extends State<DocumentScannerSheet> {
   final TextEditingController _titleController = TextEditingController(text: 'Scanned Document');
   final TextEditingController _watermarkController = TextEditingController();
   final List<ScannedPage> _pages = [];
+  late final ScanSession _session;
   bool _isProcessing = false;
   File? _compiledPdf;
   String _selectedPageSize = 'A4';
@@ -49,6 +51,7 @@ class _DocumentScannerSheetState extends State<DocumentScannerSheet> {
   @override
   void initState() {
     super.initState();
+    _session = ScanSessionManager.instance.createSession();
     _loadRecentScans();
   }
 
@@ -66,15 +69,19 @@ class _DocumentScannerSheetState extends State<DocumentScannerSheet> {
 
   @override
   void dispose() {
+    if (_compiledPdf != null) {
+      ScanSessionManager.instance.finalizeSession(sessionId: _session.id, exportedPdf: _compiledPdf!);
+    } else {
+      ScanSessionManager.instance.cancelSession(_session.id);
+    }
     _titleController.dispose();
     _watermarkController.dispose();
     super.dispose();
   }
 
   void _addSamplePage() {
-    final tempDir = Directory.systemTemp;
     final idx = _pages.length + 1;
-    final sampleFile = File('${tempDir.path}/scan_page_$idx.bmp');
+    final sampleFile = File('${_session.path}/scan_page_$idx.bmp');
     final bmpBytes = FileConverterService.instance.createSolidBmp(
       width: 100,
       height: 100,
@@ -96,9 +103,8 @@ class _DocumentScannerSheetState extends State<DocumentScannerSheet> {
   Future<void> _scanWithCamera() async {
     HapticFeedback.selectionClick();
     if (Platform.environment.containsKey('FLUTTER_TEST')) {
-      final tempDir = Directory.systemTemp;
       final idx = _pages.length + 1;
-      final sampleFile = File('${tempDir.path}/camera_scan_page_$idx.bmp');
+      final sampleFile = File('${_session.path}/camera_scan_page_$idx.bmp');
       final bmpBytes = FileConverterService.instance.createSolidBmp(
         width: 140,
         height: 200,
