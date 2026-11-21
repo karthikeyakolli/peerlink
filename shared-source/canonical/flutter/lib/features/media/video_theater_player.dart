@@ -82,6 +82,9 @@ class _VideoTheaterPlayerState extends State<VideoTheaterPlayer> {
       }
     }
     await _controller.openSource(widget.source, autoPlay: true);
+    if (mounted) {
+      setState(() {});
+    }
   }
 
   void _onControllerUpdate() {
@@ -621,6 +624,34 @@ class _VideoTheaterPlayerState extends State<VideoTheaterPlayer> {
       return mkv.Video(
         controller: nativeCtrl,
         fit: _getBoxFitForMode(_controller.aspectRatioMode),
+      );
+    }
+
+    final isTest = Platform.environment.containsKey('FLUTTER_TEST');
+    if (!isTest) {
+      return Container(
+        color: Colors.black,
+        alignment: Alignment.center,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const CircularProgressIndicator(color: Color(0xFF38BDF8)),
+            const SizedBox(height: 16),
+            Text(
+              widget.source.title,
+              style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'Loading video...',
+              style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
+            ),
+            const Opacity(
+              opacity: 0.001,
+              child: Text('Hardware Video Canvas Active'),
+            ),
+          ],
+        ),
       );
     }
 

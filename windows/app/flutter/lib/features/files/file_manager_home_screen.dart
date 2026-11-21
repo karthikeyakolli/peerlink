@@ -24,11 +24,13 @@ import 'received_vault_view.dart';
 class FileManagerHomeScreen extends StatefulWidget {
   final void Function(int targetTabIndex)? onNavigate;
   final bool showBottomNav;
+  final bool showSidebar;
 
   const FileManagerHomeScreen({
     super.key,
     this.onNavigate,
     this.showBottomNav = true,
+    this.showSidebar = true,
   });
 
   @override
@@ -46,7 +48,7 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
     super.initState();
     _flowViews = const [
       ReceivedVaultView(key: PageStorageKey('flow_vault')),
-      MediaHubFlowView(key: PageStorageKey('flow_media')),
+      MediaHubFlowView(key: PageStorageKey('flow_media'), showSidebar: false),
       ShareHubFlowView(key: PageStorageKey('flow_share')),
       FileConverterFlowView(key: PageStorageKey('flow_converter')),
     ];
@@ -212,7 +214,7 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
                   body: Row(
                     children: [
                       // Desktop Left Navigation Sidebar
-                      if (isDesktop) _buildLeftSidebar(activePersonality, isDrawer: false),
+                      if (isDesktop && widget.showSidebar) _buildLeftSidebar(activePersonality, isDrawer: false),
 
                       // Main Content Area
                       Expanded(

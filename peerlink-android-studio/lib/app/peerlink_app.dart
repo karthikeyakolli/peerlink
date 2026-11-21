@@ -78,6 +78,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
         key: const PageStorageKey('tab_files'),
         onNavigate: _navigateTo,
         showBottomNav: false,
+        showSidebar: false,
       ),
       DevicesScreen(
         key: const PageStorageKey('tab_devices'),

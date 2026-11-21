@@ -102,6 +102,7 @@ class VideoEngineController extends ChangeNotifier {
 
   Future<void> openSource(MediaSourceDescriptor source, {bool autoPlay = true}) async {
     await _backend.open(source, autoPlay: autoPlay);
+    notifyListeners();
   }
 
   Future<void> play() async {

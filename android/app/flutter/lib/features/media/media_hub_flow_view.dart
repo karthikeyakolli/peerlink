@@ -39,7 +39,8 @@ enum MediaStorageScope { device, vault, unified }
 /// Supports zero-cloud P2P streaming, local device storage scanning, secure vault isolation,
 /// professional full-screen photo viewing, and hardware-accelerated video theater playback.
 class MediaHubFlowView extends StatefulWidget {
-  const MediaHubFlowView({super.key});
+  final bool showSidebar;
+  const MediaHubFlowView({super.key, this.showSidebar = true});
 
   @override
   State<MediaHubFlowView> createState() => _MediaHubFlowViewState();
@@ -319,7 +320,7 @@ class _MediaHubFlowViewState extends State<MediaHubFlowView> {
               body: Row(
                 children: [
                   // 1. Desktop Left Navigation Rail / Sidebar (Microsoft Photos paradigm)
-                  if (isDesktop) _buildDesktopSidebar(),
+                  if (isDesktop && widget.showSidebar) _buildDesktopSidebar(),
 
                   // 2. Main Gallery Content Canvas
                   Expanded(
@@ -695,8 +696,8 @@ class _MediaHubFlowViewState extends State<MediaHubFlowView> {
             ],
           ),
 
-          // Secondary Category Chips on mobile
-          if (!isDesktop) ...[
+          // Category Chips on mobile or when desktop sidebar is omitted
+          if (!isDesktop || !widget.showSidebar) ...[
             const SizedBox(height: 10),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
