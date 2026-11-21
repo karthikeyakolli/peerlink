@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:peerlink/features/share/peerlink_send_select_view.dart';
+import 'package:peerlink/features/share/peerlink_send_radar_view.dart';
 import 'package:peerlink/core/received_files_service.dart';
 
 void main() {
@@ -167,7 +168,8 @@ void main() {
       expect(find.text('Choose peer'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('send_select_choose_peer_button')));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
       expect(selectedOut, isNotNull);
       expect(selectedOut!.length, 1);
@@ -197,6 +199,20 @@ void main() {
 
       expect(find.text('Architecture_Notes_v4.pdf'), findsOneWidget);
       expect(find.text('Design_Assets_Export.zip'), findsNothing);
+    });
+
+    testWidgets('Tapping Choose peer without callback pushes PeerLinkSendRadarView', (tester) async {
+      await tester.pumpWidget(buildTestWidget(
+        initialSelectedPaths: ['/storage/emulated/0/DCIM/Camera/IMG_20261120_RAW.dng'],
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('send_select_choose_peer_button')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.byType(PeerLinkSendRadarView), findsOneWidget);
+      expect(find.text('Choose recipient peer'), findsOneWidget);
     });
   });
 }

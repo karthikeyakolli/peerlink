@@ -9,6 +9,7 @@ import '../../platform/windows_file_dialog.dart';
 import '../../design_system/components/contextual_share_sheet.dart';
 import '../../design_system/components/media_preview_modal.dart';
 import '../../design_system/components/file_preview_thumbnail.dart';
+import 'peerlink_send_radar_view.dart';
 
 /// Item representation for the Send Selection screen.
 class SendSelectItem {
@@ -345,9 +346,8 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
     if (widget.onPeerSelectCompleted != null) {
       widget.onPeerSelectCompleted!(selectedList);
     } else {
-      // Seamlessly transition into Contextual Share Sheet / Radar Discovery
-      Navigator.of(context).pop();
-      ContextualShareSheet.show(context, initialPaths: selectedList);
+      // Seamlessly transition into Dedicated Send Radar view
+      PeerLinkSendRadarView.open(context, selectedPaths: selectedList);
     }
   }
 
