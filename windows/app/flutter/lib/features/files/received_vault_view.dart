@@ -43,6 +43,8 @@ import '../../core/document_studio/document_studio.dart';
 import '../media/video_theater_player.dart';
 import '../../core/media/playback_backend.dart';
 import '../../design_system/components/file_preview_thumbnail.dart';
+import '../../design_system/components/send_receive_hero.dart';
+import '../../design_system/components/qr_pairing_sheet.dart';
 
 class _FolderTabState {
   bool browseInternalStorage;
@@ -997,6 +999,22 @@ class _ReceivedVaultViewState extends State<ReceivedVaultView> {
                     ? _buildBreadcrumbs(theme, isDark)
                     : const SizedBox.shrink(),
               ),
+
+              // 2b. Primary File Sharing Hero (Send & Receive, P2P Radar)
+              if (_currentSubPath.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+                  child: SendReceiveHero(
+                    onSendPressed: () => ContextualShareSheet.show(context),
+                    onReceivePressed: () => QrPairingSheet.show(
+                      context,
+                      deviceName: 'PeerLink Node',
+                      peerId: 'peer-node-local',
+                      fingerprint: 'SHA256:LOCAL',
+                    ),
+                    isNodeOnline: true,
+                  ),
+                ),
 
               // 3. Minimalist Storage Scope Switcher & Compact Usage Bar
               if (_currentSubPath.isEmpty && _storageBreakdown != null)

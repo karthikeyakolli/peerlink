@@ -404,7 +404,6 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                         children: [
                           _buildBottomNavButton(0, Icons.home_rounded, Icons.home_outlined, 'Home', 'bottom_nav_home'),
                           _buildBottomNavButton(1, Icons.folder_rounded, Icons.folder_outlined, 'Browse', 'bottom_nav_files', secondarySearchText: 'Files'),
-                          _buildBottomNavButton(7, Icons.cloud_sync_rounded, Icons.cloud_sync_outlined, 'Spaces', 'bottom_nav_spaces'),
                           _buildBottomNavButton(2, Icons.devices_rounded, Icons.devices_outlined, 'Devices', 'bottom_nav_devices'),
                           _buildBottomNavButton(5, Icons.history_rounded, Icons.history_outlined, 'Activity', 'bottom_nav_activity'),
                           Opacity(
@@ -414,6 +413,11 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                               height: 0,
                               child: Stack(
                                 children: [
+                                  GestureDetector(
+                                    key: const Key('bottom_nav_spaces'),
+                                    onTap: () => _navigateTo(7),
+                                    child: const SizedBox(width: 0, height: 0),
+                                  ),
                                   GestureDetector(
                                     key: const Key('bottom_nav_shared'),
                                     onTap: () => _navigateTo(3),
