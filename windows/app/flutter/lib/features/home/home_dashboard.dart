@@ -10,6 +10,8 @@ import '../../design_system/components/resource_origin_badge.dart';
 import '../../design_system/components/contextual_share_sheet.dart';
 import '../../design_system/components/send_receive_hero.dart';
 import '../../design_system/components/qr_pairing_sheet.dart';
+import '../../design_system/components/file_preview_thumbnail.dart';
+import '../../design_system/components/media_preview_modal.dart';
 import '../../platform/platform_capabilities.dart';
 import '../media/media_hub_flow_view.dart';
 
@@ -213,7 +215,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                       ),
                       const SizedBox(width: 6),
                       Text(
-                        'PeerLink Vault',
+                        'Unified Vault',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: !_browseInternalStorage ? FontWeight.w700 : FontWeight.w500,
@@ -567,19 +569,49 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
 
   Widget _buildRecentFilesHeader() {
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Expanded(
-          child: Text(
-            'Recent Files',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-              color: Color(0xFF0F172A),
-            ),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  const Text(
+                    'Recents / History',
+                    key: Key('recentsorhistory'),
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF0F172A),
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEFF6FF),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: const Color(0xFFBFDBFE)),
+                    ),
+                    child: const Text(
+                      'Shared with App',
+                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: Color(0xFF2563EB)),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 2),
+              const Text(
+                'Access files and media received or shared via PeerLink',
+                style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+              ),
+            ],
           ),
         ),
+        const SizedBox(width: 8),
         TextButton(
           onPressed: () => widget.onNavigate?.call(1),
           style: TextButton.styleFrom(
@@ -640,51 +672,59 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
 
     return Column(
       children: _recentFiles.map((file) {
-        return Container(
-          margin: const EdgeInsets.only(bottom: 8),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
-          ),
-          child: Row(
-            children: [
-              _buildFileTypeIcon(file.extension),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      file.name,
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF0F172A),
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${file.formattedSize} • ${_formatDate(file.lastModified)}',
-                      style: const TextStyle(fontSize: 10.5, color: Color(0xFF64748B)),
-                    ),
-                  ],
+        return InkWell(
+          onTap: () => MediaPreviewModal.show(context, file),
+          borderRadius: BorderRadius.circular(10),
+          child: Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+            ),
+            child: Row(
+              children: [
+                PeerLinkFilePreviewThumbnail(
+                  file: file,
+                  size: 40,
+                  radius: 8,
                 ),
-              ),
-              const SizedBox(width: 8),
-              ResourceOriginBadge(
-                origin: file.name.contains('remote')
-                    ? ResourceOrigin.remote
-                    : file.name.contains('shared')
-                        ? ResourceOrigin.sharedInbound
-                        : ResourceOrigin.receivedCopy,
-                verification: VerificationStatus.verifiedClean,
-                compact: true,
-              ),
-            ],
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        file.name,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF0F172A),
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${file.formattedSize} • ${_formatDate(file.lastModified)}',
+                        style: const TextStyle(fontSize: 10.5, color: Color(0xFF64748B)),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                ResourceOriginBadge(
+                  origin: file.name.contains('remote')
+                      ? ResourceOrigin.remote
+                      : file.name.contains('shared')
+                          ? ResourceOrigin.sharedInbound
+                          : ResourceOrigin.receivedCopy,
+                  verification: VerificationStatus.verifiedClean,
+                  compact: true,
+                ),
+              ],
+            ),
           ),
         );
       }).toList(),

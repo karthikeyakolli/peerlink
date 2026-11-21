@@ -42,6 +42,7 @@ import '../document_studio/document_page_organizer_view.dart';
 import '../../core/document_studio/document_studio.dart';
 import '../media/video_theater_player.dart';
 import '../../core/media/playback_backend.dart';
+import '../../design_system/components/file_preview_thumbnail.dart';
 
 class _FolderTabState {
   bool browseInternalStorage;
@@ -106,6 +107,7 @@ class _ReceivedVaultViewState extends State<ReceivedVaultView> {
 
   ReceivedFileCategory? _selectedCategory;
   bool _downloadsOnly = false;
+  bool _recentsHistoryOnly = false;
   VaultSortMode _sortMode = VaultSortMode.dateDesc;
   bool _isGridView = false;
   bool _showHiddenFiles = false;
@@ -327,66 +329,76 @@ class _ReceivedVaultViewState extends State<ReceivedVaultView> {
       }
     }
 
-    final files = await _service.getReceivedFiles(
-      searchFilter: _searchController.text,
-      categoryFilter: _downloadsOnly ? null : _selectedCategory,
-      subDirectoryRelativePath: _currentSubPath.isNotEmpty ? _currentSubPath : null,
-      baseDirectory: baseDir,
-      showHidden: _showHiddenFiles,
-      downloadsOnly: _downloadsOnly,
-    );
+    List<ReceivedFileItem> files;
+    if (_recentsHistoryOnly) {
+      files = await _service.getReceivedFiles(
+        searchFilter: _searchController.text,
+        baseDirectory: _service.saveDirectory,
+        showHidden: _showHiddenFiles,
+      );
+      files.sort((a, b) => b.lastModified.compareTo(a.lastModified));
+    } else {
+      files = await _service.getReceivedFiles(
+        searchFilter: _searchController.text,
+        categoryFilter: _downloadsOnly ? null : _selectedCategory,
+        subDirectoryRelativePath: _currentSubPath.isNotEmpty ? _currentSubPath : null,
+        baseDirectory: baseDir,
+        showHidden: _showHiddenFiles,
+        downloadsOnly: _downloadsOnly,
+      );
 
-    // Apply sorting (folders stay on top)
-    switch (_sortMode) {
-      case VaultSortMode.dateDesc:
-        files.sort((a, b) {
-          if (a.isDirectory && !b.isDirectory) return -1;
-          if (!a.isDirectory && b.isDirectory) return 1;
-          return b.lastModified.compareTo(a.lastModified);
-        });
-        break;
-      case VaultSortMode.dateAsc:
-        files.sort((a, b) {
-          if (a.isDirectory && !b.isDirectory) return -1;
-          if (!a.isDirectory && b.isDirectory) return 1;
-          return a.lastModified.compareTo(b.lastModified);
-        });
-        break;
-      case VaultSortMode.nameAsc:
-        files.sort((a, b) {
-          if (a.isDirectory && !b.isDirectory) return -1;
-          if (!a.isDirectory && b.isDirectory) return 1;
-          return a.name.toLowerCase().compareTo(b.name.toLowerCase());
-        });
-        break;
-      case VaultSortMode.nameDesc:
-        files.sort((a, b) {
-          if (a.isDirectory && !b.isDirectory) return -1;
-          if (!a.isDirectory && b.isDirectory) return 1;
-          return b.name.toLowerCase().compareTo(a.name.toLowerCase());
-        });
-        break;
-      case VaultSortMode.sizeDesc:
-        files.sort((a, b) {
-          if (a.isDirectory && !b.isDirectory) return -1;
-          if (!a.isDirectory && b.isDirectory) return 1;
-          return b.sizeBytes.compareTo(a.sizeBytes);
-        });
-        break;
-      case VaultSortMode.sizeAsc:
-        files.sort((a, b) {
-          if (a.isDirectory && !b.isDirectory) return -1;
-          if (!a.isDirectory && b.isDirectory) return 1;
-          return a.sizeBytes.compareTo(b.sizeBytes);
-        });
-        break;
-      case VaultSortMode.type:
-        files.sort((a, b) {
-          if (a.isDirectory && !b.isDirectory) return -1;
-          if (!a.isDirectory && b.isDirectory) return 1;
-          return a.extension.toLowerCase().compareTo(b.extension.toLowerCase());
-        });
-        break;
+      // Apply sorting (folders stay on top)
+      switch (_sortMode) {
+        case VaultSortMode.dateDesc:
+          files.sort((a, b) {
+            if (a.isDirectory && !b.isDirectory) return -1;
+            if (!a.isDirectory && b.isDirectory) return 1;
+            return b.lastModified.compareTo(a.lastModified);
+          });
+          break;
+        case VaultSortMode.dateAsc:
+          files.sort((a, b) {
+            if (a.isDirectory && !b.isDirectory) return -1;
+            if (!a.isDirectory && b.isDirectory) return 1;
+            return a.lastModified.compareTo(b.lastModified);
+          });
+          break;
+        case VaultSortMode.nameAsc:
+          files.sort((a, b) {
+            if (a.isDirectory && !b.isDirectory) return -1;
+            if (!a.isDirectory && b.isDirectory) return 1;
+            return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+          });
+          break;
+        case VaultSortMode.nameDesc:
+          files.sort((a, b) {
+            if (a.isDirectory && !b.isDirectory) return -1;
+            if (!a.isDirectory && b.isDirectory) return 1;
+            return b.name.toLowerCase().compareTo(a.name.toLowerCase());
+          });
+          break;
+        case VaultSortMode.sizeDesc:
+          files.sort((a, b) {
+            if (a.isDirectory && !b.isDirectory) return -1;
+            if (!a.isDirectory && b.isDirectory) return 1;
+            return b.sizeBytes.compareTo(a.sizeBytes);
+          });
+          break;
+        case VaultSortMode.sizeAsc:
+          files.sort((a, b) {
+            if (a.isDirectory && !b.isDirectory) return -1;
+            if (!a.isDirectory && b.isDirectory) return 1;
+            return a.sizeBytes.compareTo(b.sizeBytes);
+          });
+          break;
+        case VaultSortMode.type:
+          files.sort((a, b) {
+            if (a.isDirectory && !b.isDirectory) return -1;
+            if (!a.isDirectory && b.isDirectory) return 1;
+            return a.extension.toLowerCase().compareTo(b.extension.toLowerCase());
+          });
+          break;
+      }
     }
 
     final breakdown = await _service.getStorageBreakdown();
@@ -998,8 +1010,12 @@ class _ReceivedVaultViewState extends State<ReceivedVaultView> {
               if (_currentSubPath.isEmpty)
                 _buildXiaomiCategoryGrid(theme, isDark),
 
-              // 5. Recent Files Horizontal Carousel (streamlined: only on default root when no category filter is active)
-              if (_currentSubPath.isEmpty && _selectedCategory == null && _files.length > 3)
+              // 5. Recents or History Dedicated Area
+              if (_currentSubPath.isEmpty)
+                _buildRecentsOrHistoryBar(isDark),
+
+              // 5b. Recent Files Horizontal Carousel (streamlined: only on default root when no category filter is active)
+              if (_currentSubPath.isEmpty && _selectedCategory == null && !_recentsHistoryOnly && _files.length > 3)
                 _buildRecentFilesStrip(theme, isDark),
 
               // 6. Section Header for Files & Folders
@@ -1010,7 +1026,9 @@ class _ReceivedVaultViewState extends State<ReceivedVaultView> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        _browseInternalStorage ? 'Folders & Files' : 'Files',
+                        _recentsHistoryOnly
+                            ? 'Recents / History (Shared with App)'
+                            : (_browseInternalStorage ? 'Folders & Files' : 'Files'),
                         style: const TextStyle(
                           fontWeight: FontWeight.w700,
                           fontSize: 13,
@@ -1669,7 +1687,7 @@ class _ReceivedVaultViewState extends State<ReceivedVaultView> {
                           const SizedBox(width: 5),
                           Flexible(
                             child: Text(
-                              'PeerLink Vault',
+                              'Unified Vault',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
@@ -1770,7 +1788,7 @@ class _ReceivedVaultViewState extends State<ReceivedVaultView> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          _browseInternalStorage ? 'Device Storage' : 'Storage Overview',
+                          _browseInternalStorage ? 'Device Storage' : 'Unified Vault',
                           style: const TextStyle(
                             fontWeight: FontWeight.w700,
                             fontSize: 13,
@@ -2064,6 +2082,110 @@ class _ReceivedVaultViewState extends State<ReceivedVaultView> {
             ),
           );
         },
+      ),
+    );
+  }
+
+  /// Dedicated Recents & History Quick-Access Area for all files shared with PeerLink
+  Widget _buildRecentsOrHistoryBar(bool isDark) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      child: InkWell(
+        key: const Key('recentsorhistory'),
+        onTap: () {
+          HapticFeedback.selectionClick();
+          setState(() {
+            _recentsHistoryOnly = !_recentsHistoryOnly;
+            if (_recentsHistoryOnly) {
+              _selectedCategory = null;
+              _downloadsOnly = false;
+              _sortMode = VaultSortMode.dateDesc;
+            }
+          });
+          _loadData();
+        },
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+          decoration: BoxDecoration(
+            color: _recentsHistoryOnly
+                ? const Color(0xFF2563EB).withOpacity(0.08)
+                : (isDark ? const Color(0xFF1E293B) : Colors.white),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: _recentsHistoryOnly
+                  ? const Color(0xFF2563EB)
+                  : (isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
+              width: _recentsHistoryOnly ? 1.5 : 1.0,
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  color: _recentsHistoryOnly ? const Color(0xFF2563EB) : const Color(0xFFEFF6FF),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(
+                  Icons.history_rounded,
+                  size: 17,
+                  color: _recentsHistoryOnly ? Colors.white : const Color(0xFF2563EB),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 2,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          'Recents / History',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: _recentsHistoryOnly
+                                ? const Color(0xFF2563EB)
+                                : (isDark ? Colors.white : const Color(0xFF0F172A)),
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF2563EB).withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: const Text(
+                            'Shared with App',
+                            style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.bold, color: Color(0xFF2563EB)),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      'Direct access to all files and media shared with PeerLink',
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: isDark ? Colors.white60 : const Color(0xFF64748B),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                _recentsHistoryOnly ? Icons.check_circle_rounded : Icons.chevron_right_rounded,
+                size: 18,
+                color: _recentsHistoryOnly ? const Color(0xFF2563EB) : const Color(0xFF94A3B8),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -3509,44 +3631,19 @@ class _ReceivedVaultViewState extends State<ReceivedVaultView> {
     return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(1)} GB';
   }
 
-  /// Renders a real cached thumbnail for image files, falling back cleanly to a flat tint icon.
+  /// Renders authentic, high-quality preview images for files of ALL types
   Widget _buildFileThumbnail(
     ReceivedFileItem file, {
     required double size,
     required double radius,
     required Color fallbackColor,
   }) {
-    final fallback = Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: fallbackColor.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(radius),
-      ),
-      child: Icon(
-        file.isDirectory ? Icons.folder_rounded : _getCategoryIcon(file.category),
-        color: fallbackColor,
-        size: (size * 0.52).clamp(18.0, 28.0),
-      ),
+    return PeerLinkFilePreviewThumbnail(
+      file: file,
+      size: size,
+      radius: radius,
+      fallbackColor: fallbackColor,
     );
-
-    if (!file.isDirectory && file.isImage && !file.path.startsWith('content://')) {
-      final f = File(file.path);
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(radius),
-        child: Image.file(
-          f,
-          width: size,
-          height: size,
-          fit: BoxFit.cover,
-          cacheWidth: 120,
-          cacheHeight: 120,
-          filterQuality: FilterQuality.low,
-          errorBuilder: (_, __, ___) => fallback,
-        ),
-      );
-    }
-    return fallback;
   }
 
   Widget _buildEmptyState(ThemeData theme) {
