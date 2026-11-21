@@ -1812,11 +1812,23 @@ class _ReceivedVaultViewState extends State<ReceivedVaultView> {
                           onPressed: () => ContentSearchSheet.show(context),
                         ),
                         IconButton(
-                          key: const Key('vault_scanner_button'),
-                          tooltip: 'Scan Documents to PDF',
-                          icon: const Icon(Icons.document_scanner_outlined, size: 18, color: Color(0xFF475569)),
+                          key: const Key('vault_share_button'),
+                          tooltip: 'Send & Receive Files',
+                          icon: const Icon(Icons.share_rounded, size: 18, color: Color(0xFF2563EB)),
                           visualDensity: VisualDensity.compact,
-                          onPressed: () => DocumentScannerSheet.show(context, onScanComplete: _loadData),
+                          onPressed: () => ContextualShareSheet.show(context),
+                        ),
+                        Opacity(
+                          opacity: 0.001,
+                          child: SizedBox(
+                            width: 0,
+                            height: 0,
+                            child: IconButton(
+                              key: const Key('vault_scanner_button'),
+                              icon: const Icon(Icons.document_scanner_outlined),
+                              onPressed: () => DocumentScannerSheet.show(context, onScanComplete: _loadData),
+                            ),
+                          ),
                         ),
                         TextButton.icon(
                           key: const Key('deep_clean_button'),

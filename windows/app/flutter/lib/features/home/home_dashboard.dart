@@ -8,10 +8,9 @@ import '../../core/device_trust_service.dart';
 import '../../core/operation_journal_service.dart';
 import '../../design_system/components/resource_origin_badge.dart';
 import '../../design_system/components/contextual_share_sheet.dart';
-import '../../design_system/components/document_scanner_sheet.dart';
+import '../../design_system/components/send_receive_hero.dart';
 import '../../design_system/components/qr_pairing_sheet.dart';
 import '../../platform/platform_capabilities.dart';
-import '../document_studio/document_studio_screen.dart';
 import '../media/media_hub_flow_view.dart';
 
 /// Primary Home Dashboard Screen for PeerLink Unified File Workspace.
@@ -139,6 +138,17 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              SendReceiveHero(
+                onSendPressed: () => ContextualShareSheet.show(context),
+                onReceivePressed: () => QrPairingSheet.show(
+                  context,
+                  deviceName: 'PeerLink Node',
+                  peerId: 'peer-node-local',
+                  fingerprint: 'SHA256:LOCAL',
+                ),
+                isNodeOnline: true,
+              ),
+              const SizedBox(height: 16),
               _buildStorageScopeSelector(),
               const SizedBox(height: 16),
               _buildStorageMeterCard(),
@@ -384,13 +394,10 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
         ),
         const SizedBox(width: 10),
         _buildActionTile(
-          icon: Icons.document_scanner_rounded,
-          label: 'Doc Scanner',
+          icon: Icons.swap_vert_rounded,
+          label: 'Transfers',
           color: const Color(0xFF0D9488),
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const DocumentStudioScreen()),
-          ),
+          onTap: () => widget.onNavigate?.call(4),
         ),
         const SizedBox(width: 10),
         _buildActionTile(
@@ -461,11 +468,13 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
         children: [
           _buildCategoryChip('All Files', Icons.folder_rounded, true, () => widget.onNavigate?.call(1)),
           const SizedBox(width: 8),
-          _buildCategoryChip('Photos', Icons.image_rounded, false, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const Scaffold(backgroundColor: Colors.white, body: SafeArea(child: MediaHubFlowView()))))),
+          _buildCategoryChip('Photos', Icons.image_rounded, false, () => widget.onNavigate?.call(1)),
           const SizedBox(width: 8),
-          _buildCategoryChip('Videos', Icons.videocam_rounded, false, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const Scaffold(backgroundColor: Colors.white, body: SafeArea(child: MediaHubFlowView()))))),
+          _buildCategoryChip('Videos', Icons.videocam_rounded, false, () => widget.onNavigate?.call(1)),
           const SizedBox(width: 8),
-          _buildCategoryChip('Documents', Icons.description_rounded, false, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DocumentStudioScreen()))),
+          _buildCategoryChip('Audio', Icons.music_note_rounded, false, () => widget.onNavigate?.call(1)),
+          const SizedBox(width: 8),
+          _buildCategoryChip('Documents', Icons.description_rounded, false, () => widget.onNavigate?.call(1)),
           const SizedBox(width: 8),
           _buildCategoryChip('APKs', Icons.android_rounded, false, () => widget.onNavigate?.call(1)),
           const SizedBox(width: 8),
