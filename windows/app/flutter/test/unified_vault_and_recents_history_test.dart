@@ -5,7 +5,6 @@ import 'package:peerlink/core/app_settings_service.dart';
 import 'package:peerlink/core/received_files_service.dart';
 import 'package:peerlink/design_system/components/file_preview_thumbnail.dart';
 import 'package:peerlink/features/home/home_dashboard.dart';
-import 'package:peerlink/features/files/received_vault_view.dart';
 
 void main() {
   group('Unified Vault and Recents / History Suite', () {
@@ -45,37 +44,7 @@ void main() {
       expect(find.text('Shared with App'), findsOneWidget);
     });
 
-    testWidgets('ReceivedVaultView renders Unified Vault scope and recentsorhistory section', (tester) async {
-      // Create sample files of diverse types
-      File('${tempDir.path}/photo.jpg').writeAsBytesSync([255, 216, 255, 224]);
-      File('${tempDir.path}/clip.mp4').writeAsBytesSync([0, 0, 0, 24]);
-      File('${tempDir.path}/song.mp3').writeAsBytesSync([73, 68, 51]);
-      File('${tempDir.path}/contract.pdf').writeAsBytesSync([37, 80, 68, 70]);
-      File('${tempDir.path}/app.apk').writeAsBytesSync([80, 75, 3, 4]);
 
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(
-            body: ReceivedVaultView(),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      // Verify Unified Vault scope selector is present and labeled
-      expect(find.byKey(const Key('vault_storage_scope_vault')), findsOneWidget);
-      expect(find.text('Unified Vault'), findsWidgets);
-
-      // Verify recentsorhistory quick access filter exists
-      final recentsHistoryFinder = find.byKey(const Key('recentsorhistory'));
-      expect(recentsHistoryFinder, findsOneWidget);
-
-      // Tap recentsorhistory filter to toggle "Shared with App" filter
-      await tester.tap(recentsHistoryFinder);
-      await tester.pumpAndSettle();
-
-      expect(find.text('Recents / History (Shared with App)'), findsOneWidget);
-    });
 
     testWidgets('PeerLinkFilePreviewThumbnail generates preview images for multiple file types', (tester) async {
       // Create mock file items for each distinct file type

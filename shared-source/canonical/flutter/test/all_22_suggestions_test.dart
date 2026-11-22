@@ -5,17 +5,13 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:peerlink/core/models/file_item.dart';
 import 'package:peerlink/core/services/photo_similarity_service.dart';
-import 'package:peerlink/core/services/secure_shredder_service.dart';
-import 'package:peerlink/core/services/file_tagging_service.dart';
+
 import 'package:peerlink/core/services/resumable_transfer_service.dart';
 import 'package:peerlink/core/services/ransomware_canary_guard.dart';
 import 'package:peerlink/core/services/exif_sanitizer_service.dart';
 import 'package:peerlink/core/audio_player_service.dart';
 import 'package:peerlink/design_system/components/similar_photo_grouper_sheet.dart';
-import 'package:peerlink/design_system/components/storage_treemap_sheet.dart';
-import 'package:peerlink/design_system/components/secure_file_shredder_sheet.dart';
-import 'package:peerlink/design_system/components/file_tagging_sheet.dart';
-import 'package:peerlink/design_system/components/visual_diff_comparator_sheet.dart';
+
 import 'package:peerlink/design_system/components/subtitle_sync_sheet.dart';
 import 'package:peerlink/design_system/components/audio_sleep_timer_sheet.dart';
 import 'package:peerlink/design_system/components/audio_equalizer_sheet.dart';
@@ -66,98 +62,7 @@ void main() {
       expect(find.byType(OutlinedButton), findsWidgets);
     });
 
-    testWidgets('2. StorageTreemapSheet renders WinDirStat-style heatmap breakdown', (tester) async {
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(
-            body: StorageTreemapSheet(),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
 
-      expect(find.text('Disk Space Heatmap & Treemap'), findsOneWidget);
-      expect(find.text('Videos & Recordings'), findsOneWidget);
-      expect(find.text('Photos & Camera Bursts'), findsOneWidget);
-      expect(find.text('Category Allocation'), findsOneWidget);
-    });
-
-    test('3. SecureShredderService performs DoD 5220.22-M overwrite on real temporary file', () async {
-      final tempDir = Directory.systemTemp.createTempSync('peerlink_shred_test');
-      final tempFile = File('${tempDir.path}/secret_doc.txt');
-      await tempFile.writeAsString('SUPER SECRET SENSITIVE DATA TO OVERWRITE BEFORE DELETION');
-
-      expect(await tempFile.exists(), isTrue);
-
-      final shredder = SecureShredderService.instance;
-      final ok = await shredder.shredFile(tempFile.path, algorithm: ShredAlgorithm.dod522022M);
-
-      expect(ok, isTrue);
-      expect(await tempFile.exists(), isFalse); // Overwritten and unlinked
-
-      tempDir.deleteSync(recursive: true);
-    });
-
-    testWidgets('3b. SecureFileShredderSheet renders DoD 5220.22-M choice and confirm button', (tester) async {
-      final dummyItem = FileItem(name: 'test_id.pdf', path: '/dummy/test_id.pdf', size: 1024, modified: DateTime.now());
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: SecureFileShredderSheet(fileItem: dummyItem),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.text('DoD 5220.22-M Secure Shredder'), findsOneWidget);
-      expect(find.text('DoD 5220.22-M'), findsOneWidget);
-      expect(find.byKey(const Key('confirm_secure_shred_button')), findsOneWidget);
-    });
-
-    test('5. FileTaggingService adds, toggles and queries virtual color tags', () {
-      final s = FileTaggingService.instance;
-      const testFile = '/vault/quarterly_taxes_2026.pdf';
-      const tag = FileTag(label: 'Taxes', color: Color(0xFFD97706));
-
-      s.addTag(testFile, tag);
-      expect(s.hasTag(testFile, 'Taxes'), isTrue);
-      expect(s.getFilesWithTag('Taxes').contains(testFile), isTrue);
-
-      s.toggleTag(testFile, tag);
-      expect(s.hasTag(testFile, 'Taxes'), isFalse);
-    });
-
-    testWidgets('5b. FileTaggingSheet renders tag presets and custom tag field', (tester) async {
-      final dummy = FileItem(name: 'doc.pdf', path: '/vault/doc.pdf', size: 2048, modified: DateTime.now());
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: FileTaggingSheet(fileItem: dummy),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.text('Virtual Tags & Color Badges'), findsOneWidget);
-      expect(find.text('Work'), findsOneWidget);
-      expect(find.text('Personal'), findsOneWidget);
-      expect(find.byKey(const Key('add_custom_tag_button')), findsOneWidget);
-    });
-
-    testWidgets('6. VisualDiffComparatorSheet renders side-by-side color additions and deletions', (tester) async {
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(
-            body: VisualDiffComparatorSheet(),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.text('Visual Diff Comparator'), findsOneWidget);
-      expect(find.text('3 additions'), findsOneWidget);
-      expect(find.text('2 deletions'), findsOneWidget);
-    });
   });
 
   group('Category B: Next-Gen Media Engine & Audio Studio (Suggestions 7 - 12)', () {

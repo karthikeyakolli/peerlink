@@ -7,7 +7,7 @@ import 'package:peerlink/core/app_settings_service.dart';
 import 'package:peerlink/core/document_inspector_service.dart';
 import 'package:peerlink/core/received_files_service.dart';
 import 'package:peerlink/design_system/components/media_preview_modal.dart';
-import 'package:peerlink/features/files/received_vault_view.dart';
+import 'package:peerlink/features/home/home_dashboard.dart';
 
 /// Builds a valid minimal PKZIP archive (supports STORED and DEFLATE entries)
 /// so we can test real .docx / .pptx / .xlsx extraction in pure Dart.
@@ -246,7 +246,7 @@ void main() {
       await tester.pumpWidget(
         const MaterialApp(
           home: Scaffold(
-            body: SizedBox(width: 430, height: 900, child: ReceivedVaultView()),
+            body: SizedBox(width: 430, height: 900, child: HomeDashboardScreen()),
           ),
         ),
       );

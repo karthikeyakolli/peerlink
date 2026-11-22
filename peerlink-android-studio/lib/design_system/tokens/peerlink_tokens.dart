@@ -94,15 +94,18 @@ class PeerLinkTokens {
   static const Curve curveEmphasized = Curves.easeInOutCubic;
 
   // Workspace-Specific Personalities (4 Distinct Environments)
-  static const WorkspacePersonality fileManagerPersonality = WorkspacePersonality(
+  static const WorkspacePersonality homePersonality = WorkspacePersonality(
     index: 0,
-    name: 'File Manager',
-    tagline: 'Efficient, Structured Storage',
+    name: 'Home Dashboard',
+    tagline: 'Transfers, Media & Device Radar',
     primaryColor: Color(0xFF2563EB),
     containerColor: Color(0xFFEFF6FF),
     accentColor: Color(0xFF1D4ED8),
-    icon: Icons.folder_rounded,
+    icon: Icons.hub_rounded,
   );
+
+  /// Deprecated alias preserved for backward compatibility
+  static const WorkspacePersonality fileManagerPersonality = homePersonality;
 
   static const WorkspacePersonality mediaHubPersonality = WorkspacePersonality(
     index: 1,
@@ -147,7 +150,7 @@ class PeerLinkTokens {
         return toolsPersonality;
       case 0:
       default:
-        return fileManagerPersonality;
+        return homePersonality;
     }
   }
 

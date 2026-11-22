@@ -3,22 +3,21 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:peerlink/main.dart';
 
 void main() {
-  testWidgets('PeerLink shell renders 6 desktop destinations with File Manager first and no separate Share page',
+  testWidgets('PeerLink shell renders 6 desktop destinations and no separate Share page',
       (WidgetTester tester) async {
     await tester.pumpWidget(const PeerLinkApp());
     await tester.pumpAndSettle();
 
     expect(find.text('PeerLink'), findsOneWidget);
-    expect(find.text('Files'), findsWidgets);
+    expect(find.text('Home'), findsWidgets);
     expect(find.text('Devices'), findsOneWidget);
     expect(find.text('Activity'), findsOneWidget);
     expect(find.text('Spaces'), findsOneWidget);
     expect(find.text('Search'), findsOneWidget);
     expect(find.text('Settings'), findsOneWidget);
 
-    // Verify File Manager-first launch screen (pure File Manager, no permanent Quick Share block)
+    // Verify Unified Vault indicator on Home Dashboard
     expect(find.byKey(const Key('vault_storage_scope_vault')), findsOneWidget);
-    expect(find.byKey(const Key('vault_storage_scope_device')), findsOneWidget);
     expect(find.text('Quick Share'), findsNothing);
     expect(find.byKey(const Key('appbar_contextual_share_button')), findsOneWidget);
 
@@ -28,7 +27,7 @@ void main() {
     expect(app.darkTheme, isNull);
   });
 
-  testWidgets('PeerLink shell renders minimalist 3-tab File Manager navigation on mobile viewport',
+  testWidgets('PeerLink shell renders navigation destinations on mobile viewport',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1.0;
@@ -41,9 +40,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('PeerLink'), findsOneWidget);
-    expect(find.text('Files'), findsWidgets);
+    expect(find.text('Home'), findsWidgets);
+    expect(find.text('Spaces'), findsOneWidget);
     expect(find.text('Devices'), findsOneWidget);
     expect(find.text('Activity'), findsOneWidget);
+    expect(find.text('Settings'), findsOneWidget);
     // No separate Share tab in the bottom navigation bar
     expect(find.text('Share'), findsNothing);
 

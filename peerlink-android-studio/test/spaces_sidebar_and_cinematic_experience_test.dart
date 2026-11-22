@@ -6,7 +6,6 @@ import 'package:peerlink/core/media/media_source_models.dart';
 import 'package:peerlink/core/media/media_library_service.dart';
 import 'package:peerlink/design_system/components/peerlink_skeletons.dart';
 import 'package:peerlink/design_system/tokens/peerlink_tokens.dart';
-import 'package:peerlink/features/files/file_manager_home_screen.dart';
 import 'package:peerlink/features/media/media_hub_flow_view.dart';
 import 'package:peerlink/features/share/share_hub_flow_view.dart';
 
@@ -116,78 +115,7 @@ void main() {
     });
   });
 
-  group('Left Sidebar Spaces Navigation Tests', () {
-    testWidgets('Desktop Left Sidebar renders all 4 workspace tiles and search button', (tester) async {
-      // Set desktop size
-      await tester.binding.setSurfaceSize(const Size(1024, 768));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
 
-      bool navigatedToSearch = false;
-
-      await tester.pumpWidget(MaterialApp(
-        home: FileManagerHomeScreen(
-          onNavigate: (index) {
-            if (index == 8) navigatedToSearch = true;
-          },
-        ),
-      ));
-      await tester.pumpAndSettle();
-
-      // Check Left Sidebar Navigation elements
-      expect(find.byKey(const Key('sidebar_search_button')), findsOneWidget);
-      expect(find.byKey(const Key('sidebar_mode_filemanager')), findsOneWidget);
-      expect(find.byKey(const Key('sidebar_mode_media')), findsOneWidget);
-      expect(find.byKey(const Key('sidebar_mode_share')), findsOneWidget);
-      expect(find.byKey(const Key('sidebar_mode_conversions')), findsOneWidget);
-
-      // Verify Canary Guard indicator in sidebar
-      expect(find.text('Canary Guard: Active'), findsOneWidget);
-
-      // Tap Quick Search in Left Sidebar
-      await tester.tap(find.byKey(const Key('sidebar_search_button')));
-      await tester.pump();
-      expect(navigatedToSearch, isTrue);
-
-      // Switch to Media Hub via Left Sidebar
-      await tester.tap(find.byKey(const Key('sidebar_mode_media')));
-      await tester.pumpAndSettle();
-      expect(find.byType(MediaHubFlowView), findsOneWidget);
-
-      // Switch to PeerBeam Share via Left Sidebar
-      await tester.tap(find.byKey(const Key('sidebar_mode_share')));
-      await tester.pumpAndSettle();
-      expect(find.byType(ShareHubFlowView), findsOneWidget);
-
-      // Switch back to File Manager via Left Sidebar
-      await tester.tap(find.byKey(const Key('sidebar_mode_filemanager')));
-      await tester.pumpAndSettle();
-      expect(find.text('File Explorer Space'), findsOneWidget);
-    });
-
-    testWidgets('Mobile drawer provides left sidebar on compact viewports', (tester) async {
-      await tester.binding.setSurfaceSize(const Size(400, 800));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-
-      await tester.pumpWidget(const MaterialApp(
-        home: FileManagerHomeScreen(),
-      ));
-      await tester.pumpAndSettle();
-
-      // Menu button exists on mobile
-      expect(find.byIcon(Icons.menu_rounded), findsOneWidget);
-
-      // Open drawer
-      await tester.tap(find.byIcon(Icons.menu_rounded));
-      await tester.pumpAndSettle();
-
-      // Drawer contains sidebar navigation
-      expect(find.byKey(const Key('sidebar_mode_media')), findsOneWidget);
-      await tester.tap(find.byKey(const Key('sidebar_mode_media')));
-      await tester.pumpAndSettle();
-
-      expect(find.byType(MediaHubFlowView), findsOneWidget);
-    });
-  });
 
   group('Media Hub Unified Storage & Recent Media Tests', () {
     testWidgets('Media Hub defaults to unified storage with no visible scope chips', (tester) async {

@@ -6,7 +6,6 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import '../quarantine_service.dart';
 import '../mime_magic_sniffer.dart';
-import 'secure_shredder_service.dart';
 
 enum ThreatLevel {
   clean,

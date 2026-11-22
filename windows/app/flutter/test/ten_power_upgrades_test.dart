@@ -4,17 +4,13 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:peerlink/core/app_settings_service.dart';
-import 'package:peerlink/core/batch_rename_service.dart';
 import 'package:peerlink/core/device_trust_service.dart';
 import 'package:peerlink/core/exif_scrubber_service.dart';
 import 'package:peerlink/core/file_integrity_diff_service.dart';
 import 'package:peerlink/core/inbox_routing_service.dart';
 import 'package:peerlink/core/lan_media_stream_service.dart';
-import 'package:peerlink/core/storage_analyzer_service.dart';
 import 'package:peerlink/core/universal_clipboard_service.dart';
 import 'package:peerlink/core/web_beam_server_service.dart';
-import 'package:peerlink/design_system/components/auto_sort_rules_sheet.dart';
-import 'package:peerlink/design_system/components/batch_rename_dialog.dart';
 import 'package:peerlink/design_system/components/file_hash_diff_sheet.dart';
 import 'package:peerlink/design_system/components/universal_clipboard_sheet.dart';
 import 'package:peerlink/features/devices/devices_screen.dart';
@@ -52,82 +48,7 @@ void main() {
     });
   });
 
-  group('#3 Visual Storage Analyzer & SHA-256 Duplicate Cleaner', () {
-    late Directory tempDir;
 
-    setUp(() {
-      tempDir = Directory.systemTemp.createTempSync('peerlink_analyzer_v2_');
-    });
-
-    tearDown(() {
-      try {
-        if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
-      } catch (_) {}
-    });
-
-    test('computes category bytes, largest folders, and exact SHA-256 duplicates', () async {
-      final sub = Directory('${tempDir.path}/Trips')..createSync();
-      File('${sub.path}/a.jpg').writeAsBytesSync(List<int>.filled(4096, 7));
-      File('${sub.path}/a_copy.jpg').writeAsBytesSync(List<int>.filled(4096, 7));
-      File('${tempDir.path}/notes.txt').writeAsStringSync('hello world storage analyzer');
-
-      final report = await StorageAnalyzerService.instance.analyzeStorage(customDirectory: tempDir);
-      expect(report.totalScannedBytes, greaterThan(8000));
-      expect(report.categoryBytes.isNotEmpty, isTrue);
-      expect(report.largestFolders.first.name, 'Trips');
-      expect(report.duplicateGroups.length, 1);
-      expect(report.duplicateGroups.first.files.length, 2);
-    });
-  });
-
-  group('#4 Batch File Renamer with Live Preview', () {
-    late Directory tempDir;
-
-    setUp(() {
-      tempDir = Directory.systemTemp.createTempSync('peerlink_batch_rename_');
-    });
-
-    tearDown(() {
-      try {
-        if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
-      } catch (_) {}
-    });
-
-    test('applies sequential numbering cleanly and preserves extensions', () async {
-      final f1 = File('${tempDir.path}/IMG_991.jpg')..writeAsBytesSync([1, 2]);
-      final f2 = File('${tempDir.path}/IMG_992.jpg')..writeAsBytesSync([3, 4]);
-
-      final preview = BatchRenameService.instance.buildPreview(
-        [f1.path, f2.path],
-        const BatchRenameRule(
-          useSequentialNumbering: true,
-          sequenceBaseName: 'Holiday_',
-          startNumber: 1,
-          padWidth: 3,
-        ),
-      );
-      expect(preview[0].newName, 'Holiday_001.jpg');
-      expect(preview[1].newName, 'Holiday_002.jpg');
-
-      final result = await BatchRenameService.instance.applyRename(preview);
-      expect(result.renamedCount, 2);
-      expect(File('${tempDir.path}/Holiday_001.jpg').existsSync(), isTrue);
-      expect(File('${tempDir.path}/Holiday_002.jpg').existsSync(), isTrue);
-    });
-
-    testWidgets('BatchRenameDialog renders live preview cleanly', (tester) async {
-      final f1 = File('${tempDir.path}/doc.txt')..writeAsStringSync('x');
-      await tester.pumpWidget(
-        MaterialApp(home: Scaffold(body: BatchRenameDialog(paths: [f1.path]))),
-      );
-      await tester.pumpAndSettle();
-
-      await tester.enterText(find.byKey(const Key('batch_prefix_field')), '2026_');
-      await tester.pumpAndSettle();
-      expect(find.text('2026_doc.txt'), findsOneWidget);
-      _assertZeroGradientsOrShadows(tester);
-    });
-  });
 
   group('#5 Direct IP Connect Fallback & Pinned Trusted Devices', () {
     testWidgets('DevicesScreen pins direct IP peer via Direct IP dialog', (tester) async {
@@ -332,16 +253,6 @@ void main() {
       expect(moved, 2);
       expect(File('${tempVault.path}/Pictures/beach.jpg').existsSync(), isTrue);
       expect(File('${tempVault.path}/Documents/invoice.pdf').existsSync(), isTrue);
-    });
-
-    testWidgets('AutoSortRulesSheet renders dry-run preview cleanly', (tester) async {
-      File('${tempVault.path}/sample.pdf').writeAsBytesSync([1, 2]);
-      await tester.pumpWidget(const MaterialApp(home: Scaffold(body: AutoSortRulesSheet())));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Auto-Sort Inbox Rules'), findsOneWidget);
-      expect(find.text('sample.pdf'), findsOneWidget);
-      _assertZeroGradientsOrShadows(tester);
     });
   });
 

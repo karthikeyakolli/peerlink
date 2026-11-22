@@ -3,8 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:peerlink/core/device_trust_service.dart';
 import 'package:peerlink/core/operation_journal_service.dart';
 import 'package:peerlink/core/remote_access_service.dart';
-import 'package:peerlink/features/files/files_screen.dart';
-import 'package:peerlink/features/files/remote_scoped_browser_sheet.dart';
+import 'package:peerlink/features/share/files_screen.dart';
+import 'package:peerlink/features/devices/remote_scoped_browser_sheet.dart';
 
 void main() {
   setUp(() {

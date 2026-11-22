@@ -4,10 +4,10 @@ import 'package:peerlink/core/device_trust_service.dart';
 import 'package:peerlink/core/operation_journal_service.dart';
 import 'package:peerlink/core/sync_backup_service.dart';
 import 'package:peerlink/design_system/components/contextual_share_sheet.dart';
-import 'package:peerlink/features/files/file_manager_home_screen.dart';
+import 'package:peerlink/features/home/home_dashboard.dart';
 import 'package:peerlink/features/home/home_screen.dart';
 import 'package:peerlink/features/devices/devices_screen.dart';
-import 'package:peerlink/features/files/files_screen.dart';
+import 'package:peerlink/features/share/files_screen.dart';
 import 'package:peerlink/features/spaces/spaces_screen.dart';
 import 'package:peerlink/features/settings/settings_screen.dart';
 import 'package:peerlink/features/activity/activity_screen.dart';
@@ -61,11 +61,11 @@ void main() {
   group('Rule 8 — Responsive Viewport Constraints Suite', () {
     for (final width in widths) {
       for (final fontScale in fontScales) {
-        testWidgets('FileManagerHomeScreen renders without overflow at ${width}dp width, font scale $fontScale',
+        testWidgets('HomeDashboardScreen renders without overflow at ${width}dp width, font scale $fontScale',
             (WidgetTester tester) async {
           await testScreenAtConstraints(
             tester,
-            screen: const FileManagerHomeScreen(),
+            screen: const HomeDashboardScreen(),
             width: width,
             fontScale: fontScale,
           );

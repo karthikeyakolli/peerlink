@@ -144,6 +144,7 @@ class ReceivedFilesService {
       StreamController<void>.broadcast(sync: true);
 
   Stream<void> get changeStream => _changeController.stream;
+  Stream<void> get changes => _changeController.stream;
 
   /// Notifies all Vault views to reload files from disk immediately.
   void notifyChanged() => _changeController.add(null);

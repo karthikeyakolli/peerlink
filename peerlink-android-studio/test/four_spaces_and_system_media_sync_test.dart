@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:peerlink/core/app_settings_service.dart';
 import 'package:peerlink/core/system_media_scanner_service.dart';
 import 'package:peerlink/design_system/components/dedicated_tool_page.dart';
-import 'package:peerlink/features/files/file_manager_home_screen.dart';
 import 'package:peerlink/features/media/media_hub_flow_view.dart';
 import 'package:peerlink/features/share/share_hub_flow_view.dart';
 
@@ -106,86 +105,5 @@ void main() {
     });
   });
 
-  group('4 Spaces & System Media Synchronization Flow Tests', () {
-    testWidgets('FileManagerHomeScreen renders Space Context Header for all 4 spaces', (tester) async {
-      await tester.binding.setSurfaceSize(const Size(800, 1600));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
 
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: FileManagerHomeScreen(),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      // Space 0: File Explorer Space
-      expect(find.text('File Explorer Space'), findsOneWidget);
-      expect(find.text('Local System Storage & Cryptographic Secure Vault'), findsOneWidget);
-
-      // Tap Mode 1: Player Hub Space
-      await tester.tap(find.byKey(const Key('appbar_mode_media')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
-
-      expect(find.text('Player Hub Space'), findsOneWidget);
-      expect(find.text('Universal Device Media Player, Video Theater & Lossless Jukebox'), findsOneWidget);
-      expect(find.byType(MediaHubFlowView), findsOneWidget);
-
-      // Verify Storage Scope Selector and Sync System Storage Button
-      expect(find.byKey(const Key('storage_scope_device_btn')), findsOneWidget);
-      expect(find.byKey(const Key('storage_scope_vault_btn')), findsOneWidget);
-      expect(find.byKey(const Key('storage_scope_unified_btn')), findsOneWidget);
-      expect(find.byKey(const Key('sync_system_media_button')), findsOneWidget);
-
-      // Switch Storage Scope to Vault
-      await tester.tap(find.byKey(const Key('storage_scope_vault_btn')));
-      await tester.pumpAndSettle();
-
-      // Switch Storage Scope to Unified
-      await tester.tap(find.byKey(const Key('storage_scope_unified_btn')));
-      await tester.pumpAndSettle();
-
-      // Tap Sync System Storage Button
-      await tester.tap(find.byKey(const Key('sync_system_media_button')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 150));
-
-      // Tap Mode 2: P2P Share & Link Space
-      await tester.tap(find.byKey(const Key('appbar_mode_share')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
-
-      expect(find.text('P2P Share & Link Space'), findsOneWidget);
-      expect(find.text('Decentralized Transfer Engine, WebBeam 2.0 & Wi-Fi Direct'), findsOneWidget);
-      expect(find.byType(ShareHubFlowView), findsOneWidget);
-    });
-
-    testWidgets('FileManagerHomeScreen bottom navigation bar switches spaces', (tester) async {
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: FileManagerHomeScreen(),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.byKey(const Key('bottom_mode_filemanager')), findsOneWidget);
-      expect(find.byKey(const Key('bottom_mode_media')), findsOneWidget);
-      expect(find.byKey(const Key('bottom_mode_share')), findsOneWidget);
-      expect(find.byKey(const Key('bottom_mode_conversions')), findsOneWidget);
-
-      // Tap bottom mode media
-      await tester.tap(find.byKey(const Key('bottom_mode_media')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
-
-      expect(find.text('Player Hub Space'), findsOneWidget);
-
-      // Tap bottom mode share
-      await tester.tap(find.byKey(const Key('bottom_mode_share')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
-
-      expect(find.text('P2P Share & Link Space'), findsOneWidget);
-    });
-  });
 }

@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:peerlink/design_system/tokens/peerlink_tokens.dart';
 import 'package:peerlink/design_system/components/peerlink_controls.dart';
-import 'package:peerlink/features/files/file_manager_home_screen.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -210,21 +209,5 @@ void main() {
     });
   });
 
-  group('FileManagerHomeScreen Personality & Shortcuts Tests', () {
-    testWidgets('Renders workspace personality badge in title', (tester) async {
-      await tester.pumpWidget(wrapWithMaterial(
-        const FileManagerHomeScreen(showBottomNav: true),
-      ));
-      await tester.pumpAndSettle();
 
-      expect(find.text('PeerLink'), findsOneWidget);
-      expect(find.text('File Manager'), findsWidgets);
-
-      // Switch to Media Hub (Mode 1)
-      await tester.tap(find.byKey(const Key('appbar_mode_media')));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Media Hub'), findsWidgets);
-    });
-  });
 }

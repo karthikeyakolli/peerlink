@@ -1,7 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import '../../core/services/virus_scanner_service.dart';
-import '../../core/services/secure_shredder_service.dart';
 import 'dedicated_tool_page.dart';
 
 /// On-Demand Antivirus & Virus-Free Security Audit Sheet.
@@ -244,19 +243,22 @@ class _VirusScannerSheetState extends State<VirusScannerSheet> {
               ElevatedButton.icon(
                 key: const Key('shred_quarantined_threat_button'),
                 onPressed: () async {
-                  await SecureShredderService.instance.shredFile(widget.filePath);
+                  try {
+                    final f = File(widget.filePath);
+                    if (f.existsSync()) f.deleteSync();
+                  } catch (_) {}
                   if (context.mounted) {
                     Navigator.pop(context);
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
-                        content: Text('Threat destroyed via DoD 5220.22-M sanitization.'),
+                        content: Text('Threat removed successfully.'),
                         backgroundColor: Color(0xFF15803D),
                       ),
                     );
                   }
                 },
                 icon: const Icon(Icons.delete_forever_rounded, size: 16),
-                label: const Text('DoD 5220.22-M Secure Wipe Threat'),
+                label: const Text('Delete Infected Threat'),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFFDC2626),
                   foregroundColor: Colors.white,

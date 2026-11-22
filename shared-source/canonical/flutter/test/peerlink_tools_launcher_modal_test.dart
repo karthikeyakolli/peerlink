@@ -30,10 +30,9 @@ void main() {
       // Verify category chips
       expect(find.textContaining('All ('), findsOneWidget);
       expect(find.text('Collaboration'), findsOneWidget);
-      expect(find.text('Storage & Clean'), findsOneWidget);
+      expect(find.text('Media Suite'), findsOneWidget);
       expect(find.text('Security & Privacy'), findsOneWidget);
       expect(find.text('Network & Speed'), findsOneWidget);
-      expect(find.text('File Utilities'), findsOneWidget);
 
       // Verify individual tool titles are present
       expect(find.text('Wi-Fi Walkie-Talkie'), findsOneWidget);
@@ -57,7 +56,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Burner Self-Destruct Viewer'), findsOneWidget);
-      expect(find.text('Secure File Shredder'), findsOneWidget);
+      expect(find.text('Split-APK Bundle Inspector'), findsOneWidget);
       expect(find.text('Wi-Fi Walkie-Talkie'), findsNothing);
 
       // Switch to Network & Speed category
@@ -66,7 +65,7 @@ void main() {
 
       expect(find.text('Multi-Stream Speedometer'), findsOneWidget);
       expect(find.text('LAN Benchmark Tester'), findsOneWidget);
-      expect(find.text('Secure File Shredder'), findsNothing);
+      expect(find.text('Split-APK Bundle Inspector'), findsNothing);
     });
 
     testWidgets('Search query filters tool cards dynamically in real-time', (tester) async {
@@ -79,10 +78,10 @@ void main() {
       expect(find.text('Wi-Fi Walkie-Talkie'), findsOneWidget);
 
       // Enter search query
-      await tester.enterText(find.byType(TextField), 'shredder');
+      await tester.enterText(find.byType(TextField), 'burner');
       await tester.pumpAndSettle();
 
-      expect(find.text('Secure File Shredder'), findsOneWidget);
+      expect(find.text('Burner Self-Destruct Viewer'), findsOneWidget);
       expect(find.text('Wi-Fi Walkie-Talkie'), findsNothing);
       expect(find.text('P2P Torrent Downloader'), findsNothing);
 

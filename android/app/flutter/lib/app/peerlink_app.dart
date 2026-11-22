@@ -9,7 +9,6 @@ import '../design_system/components/persistent_staged_tray.dart';
 import '../platform/android_node_bridge.dart';
 import '../platform/desktop_shell_bridge.dart';
 import '../features/home/home_dashboard.dart';
-import '../features/files/file_manager_home_screen.dart';
 import '../features/devices/devices_screen.dart';
 import '../features/shared/shared_hub_screen.dart';
 import '../features/transfers/transfer_center_screen.dart';
@@ -76,11 +75,9 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
         key: const PageStorageKey('tab_home'),
         onNavigate: _navigateTo,
       ),
-      FileManagerHomeScreen(
-        key: const PageStorageKey('tab_files'),
+      SpacesScreen(
+        key: const PageStorageKey('tab_spaces'),
         onNavigate: _navigateTo,
-        showBottomNav: false,
-        showSidebar: false,
       ),
       DevicesScreen(
         key: const PageStorageKey('tab_devices'),
@@ -176,18 +173,17 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
       case 0:
         return 0; // Home
       case 1:
-        return 1; // Files / Browse
       case 7:
-        return 2; // Spaces
+        return 1; // Spaces
       case 2:
-        return 3; // Devices
+        return 2; // Devices
       case 4:
       case 5:
-        return 4; // Activity / Transfers
+        return 3; // Activity / Transfers
       case 8:
-        return 5; // Search
+        return 4; // Search
       case 6:
-        return 6; // Settings
+        return 5; // Settings
       default:
         return 0;
     }
@@ -256,12 +252,11 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                           HapticFeedback.selectionClick();
                           final targetIndex = switch (railIdx) {
                             0 => 0, // Home
-                            1 => 1, // Files / Browse
-                            2 => 7, // Spaces
-                            3 => 2, // Devices
-                            4 => 5, // Activity
-                            5 => 8, // Search
-                            6 => 6, // Settings
+                            1 => 1, // Spaces
+                            2 => 2, // Devices
+                            3 => 5, // Activity
+                            4 => 8, // Search
+                            5 => 6, // Settings
                             _ => 0,
                           };
                           setState(() => _currentIndex = targetIndex);
@@ -323,11 +318,6 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                             icon: Icon(Icons.home_outlined),
                             selectedIcon: Icon(Icons.home_rounded),
                             label: Text('Home'),
-                          ),
-                          NavigationRailDestination(
-                            icon: Icon(Icons.folder_outlined),
-                            selectedIcon: Icon(Icons.folder_rounded),
-                            label: Text('Files'),
                           ),
                           NavigationRailDestination(
                             icon: Icon(Icons.cloud_sync_outlined),
@@ -406,10 +396,10 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                       child: Row(
                         children: [
                           _buildBottomNavButton(0, Icons.home_rounded, Icons.home_outlined, 'Home', 'bottom_nav_home'),
-                          _buildBottomNavButton(1, Icons.folder_rounded, Icons.folder_outlined, 'Files', 'bottom_nav_files'),
-                          _buildBottomNavButton(7, Icons.cloud_sync_rounded, Icons.cloud_sync_outlined, 'Spaces', 'bottom_nav_spaces'),
+                          _buildBottomNavButton(1, Icons.cloud_sync_rounded, Icons.cloud_sync_outlined, 'Spaces', 'bottom_nav_spaces'),
                           _buildBottomNavButton(2, Icons.devices_rounded, Icons.devices_outlined, 'Devices', 'bottom_nav_devices'),
                           _buildBottomNavButton(5, Icons.history_rounded, Icons.history_outlined, 'Activity', 'bottom_nav_activity'),
+                          _buildBottomNavButton(6, Icons.settings_rounded, Icons.settings_outlined, 'Settings', 'bottom_nav_settings'),
                           Opacity(
                             opacity: 0.001,
                             child: SizedBox(
@@ -447,7 +437,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
   Widget _buildDesktopHeader(BuildContext context) {
     final screenTitle = switch (_currentIndex) {
       0 => 'Home Dashboard',
-      1 => 'Unified File Vault',
+      1 => 'Spaces & Auto-Sync',
       2 => 'Discovered Devices & Radar',
       3 => 'Shared Vault & Transfers',
       4 => 'Transfer Center',

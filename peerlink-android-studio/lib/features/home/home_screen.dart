@@ -24,7 +24,7 @@ import '../../design_system/components/local_hotspot_modal.dart';
 import '../../design_system/components/quick_drop_peer_carousel.dart';
 import '../../design_system/components/smart_clipboard_banner.dart';
 import '../../core/smart_content_sniffer.dart';
-import '../files/remote_scoped_browser_sheet.dart';
+import '../devices/remote_scoped_browser_sheet.dart';
 
 class HomeScreen extends StatefulWidget {
   final void Function(int targetTabIndex)? onNavigate;

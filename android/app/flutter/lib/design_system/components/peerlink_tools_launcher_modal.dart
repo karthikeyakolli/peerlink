@@ -12,12 +12,7 @@ import 'shared_local_scratchpad_sheet.dart';
 import 'torrent_downloader_sheet.dart';
 import 'burner_viewer_modal.dart';
 import 'expiring_beam_link_sheet.dart';
-import 'storage_cleaner_sheet.dart';
-import 'duplicate_diff_sheet.dart';
-import 'storage_treemap_sheet.dart';
-import 'secure_file_shredder_sheet.dart';
 import 'video_trimmer_sheet.dart';
-import 'batch_renamer_modal.dart';
 import 'exif_sanitizer_sheet.dart';
 import 'virus_scanner_sheet.dart';
 import 'multi_stream_bonding_sheet.dart';
@@ -25,12 +20,8 @@ import 'web_beam_modal.dart';
 import 'hotspot_tether_qr_sheet.dart';
 import 'lan_benchmark_sheet.dart';
 import 'split_apk_inspector_sheet.dart';
-import 'visual_diff_comparator_sheet.dart';
-import 'file_tagging_sheet.dart';
 import 'universal_clipboard_sheet.dart';
 import 'audio_equalizer_sheet.dart';
-import 'auto_sort_rules_sheet.dart';
-import 'safe_folder_sheet.dart';
 import 'bluetooth_share_modal.dart';
 import 'bluetooth_chat_sheet.dart';
 import 'bluetooth_calling_modal.dart';
@@ -112,10 +103,9 @@ class _PeerLinkToolsLauncherModalState extends State<PeerLinkToolsLauncherModal>
 
   static const List<_ToolCategoryMeta> _categories = [
     _ToolCategoryMeta(key: 'collab', title: 'Collaboration', icon: Icons.hub_rounded, color: Color(0xFF003FA3)),
-    _ToolCategoryMeta(key: 'storage', title: 'Storage & Clean', icon: Icons.cleaning_services_rounded, color: Color(0xFF006B57)),
+    _ToolCategoryMeta(key: 'media', title: 'Media Suite', icon: Icons.music_note_rounded, color: Color(0xFF006B57)),
     _ToolCategoryMeta(key: 'security', title: 'Security & Privacy', icon: Icons.security_rounded, color: Color(0xFFBA1A1A)),
     _ToolCategoryMeta(key: 'network', title: 'Network & Speed', icon: Icons.wifi_tethering_rounded, color: Color(0xFF8B1900)),
-    _ToolCategoryMeta(key: 'utilities', title: 'File Utilities', icon: Icons.handyman_rounded, color: Color(0xFF6B4F00)),
   ];
 
   String _selectedCategory = 'all'; // all, collab, storage, security, network, utilities
@@ -429,55 +419,15 @@ class _PeerLinkToolsLauncherModalState extends State<PeerLinkToolsLauncherModal>
         },
       ),
 
-      // 2. Storage Hygiene
-      _ToolEntry(
-        id: 'cleaner',
-        title: 'Deep Storage Cleaner',
-        subtitle: 'Junk cache purge, stale transfers & temporary staging scrubber',
-        icon: Icons.cleaning_services_rounded,
-        color: const Color(0xFF006B57),
-        category: 'storage',
-        categoryBadge: 'STORAGE',
-        onLaunch: (ctx) => StorageCleanerSheet.show(ctx, onCleaned: () {}),
-      ),
-      _ToolEntry(
-        id: 'duplicates',
-        title: 'Duplicate File Matcher',
-        subtitle: 'Perceptual photo duplicate grouper & exact hash diff comparator',
-        icon: Icons.content_copy_rounded,
-        color: const Color(0xFF006B57),
-        category: 'storage',
-        categoryBadge: 'STORAGE',
-        onLaunch: (ctx) => _selectAndLaunchTool(
-          ctx,
-          toolTitle: 'Duplicate Matcher',
-          promptSubtitle: 'Select a photo or document to check for hash and perceptual duplicates',
-          onExecute: (files) {
-            if (files.isNotEmpty) {
-              final f = File(files.first.path);
-              DuplicateDiffSheet.show(ctx, leftFile: f, rightFile: f);
-            }
-          },
-        ),
-      ),
-      _ToolEntry(
-        id: 'treemap',
-        title: 'Storage Treemap Explorer',
-        subtitle: 'Interactive nested disk consumption heatmap visualization',
-        icon: Icons.dashboard_rounded,
-        color: const Color(0xFF006B57),
-        category: 'storage',
-        categoryBadge: 'STORAGE',
-        onLaunch: (ctx) => StorageTreemapSheet.show(ctx),
-      ),
+      // 2. Media Suite
       _ToolEntry(
         id: 'trimmer',
         title: 'Lossless Video Trimmer',
         subtitle: 'Keyframe video cutting, clip export & soundtrack extraction',
         icon: Icons.content_cut_rounded,
         color: const Color(0xFF006B57),
-        category: 'storage',
-        categoryBadge: 'STORAGE',
+        category: 'media',
+        categoryBadge: 'MEDIA',
         onLaunch: (ctx) => _selectAndLaunchTool(
           ctx,
           toolTitle: 'Video Trimmer',
@@ -505,38 +455,14 @@ class _PeerLinkToolsLauncherModalState extends State<PeerLinkToolsLauncherModal>
         ),
       ),
       _ToolEntry(
-        id: 'renamer',
-        title: 'Batch File Renamer',
-        subtitle: 'Sequential numbering, regex replace & structured file renamer',
-        icon: Icons.drive_file_rename_outline_rounded,
+        id: 'equalizer',
+        title: 'Audio Equalizer & Sleep Timer',
+        subtitle: '5-band frequency equalizer, bass booster & auto-pause timer',
+        icon: Icons.equalizer_rounded,
         color: const Color(0xFF006B57),
-        category: 'storage',
-        categoryBadge: 'STORAGE',
-        onLaunch: (ctx) => _selectAndLaunchTool(
-          ctx,
-          toolTitle: 'Batch Renamer',
-          promptSubtitle: 'Select files to rename using pattern and regex rules',
-          allowMultiple: true,
-          onExecute: (files) {
-            if (files.isNotEmpty) {
-              BatchRenamerModal.show(
-                ctx,
-                filePaths: files.map((f) => f.path).toList(),
-                onRenamed: () {},
-              );
-            }
-          },
-        ),
-      ),
-      _ToolEntry(
-        id: 'auto_sort',
-        title: 'Auto-Sort Rules Engine',
-        subtitle: 'Automated file categorization rules & smart directory sorter',
-        icon: Icons.rule_folder_rounded,
-        color: const Color(0xFF006B57),
-        category: 'storage',
-        categoryBadge: 'STORAGE',
-        onLaunch: (ctx) => AutoSortRulesSheet.show(ctx, onSorted: () {}),
+        category: 'media',
+        categoryBadge: 'MEDIA',
+        onLaunch: (ctx) => AudioEqualizerSheet.show(ctx),
       ),
 
       // 3. Security & Cryptography
@@ -618,35 +544,7 @@ class _PeerLinkToolsLauncherModalState extends State<PeerLinkToolsLauncherModal>
           },
         ),
       ),
-      _ToolEntry(
-        id: 'shredder',
-        title: 'Secure File Shredder',
-        subtitle: 'DoD 5220.22-M 3-pass cryptographic zeroing with zero recovery',
-        icon: Icons.delete_forever_rounded,
-        color: const Color(0xFFBA1A1A),
-        category: 'security',
-        categoryBadge: 'SECURITY',
-        onLaunch: (ctx) => _selectAndLaunchTool(
-          ctx,
-          toolTitle: 'Secure Shredder',
-          promptSubtitle: 'Select a file to securely zero-wipe with DoD 5220.22-M passes',
-          onExecute: (files) {
-            if (files.isNotEmpty) {
-              SecureFileShredderSheet.show(ctx, files.first);
-            }
-          },
-        ),
-      ),
-      _ToolEntry(
-        id: 'safe_vault',
-        title: 'Biometric Safe Vault',
-        subtitle: 'Encrypted storage vault with biometric & PIN security',
-        icon: Icons.lock_outline_rounded,
-        color: const Color(0xFFBA1A1A),
-        category: 'security',
-        categoryBadge: 'SECURITY',
-        onLaunch: (ctx) => SafeFolderSheet.show(ctx),
-      ),
+
       _ToolEntry(
         id: 'split_apk',
         title: 'Split-APK Bundle Inspector',
@@ -703,55 +601,7 @@ class _PeerLinkToolsLauncherModalState extends State<PeerLinkToolsLauncherModal>
         onLaunch: (ctx) => LanBenchmarkSheet.show(ctx),
       ),
 
-      // 5. File Utilities & Studio
-      _ToolEntry(
-        id: 'visual_diff',
-        title: 'Visual Diff Comparator',
-        subtitle: 'Side-by-side visual difference comparer for documents & code',
-        icon: Icons.compare_rounded,
-        color: const Color(0xFF6B4F00),
-        category: 'utilities',
-        categoryBadge: 'UTILITIES',
-        onLaunch: (ctx) => _selectAndLaunchTool(
-          ctx,
-          toolTitle: 'Visual Diff Comparator',
-          promptSubtitle: 'Select a document, code or text file to compare',
-          onExecute: (files) {
-            if (files.isNotEmpty) {
-              DuplicateDiffSheet.show(ctx, leftFile: File(files.first.path), rightFile: File(files.first.path));
-            }
-          },
-        ),
-      ),
-      _ToolEntry(
-        id: 'tagging',
-        title: 'File Tagging & Color Taxonomy',
-        subtitle: 'Organize files with color tags, custom flags & search facets',
-        icon: Icons.label_outline_rounded,
-        color: const Color(0xFF6B4F00),
-        category: 'utilities',
-        categoryBadge: 'UTILITIES',
-        onLaunch: (ctx) => _selectAndLaunchTool(
-          ctx,
-          toolTitle: 'File Tagging',
-          promptSubtitle: 'Select a file to organize with color tags and taxonomy',
-          onExecute: (files) {
-            if (files.isNotEmpty) {
-              FileTaggingSheet.show(ctx, files.first);
-            }
-          },
-        ),
-      ),
-      _ToolEntry(
-        id: 'equalizer',
-        title: 'Audio Equalizer & Sleep Timer',
-        subtitle: '5-band frequency equalizer, bass booster & auto-pause timer',
-        icon: Icons.equalizer_rounded,
-        color: const Color(0xFF6B4F00),
-        category: 'utilities',
-        categoryBadge: 'UTILITIES',
-        onLaunch: (ctx) => AudioEqualizerSheet.show(ctx),
-      ),
+
     ];
   }
 
@@ -903,13 +753,11 @@ class _PeerLinkToolsLauncherModalState extends State<PeerLinkToolsLauncherModal>
                 const SizedBox(width: 8),
                 _buildCategoryChip('collab', 'Collaboration'),
                 const SizedBox(width: 8),
-                _buildCategoryChip('storage', 'Storage & Clean'),
+                _buildCategoryChip('media', 'Media Suite'),
                 const SizedBox(width: 8),
                 _buildCategoryChip('security', 'Security & Privacy'),
                 const SizedBox(width: 8),
                 _buildCategoryChip('network', 'Network & Speed'),
-                const SizedBox(width: 8),
-                _buildCategoryChip('utilities', 'File Utilities'),
               ],
             ),
           ),

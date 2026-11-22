@@ -5,7 +5,7 @@ import 'package:peerlink/core/document_inspector_service.dart';
 import 'package:peerlink/core/file_open_dispatcher.dart';
 import 'package:peerlink/core/received_files_service.dart';
 import 'package:peerlink/design_system/components/media_preview_modal.dart';
-import 'package:peerlink/features/files/file_manager_home_screen.dart';
+import 'package:peerlink/features/home/home_dashboard.dart';
 import 'package:peerlink/features/share/peerlink_send_select_view.dart';
 
 void main() {
@@ -165,10 +165,10 @@ void main() {
       expect(parsed.totalRowCount, greaterThan(0));
     });
 
-    testWidgets('FileManagerHomeScreen top AppBar has no visible + SEND button', (tester) async {
+    testWidgets('HomeDashboardScreen top AppBar has contextual share button', (tester) async {
       await tester.pumpWidget(
         const MaterialApp(
-          home: FileManagerHomeScreen(),
+          home: HomeDashboardScreen(),
         ),
       );
       await tester.pumpAndSettle();
@@ -177,8 +177,7 @@ void main() {
       final sendTextFinder = find.text('+ SEND');
       expect(sendTextFinder, findsNothing);
 
-      // Verify offstage test keys remain for test compatibility
-      expect(find.byKey(const Key('appbar_send_button')), findsOneWidget);
+      // Verify appbar share button is present
       expect(find.byKey(const Key('appbar_contextual_share_button')), findsOneWidget);
     });
 

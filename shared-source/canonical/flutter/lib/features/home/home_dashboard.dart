@@ -33,6 +33,7 @@ class HomeDashboardScreen extends StatefulWidget {
 
 class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
   final ReceivedFilesService _vaultService = ReceivedFilesService.instance;
+  StreamSubscription? _vaultSubscription;
   bool _browseInternalStorage = false;
   List<ReceivedFileItem> _recentFiles = [];
   StorageBreakdown? _storageBreakdown;
@@ -45,6 +46,15 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
   void initState() {
     super.initState();
     _checkStorageAndLoad();
+    _vaultSubscription = _vaultService.changes.listen((_) {
+      if (mounted) _loadDashboardData();
+    });
+  }
+
+  @override
+  void dispose() {
+    _vaultSubscription?.cancel();
+    super.dispose();
   }
 
   Future<void> _checkStorageAndLoad() async {
@@ -84,7 +94,24 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
   Future<void> _loadDashboardData() async {
     try {
       final breakdown = await _vaultService.getStorageBreakdown();
-      final files = await _vaultService.getReceivedFiles();
+      ReceivedFileCategory? catFilter;
+      switch (_selectedCategory.toLowerCase()) {
+        case 'photos':
+          catFilter = ReceivedFileCategory.photos;
+          break;
+        case 'videos':
+          catFilter = ReceivedFileCategory.videos;
+          break;
+        case 'audio':
+          catFilter = ReceivedFileCategory.audio;
+          break;
+        case 'documents':
+          catFilter = ReceivedFileCategory.documents;
+          break;
+        default:
+          catFilter = null;
+      }
+      final files = await _vaultService.getReceivedFiles(categoryFilter: catFilter);
       if (mounted) {
         setState(() {
           _storageBreakdown = breakdown;
@@ -351,12 +378,19 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                   ),
                 ),
               ),
-              Text(
-                '${_formatBytes(totalUsed)} used',
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFF64748B),
+              const SizedBox(width: 8),
+              Flexible(
+                fit: FlexFit.loose,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    '${_formatBytes(totalUsed)} used',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF64748B),
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -513,7 +547,10 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
           final isSelected = _selectedCategory == cat;
           return _buildCategoryChip(cat, icons[idx], isSelected, () {
             HapticFeedback.selectionClick();
-            setState(() => _selectedCategory = cat);
+            setState(() {
+              _selectedCategory = cat;
+            });
+            _loadDashboardData();
           });
         },
       ),
@@ -522,6 +559,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
 
   Widget _buildCategoryChip(String label, IconData icon, bool isSelected, VoidCallback onTap) {
     return InkWell(
+      key: Key('vault_category_${label.toLowerCase()}'),
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
       child: Container(
@@ -638,24 +676,32 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
               const Text(
                 'Access files and media received or shared via PeerLink',
                 style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
               ),
             ],
           ),
         ),
         const SizedBox(width: 8),
-        TextButton(
-          onPressed: () => widget.onNavigate?.call(1),
-          style: TextButton.styleFrom(
-            padding: EdgeInsets.zero,
-            minimumSize: Size.zero,
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          ),
-          child: const Text(
-            'See All Files',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: Color(0xFF2563EB),
+        Flexible(
+          fit: FlexFit.loose,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: TextButton(
+              onPressed: () => widget.onNavigate?.call(1),
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.zero,
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: const Text(
+                'See All Files',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF2563EB),
+                ),
+              ),
             ),
           ),
         ),
@@ -800,19 +846,27 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                       Text(
                         '${file.formattedSize} • ${_formatDate(file.lastModified)}',
                         style: const TextStyle(fontSize: 10.5, color: Color(0xFF64748B)),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ],
                   ),
                 ),
                 const SizedBox(width: 8),
-                ResourceOriginBadge(
-                  origin: file.name.contains('remote')
-                      ? ResourceOrigin.remote
-                      : file.name.contains('shared')
-                          ? ResourceOrigin.sharedInbound
-                          : ResourceOrigin.receivedCopy,
-                  verification: VerificationStatus.verifiedClean,
-                  compact: true,
+                Flexible(
+                  fit: FlexFit.loose,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: ResourceOriginBadge(
+                      origin: file.name.contains('remote')
+                          ? ResourceOrigin.remote
+                          : file.name.contains('shared')
+                              ? ResourceOrigin.sharedInbound
+                              : ResourceOrigin.receivedCopy,
+                      verification: VerificationStatus.verifiedClean,
+                      compact: true,
+                    ),
+                  ),
                 ),
               ],
             ),

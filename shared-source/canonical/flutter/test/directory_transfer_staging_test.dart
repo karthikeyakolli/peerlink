@@ -2,7 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:peerlink/core/file_staging_service.dart';
-import 'package:peerlink/features/files/files_screen.dart';
+import 'package:peerlink/features/share/files_screen.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

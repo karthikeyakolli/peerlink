@@ -170,8 +170,8 @@ void main() {
       await tester.tap(syncBtn);
       await tester.pumpAndSettle();
 
-      // Back to Files
-      await tester.tap(find.text('Files').last);
+      // Back to Home
+      await tester.tap(find.text('Home').last);
       await tester.pumpAndSettle();
 
       // 2. Open ContextualShareSheet and verify Quick Share + Other Apps channels

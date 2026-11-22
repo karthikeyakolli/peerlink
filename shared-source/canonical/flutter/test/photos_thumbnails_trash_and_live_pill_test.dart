@@ -5,7 +5,7 @@ import 'package:peerlink/core/app_settings_service.dart';
 import 'package:peerlink/core/received_files_service.dart';
 import 'package:peerlink/core/sync_backup_service.dart';
 import 'package:peerlink/design_system/components/active_transfer_pill.dart';
-import 'package:peerlink/features/files/received_vault_view.dart';
+import 'package:peerlink/features/home/home_dashboard.dart';
 import 'package:peerlink/platform/android_node_bridge.dart';
 
 void main() {
@@ -50,7 +50,7 @@ void main() {
     testWidgets('Tapping Photos category shows nested photos in Grid View without errors', (tester) async {
       await tester.pumpWidget(
         const MaterialApp(
-          home: Scaffold(body: ReceivedVaultView()),
+          home: Scaffold(body: HomeDashboardScreen()),
         ),
       );
       await tester.pumpAndSettle();

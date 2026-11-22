@@ -5,7 +5,7 @@ import 'package:peerlink/core/operation_journal_service.dart';
 import 'package:peerlink/core/sync_backup_service.dart';
 import 'package:peerlink/features/search/search_screen.dart';
 import 'package:peerlink/features/settings/settings_screen.dart';
-import 'package:peerlink/features/files/files_screen.dart';
+import 'package:peerlink/features/share/files_screen.dart';
 
 void main() {
   setUp(() {

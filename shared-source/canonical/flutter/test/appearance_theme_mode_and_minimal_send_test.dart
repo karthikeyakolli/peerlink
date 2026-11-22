@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:peerlink/app/peerlink_app.dart';
 import 'package:peerlink/core/app_settings_service.dart';
 import 'package:peerlink/features/settings/settings_screen.dart';
-import 'package:peerlink/features/files/files_screen.dart';
+import 'package:peerlink/features/share/files_screen.dart';
 
 void main() {
   setUp(() {

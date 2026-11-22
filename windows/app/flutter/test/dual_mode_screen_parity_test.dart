@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:peerlink/design_system/theme/peerlink_theme.dart';
-import 'package:peerlink/features/files/file_manager_home_screen.dart';
+import 'package:peerlink/features/home/home_dashboard.dart';
 import 'package:peerlink/features/home/home_screen.dart';
 import 'package:peerlink/features/devices/devices_screen.dart';
-import 'package:peerlink/features/files/files_screen.dart';
+import 'package:peerlink/features/share/files_screen.dart';
 import 'package:peerlink/features/spaces/spaces_screen.dart';
 import 'package:peerlink/features/activity/activity_screen.dart';
 import 'package:peerlink/features/search/search_screen.dart';
@@ -21,16 +21,16 @@ void main() {
   group('Minimalist Light-Only Full Screen Parity Tests', () {
     final themeData = PeerLinkTheme.lightTheme;
 
-    testWidgets('FileManagerHomeScreen renders cleanly in forced Light Mode', (tester) async {
+    testWidgets('HomeDashboardScreen renders cleanly in forced Light Mode', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           theme: themeData,
           themeMode: ThemeMode.light,
-          home: const FileManagerHomeScreen(),
+          home: const HomeDashboardScreen(),
         ),
       );
       await tester.pump(const Duration(milliseconds: 100));
-      expect(find.byType(FileManagerHomeScreen), findsOneWidget);
+      expect(find.byType(HomeDashboardScreen), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

@@ -30,8 +30,7 @@ import '../../design_system/components/app_sharing_sheet.dart';
 import '../../design_system/components/web_beam_modal.dart';
 import '../../design_system/components/local_hotspot_modal.dart';
 import '../../core/feedback_sound_service.dart';
-import 'received_vault_view.dart';
-import 'remote_scoped_browser_sheet.dart';
+import '../devices/remote_scoped_browser_sheet.dart';
 
 class SelectedFileInfo {
   final String path;
@@ -1323,7 +1322,7 @@ class _FilesScreenState extends State<FilesScreen> {
               child: TabBarView(
                 children: [
                   _buildSendTab(theme),
-                  const ReceivedVaultView(),
+                  const SizedBox.shrink(),
                   _buildBrowsePeerTab(theme),
                   _buildHistoryTab(theme, sortedTransfers),
                 ],

@@ -8,7 +8,7 @@ import '../../design_system/components/interactive_glass_card.dart';
 import '../../design_system/components/qr_pairing_sheet.dart';
 import '../../platform/android_node_bridge.dart';
 import '../../platform/platform_capabilities.dart';
-import '../files/remote_scoped_browser_sheet.dart';
+import 'remote_scoped_browser_sheet.dart';
 import '../../design_system/components/contextual_share_sheet.dart';
 import '../../design_system/components/local_hotspot_modal.dart';
 import '../../design_system/components/remote_stream_browser_sheet.dart';
