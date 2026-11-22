@@ -41,7 +41,7 @@ class FileManagerHomeScreen extends StatefulWidget {
 }
 
 class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
-  int _selectedMode = 0; // 0: Files, 1: Media, 2: Share, 3: Conversions
+  int _selectedMode = 0; // 0: Files, 1: Media, 2: Share, 3: Tools & Utilities
   StreamSubscription<CanaryTripEvent>? _canarySub;
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   late final List<Widget> _flowViews;
@@ -54,7 +54,7 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
       const MediaHubFlowView(key: PageStorageKey('flow_media'), showSidebar: false),
       const ShareHubFlowView(key: PageStorageKey('flow_share')),
       PeerLinkToolsLauncherModal(
-        key: const PageStorageKey('flow_converter'),
+        key: const PageStorageKey('flow_tools'),
         onOpenAuditLedger: () => widget.onNavigate?.call(5),
       ),
     ];
