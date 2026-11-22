@@ -64,7 +64,7 @@ class ContextualShareSheet extends StatefulWidget {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) => SizedBox(
-        height: MediaQuery.of(ctx).size.height * 0.82,
+        height: MediaQuery.of(ctx).size.height * 0.85,
         child: Padding(
           padding: const EdgeInsets.only(top: 12),
           child: Column(

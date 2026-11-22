@@ -6,6 +6,9 @@ import '../../core/file_staging_service.dart';
 import '../../platform/windows_file_dialog.dart';
 import 'glass_container.dart';
 import 'interactive_glass_card.dart';
+import '../../platform/platform_capabilities.dart';
+import '../../platform/android_node_bridge.dart';
+import 'hardware_access_card.dart';
 
 /// Bottom modal sheet enabling offline Bluetooth / BLE sharing for text, links, and small files.
 class BluetoothShareModal extends StatefulWidget {
@@ -102,6 +105,8 @@ class _BluetoothShareModalState extends State<BluetoothShareModal> {
   final TextEditingController _textController = TextEditingController();
   String? _selectedDeviceId;
   bool _isSending = false;
+  Map<String, bool> _permissions = {};
+  bool _isLoadingPerms = false;
 
   @override
   void initState() {
@@ -109,10 +114,30 @@ class _BluetoothShareModalState extends State<BluetoothShareModal> {
     if (widget.initialText != null && widget.initialText!.isNotEmpty) {
       _textController.text = widget.initialText!;
     }
+    _checkHardwarePermissions();
     BluetoothService.instance.startScan();
     final devices = BluetoothService.instance.discoveredDevices;
     if (devices.isNotEmpty) {
       _selectedDeviceId = devices.first.id;
+    }
+  }
+
+  Future<void> _checkHardwarePermissions() async {
+    final perms = await AndroidNodeBridge.instance.checkPermissions();
+    if (mounted) setState(() => _permissions = perms);
+    if (PlatformCapabilities.isAndroid && (perms['bluetooth'] != true || perms['nearbyDevices'] != true)) {
+      _requestHardwarePermissions();
+    }
+  }
+
+  Future<void> _requestHardwarePermissions() async {
+    setState(() => _isLoadingPerms = true);
+    final res = await AndroidNodeBridge.instance.requestPermissions(['bluetooth', 'nearby']);
+    if (mounted) {
+      setState(() {
+        _permissions = {..._permissions, ...res};
+        _isLoadingPerms = false;
+      });
     }
   }
 
@@ -186,10 +211,11 @@ class _BluetoothShareModalState extends State<BluetoothShareModal> {
           color: theme.colorScheme.outlineVariant,
         ),
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
           // Drag handle
           Center(
             child: Container(
@@ -260,7 +286,20 @@ class _BluetoothShareModalState extends State<BluetoothShareModal> {
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
+
+          // Hardware Access Inline Banner (shows Verified vs Action Required with Allow Access CTA)
+          HardwareAccessInlineBanner(
+            featureName: 'Bluetooth Beam',
+            requiredTypes: const [
+              HardwareAccessType.bluetooth,
+              HardwareAccessType.nearby,
+            ],
+            permissions: _permissions,
+            isRequesting: _isLoadingPerms,
+            onGrantRequested: _requestHardwarePermissions,
+          ),
+          const SizedBox(height: 8),
 
           // Device Selector
           StreamBuilder<List<BluetoothDeviceRecord>>(
@@ -411,6 +450,7 @@ class _BluetoothShareModalState extends State<BluetoothShareModal> {
           ),
         ],
       ),
-    );
+    ),
+  );
   }
 }

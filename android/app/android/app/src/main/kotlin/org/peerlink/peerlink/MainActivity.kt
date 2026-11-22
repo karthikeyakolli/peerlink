@@ -194,6 +194,15 @@ class MainActivity : FlutterActivity() {
                         permsToRequest.add(android.Manifest.permission.CAMERA)
                     }
                 }
+                "bluetooth" -> {
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                        permsToRequest.add(android.Manifest.permission.BLUETOOTH_SCAN)
+                        permsToRequest.add(android.Manifest.permission.BLUETOOTH_ADVERTISE)
+                        permsToRequest.add(android.Manifest.permission.BLUETOOTH_CONNECT)
+                    } else if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+                        permsToRequest.add(android.Manifest.permission.ACCESS_FINE_LOCATION)
+                    }
+                }
                 "localNetwork" -> {
                     if (android.os.Build.VERSION.SDK_INT >= 37 && applicationInfo.targetSdkVersion >= 37) {
                         permsToRequest.add("android.permission.ACCESS_LOCAL_NETWORK")

@@ -14,6 +14,7 @@ import '../../features/activity/quarantine_vault_sheet.dart';
 import '../../platform/platform_capabilities.dart';
 import '../../platform/android_node_bridge.dart';
 import '../onboarding/first_run_permissions_screen.dart';
+import '../../design_system/components/hardware_access_card.dart';
 
 class SettingsScreen extends StatefulWidget {
   final void Function(int targetTabIndex)? onNavigate;
@@ -937,48 +938,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const SizedBox(height: 16),
               ],
 
+              _buildSectionHeader('Hardware Permissions & Access Verification', Icons.security_update_good_rounded, theme),
+              const SizedBox(height: 8),
+              const HardwareAccessCenterCard(),
+              const SizedBox(height: 12),
               if (_isAndroid) ...[
-                _buildSectionHeader('System Permissions & Readiness', Icons.security_update_good_rounded, theme),
-                const SizedBox(height: 8),
-                InteractiveGlassCard(
-                  borderRadius: BorderRadius.circular(16),
-                  padding: const EdgeInsets.all(16.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Android System Permissions',
-                        style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Review Android OS permission state, Scoped Storage access, Quick Settings tile, and Direct Share targets.',
-                        style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
-                      ),
-                      const SizedBox(height: 12),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: OutlinedButton.icon(
-                          onPressed: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => Scaffold(
-                                  appBar: AppBar(title: const Text('Permissions & Readiness')),
-                                  body: FirstRunPermissionsScreen(onComplete: () => Navigator.pop(context)),
-                                ),
-                              ),
-                            );
-                          },
-                          icon: const Icon(Icons.tune_rounded, size: 16),
-                          label: const Text('View Readiness'),
-                          style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => Scaffold(
+                            appBar: AppBar(title: const Text('Detailed System Readiness')),
+                            body: FirstRunPermissionsScreen(onComplete: () => Navigator.pop(context)),
+                          ),
                         ),
-                      ),
-                    ],
+                      );
+                    },
+                    icon: const Icon(Icons.tune_rounded, size: 16),
+                    label: const Text('Manage First-Run Checklist', style: TextStyle(fontSize: 12)),
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 12),
               ],
 
               // Feedback & Chimes

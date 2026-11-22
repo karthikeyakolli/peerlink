@@ -11,6 +11,7 @@ import 'media_preview_modal.dart';
 import '../../core/network_utils.dart';
 import '../../core/platform/platform_capabilities.dart';
 import '../../platform/android_node_bridge.dart';
+import 'hardware_access_card.dart';
 
 /// Real Authenticated QR Code Pairing Modal bottom sheet for PeerLink.
 /// Enforces versioned JSON schemas, cryptographically secure nonces,
@@ -73,6 +74,8 @@ class _QrPairingSheetState extends State<QrPairingSheet> {
   String? _scanError;
   bool _isProcessingScan = false;
   bool _showManualInput = false;
+  bool _cameraPermissionVerified = !PlatformCapabilities.isAndroid;
+  bool _isRequestingCamera = false;
 
   @override
   void initState() {
@@ -113,15 +116,51 @@ class _QrPairingSheetState extends State<QrPairingSheet> {
     );
   }
 
-  void _initScanner() {
+  Future<void> _initScanner() async {
     if (PlatformCapabilities.isAndroid) {
-      AndroidNodeBridge.instance.requestPermissions(['camera']);
+      final perms = await AndroidNodeBridge.instance.checkPermissions();
+      final hasCam = perms['camera'] == true;
+      if (mounted) {
+        setState(() {
+          _cameraPermissionVerified = hasCam;
+        });
+      }
+      if (!hasCam) {
+        _requestCamera();
+        return;
+      }
+    } else {
+      _cameraPermissionVerified = true;
     }
+    _ensureScannerController();
+  }
+
+  void _ensureScannerController() {
     _scannerController ??= MobileScannerController(
       detectionSpeed: DetectionSpeed.normal,
       facing: CameraFacing.back,
       torchEnabled: false,
     );
+  }
+
+  Future<void> _requestCamera() async {
+    if (!PlatformCapabilities.isAndroid) {
+      if (mounted) setState(() => _cameraPermissionVerified = true);
+      _ensureScannerController();
+      return;
+    }
+    setState(() => _isRequestingCamera = true);
+    final res = await AndroidNodeBridge.instance.requestPermissions(['camera']);
+    final granted = res['camera'] == true;
+    if (mounted) {
+      setState(() {
+        _cameraPermissionVerified = granted;
+        _isRequestingCamera = false;
+      });
+      if (granted) {
+        _ensureScannerController();
+      }
+    }
   }
 
   @override
@@ -690,7 +729,39 @@ class _QrPairingSheetState extends State<QrPairingSheet> {
             ),
 
             if (!_showManualInput) ...[
-              // Open camera centered in middle for scan
+              if (!_cameraPermissionVerified && PlatformCapabilities.isAndroid)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+                  decoration: BoxDecoration(
+                    color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(
+                      color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
+                    ),
+                  ),
+                  child: HardwareAccessGate(
+                    type: HardwareAccessType.camera,
+                    featureName: 'Optical QR Scanner',
+                    onAllowPressed: _requestCamera,
+                    onSecondaryAction: () => setState(() => _showManualInput = true),
+                    secondaryActionLabel: 'Switch to Manual Pairing Code Entry',
+                  ),
+                )
+              else ...[
+                // Status readiness badge
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Center(
+                    child: HardwareAccessStatusBadge(
+                      type: HardwareAccessType.camera,
+                      isVerified: _cameraPermissionVerified,
+                      isRequesting: _isRequestingCamera,
+                      onTap: _requestCamera,
+                    ),
+                  ),
+                ),
+                // Open camera centered in middle for scan
               Center(
                 child: Container(
                   width: 250,
@@ -767,7 +838,8 @@ class _QrPairingSheetState extends State<QrPairingSheet> {
                   style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: Color(0xFF424654)),
                 ),
               ),
-            ] else ...[
+            ],
+          ] else ...[
               // Manual Code Entry View
               Container(
                 padding: const EdgeInsets.all(14),
@@ -1068,23 +1140,28 @@ class _SegmentTab extends StatelessWidget {
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
               icon,
-              size: 16,
+              size: 15,
               color: isActive
                   ? const Color(0xFF2563EB)
                   : (isDark ? Colors.white54 : Colors.black45),
             ),
-            const SizedBox(width: 6),
-            Text(
-              title,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: isActive ? FontWeight.bold : FontWeight.w500,
-                color: isActive
-                    ? (isDark ? Colors.white : Colors.black87)
-                    : (isDark ? Colors.white54 : Colors.black45),
+            const SizedBox(width: 4),
+            Flexible(
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: isActive ? FontWeight.bold : FontWeight.w500,
+                  color: isActive
+                      ? (isDark ? Colors.white : Colors.black87)
+                      : (isDark ? Colors.white54 : Colors.black45),
+                ),
               ),
             ),
           ],

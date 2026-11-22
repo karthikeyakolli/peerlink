@@ -522,13 +522,18 @@ class AndroidNodeBridge {
         'camera': true,
         'storage': true,
         'localNetwork': true,
+        'bluetooth': true,
       };
     }
     try {
       final Map<dynamic, dynamic>? res =
           await _methodChannel.invokeMapMethod<dynamic, dynamic>('checkPermissions');
       if (res != null) {
-        return res.map((k, v) => MapEntry(k.toString(), v == true));
+        final mapped = res.map((k, v) => MapEntry(k.toString(), v == true));
+        if (!mapped.containsKey('bluetooth')) {
+          mapped['bluetooth'] = mapped['nearbyDevices'] ?? true;
+        }
+        return mapped;
       }
       return {};
     } catch (e) {

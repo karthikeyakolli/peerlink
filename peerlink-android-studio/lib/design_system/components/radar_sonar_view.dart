@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../platform/platform_capabilities.dart';
 import '../../platform/android_node_bridge.dart';
+import 'hardware_access_card.dart';
 
 class RadarPeerInfo {
   final String id;
@@ -226,37 +227,18 @@ class _RadarSonarViewState extends State<RadarSonarView>
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Hardware permission prompt banner if missing
-          if (_hasMissingPermissions)
-            Container(
-              margin: const EdgeInsets.only(bottom: 10),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFFBEB),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFFFDE68A)),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.security_update_warning_rounded, color: Color(0xFFD97706), size: 18),
-                  const SizedBox(width: 8),
-                  const Expanded(
-                    child: Text(
-                      'Camera & Nearby permissions required for QR pairing & wireless transfer.',
-                      style: TextStyle(fontSize: 11, color: Color(0xFF92400E)),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: _requestHardwarePermissions,
-                    style: TextButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      foregroundColor: const Color(0xFFB45309),
-                    ),
-                    child: const Text('Allow Access', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11)),
-                  ),
-                ],
-              ),
-            ),
+          // Hardware Access Inline Banner (shows Verified vs Action Required state with Allow Access CTA)
+          HardwareAccessInlineBanner(
+            featureName: widget.isReceiving ? 'Receive Mode' : 'P2P Radar',
+            requiredTypes: const [
+              HardwareAccessType.nearby,
+              HardwareAccessType.camera,
+              HardwareAccessType.notifications,
+            ],
+            permissions: _permissions,
+            isRequesting: _isLoadingPermissions,
+            onGrantRequested: _requestHardwarePermissions,
+          ),
 
           // Primary Scan QR Button under the radar canvas
           SizedBox(
@@ -415,9 +397,11 @@ class _RadarSonarViewState extends State<RadarSonarView>
 
                   // Center Node: Local Device appearing on radar
                   Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
                         Stack(
                           alignment: Alignment.center,
                           children: [
@@ -535,6 +519,7 @@ class _RadarSonarViewState extends State<RadarSonarView>
                       ],
                     ),
                   ),
+                ),
 
                   // Orbiting Discovered Peers
                   if (widget.discoveredPeers.isEmpty)
