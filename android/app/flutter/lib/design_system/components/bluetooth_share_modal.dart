@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/bluetooth_service.dart';
 import '../../core/file_staging_service.dart';
+import '../../platform/windows_file_dialog.dart';
 import 'glass_container.dart';
 import 'interactive_glass_card.dart';
 
@@ -124,9 +125,11 @@ class _BluetoothShareModalState extends State<BluetoothShareModal> {
 
   Future<void> _handleSend() async {
     final text = _textController.text.trim();
-    if (text.isEmpty) {
+    final hasStagedFile = FileStagingService.instance.isNotEmpty;
+
+    if (text.isEmpty && !hasStagedFile) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter text or a link to beam.')),
+        const SnackBar(content: Text('Please enter text or attach a file to beam.')),
       );
       return;
     }
@@ -138,10 +141,23 @@ class _BluetoothShareModalState extends State<BluetoothShareModal> {
     }
 
     setState(() => _isSending = true);
-    final success = await BluetoothService.instance.sendText(
-      targetDeviceId: _selectedDeviceId!,
-      text: text,
-    );
+    bool success = false;
+    if (hasStagedFile) {
+      final staged = FileStagingService.instance.stagedFiles.first;
+      success = await BluetoothService.instance.beamSmallFile(
+        targetDeviceId: _selectedDeviceId!,
+        filePath: staged.path,
+      );
+      if (success) {
+        FileStagingService.instance.clear();
+      }
+    } else {
+      success = await BluetoothService.instance.sendText(
+        targetDeviceId: _selectedDeviceId!,
+        text: text,
+      );
+    }
+
     if (mounted) {
       setState(() => _isSending = false);
       if (success) {
@@ -324,24 +340,49 @@ class _BluetoothShareModalState extends State<BluetoothShareModal> {
           ),
           const SizedBox(height: 14),
 
-          // Staged file indicator if small file present
-          if (FileStagingService.instance.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12.0),
-              child: Row(
-                children: [
-                  const Icon(Icons.attach_file_rounded, size: 16, color: Color(0xFF0284C7)),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: Text(
-                      'Staged: ${FileStagingService.instance.stagedFiles.first.name} (${FileStagingService.instance.formattedTotalBytes})',
-                      style: const TextStyle(fontSize: 12, color: Color(0xFF0284C7)),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
+          // Staged file indicator / Attachment action
+          Row(
+            children: [
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                ),
+                icon: const Icon(Icons.attach_file_rounded, size: 16),
+                label: const Text('Attach File (<500KB)', style: TextStyle(fontSize: 11)),
+                onPressed: () async {
+                  final picked = await WindowsFileDialog.pickFiles(title: 'Select File (<500KB) to Beam');
+                  if (picked.isNotEmpty) {
+                    setState(() {
+                      FileStagingService.instance.clear();
+                      FileStagingService.instance.addPaths([picked.first]);
+                    });
+                  }
+                },
               ),
-            ),
+              const SizedBox(width: 8),
+              if (FileStagingService.instance.isNotEmpty) ...[
+                Expanded(
+                  child: Text(
+                    FileStagingService.instance.stagedFiles.first.name,
+                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF0284C7)),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.close_rounded, size: 16),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () {
+                    setState(() {
+                      FileStagingService.instance.clear();
+                    });
+                  },
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 12),
 
           // Actions
           Row(

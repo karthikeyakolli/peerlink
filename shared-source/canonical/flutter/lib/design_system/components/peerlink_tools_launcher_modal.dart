@@ -34,6 +34,10 @@ import 'auto_sort_rules_sheet.dart';
 import 'safe_folder_sheet.dart';
 import 'file_converter_sheet.dart';
 import 'ilovepdf_suite_sheet.dart';
+import 'bluetooth_share_modal.dart';
+import 'bluetooth_chat_sheet.dart';
+import 'bluetooth_calling_modal.dart';
+import '../../core/bluetooth_service.dart';
 
 /// Descriptor for each distinct tool in PeerLink
 class _ToolEntry {
@@ -380,6 +384,52 @@ class _PeerLinkToolsLauncherModalState extends State<PeerLinkToolsLauncherModal>
         category: 'collab',
         categoryBadge: 'COLLABORATION',
         onLaunch: (ctx) => UniversalClipboardSheet.show(ctx),
+      ),
+      _ToolEntry(
+        id: 'bluetooth_share',
+        title: 'Bluetooth File & Beam Share',
+        subtitle: 'Offline Bluetooth/BLE zero-network file and text transmission',
+        icon: Icons.bluetooth_rounded,
+        color: const Color(0xFF0284C7),
+        category: 'collab',
+        categoryBadge: 'COLLABORATION',
+        onLaunch: (ctx) => BluetoothShareModal.show(ctx),
+      ),
+      _ToolEntry(
+        id: 'bluetooth_chat',
+        title: 'Bluetooth Offline Text Chat',
+        subtitle: 'Real-time peer-to-peer encrypted text messaging over BLE',
+        icon: Icons.chat_bubble_outline_rounded,
+        color: const Color(0xFF0284C7),
+        category: 'collab',
+        categoryBadge: 'COLLABORATION',
+        onLaunch: (ctx) async {
+          final devices = BluetoothService.instance.discoveredDevices;
+          final target = devices.isNotEmpty ? devices.first : null;
+          await BluetoothChatSheet.show(
+            ctx,
+            peerId: target?.id ?? 'nearby_peer',
+            peerName: target?.name ?? 'Nearby Peer',
+          );
+        },
+      ),
+      _ToolEntry(
+        id: 'bluetooth_calling',
+        title: 'Bluetooth P2P Voice Intercom',
+        subtitle: 'Direct peer-to-peer voice calling with zero internet router',
+        icon: Icons.phone_in_talk_rounded,
+        color: const Color(0xFF0284C7),
+        category: 'collab',
+        categoryBadge: 'COLLABORATION',
+        onLaunch: (ctx) async {
+          final devices = BluetoothService.instance.discoveredDevices;
+          final target = devices.isNotEmpty ? devices.first : null;
+          await BluetoothCallingModal.show(
+            ctx,
+            peerId: target?.id ?? 'nearby_peer',
+            peerName: target?.name ?? 'Nearby Peer',
+          );
+        },
       ),
 
       // 2. Storage Hygiene

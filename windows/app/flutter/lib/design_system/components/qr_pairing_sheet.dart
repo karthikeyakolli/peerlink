@@ -6,6 +6,8 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import '../../core/pairing_invitation.dart';
 import '../../core/hotspot_tether_qr_service.dart';
 import '../../core/device_trust_service.dart';
+import '../../core/received_files_service.dart';
+import 'media_preview_modal.dart';
 import '../../core/network_utils.dart';
 import '../../core/platform/platform_capabilities.dart';
 import '../../platform/android_node_bridge.dart';
@@ -154,6 +156,24 @@ class _QrPairingSheetState extends State<QrPairingSheet> {
 
   void _handleScannedRaw(String rawValue) {
     if (_isProcessingScan) return;
+    final trimmed = rawValue.trim();
+
+    // 1. Direct Video QR Playback interceptor
+    final lower = trimmed.toLowerCase();
+    final isVideo = lower.endsWith('.mp4') ||
+        lower.endsWith('.mkv') ||
+        lower.endsWith('.webm') ||
+        lower.endsWith('.mov') ||
+        lower.endsWith('.avi') ||
+        lower.endsWith('.flv') ||
+        lower.startsWith('peerlink-video://') ||
+        (lower.startsWith('http') && (lower.contains('/stream/') || lower.contains('.mp4') || lower.contains('.mkv')));
+
+    if (isVideo) {
+      _handleVideoQrScanned(trimmed);
+      return;
+    }
+
     setState(() {
       _isProcessingScan = true;
       _scanError = null;
@@ -168,6 +188,35 @@ class _QrPairingSheetState extends State<QrPairingSheet> {
         _scanError = e.toString().replaceFirst(RegExp(r'^[a-zA-Z]+Exception: '), '');
       });
     }
+  }
+
+  void _handleVideoQrScanned(String pathOrUrl) {
+    setState(() => _isProcessingScan = false);
+    Navigator.pop(context);
+
+    final cleanUrl = pathOrUrl.startsWith('peerlink-video://')
+        ? pathOrUrl.replaceFirst('peerlink-video://', 'http://')
+        : pathOrUrl;
+
+    final uri = Uri.tryParse(cleanUrl);
+    final fileName = uri != null && uri.pathSegments.isNotEmpty
+        ? uri.pathSegments.last
+        : cleanUrl.split(RegExp(r'[\\/]')).last;
+    final ext = fileName.contains('.') ? fileName.split('.').last.toLowerCase() : 'mp4';
+
+    final item = ReceivedFileItem(
+      path: cleanUrl,
+      name: fileName.isNotEmpty ? fileName : 'Scanned Video Stream',
+      sizeBytes: 0,
+      lastModified: DateTime.now(),
+      category: ReceivedFileCategory.videos,
+      extension: ext,
+    );
+
+    MediaPreviewModal.show(
+      context,
+      item,
+    );
   }
 
   void _showPairingCandidateConfirmation(PairingInvitation candidate, String rawPayload) {
