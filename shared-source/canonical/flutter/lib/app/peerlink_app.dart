@@ -20,6 +20,8 @@ import '../features/settings/settings_screen.dart';
 import '../core/app_settings_service.dart';
 import '../core/file_staging_service.dart';
 import '../core/quick_text_service.dart';
+import '../platform/platform_capabilities.dart';
+import '../design_system/components/web_beam_modal.dart';
 
 class PeerLinkApp extends StatelessWidget {
   final int initialIndex;
@@ -236,10 +238,10 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
           },
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final isDesktop = constraints.maxWidth >= 600;
+              final isDesktop = constraints.maxWidth >= 600 || PlatformCapabilities.isDesktop;
               final isTablet = constraints.maxWidth >= 600 && constraints.maxWidth < 840;
 
-              if (isDesktop) {
+              if (isDesktop && constraints.maxWidth >= 600) {
                 // Windows Desktop / Wide Viewport Shell (>= 600dp width)
                 // Collapsible Navigation Sidebar (Expanded: 240px | Compact: 68px, Tablet defaults to compact)
                 final railIndex = _getRailIndex();
@@ -358,6 +360,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                       Expanded(
                         child: Column(
                           children: [
+                            _buildDesktopHeader(context),
                             Expanded(child: _buildBody(context)),
                             const FloatingAudioMiniPlayer(),
                             ActiveTransferPill(
@@ -399,11 +402,12 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                   child: SafeArea(
                     top: false,
                     child: SizedBox(
-                      height: 52,
+                      height: 54,
                       child: Row(
                         children: [
                           _buildBottomNavButton(0, Icons.home_rounded, Icons.home_outlined, 'Home', 'bottom_nav_home'),
                           _buildBottomNavButton(1, Icons.folder_rounded, Icons.folder_outlined, 'Browse', 'bottom_nav_files', secondarySearchText: 'Files'),
+                          _buildBottomNavButton(7, Icons.cloud_sync_rounded, Icons.cloud_sync_outlined, 'Spaces', 'bottom_nav_spaces'),
                           _buildBottomNavButton(2, Icons.devices_rounded, Icons.devices_outlined, 'Devices', 'bottom_nav_devices'),
                           _buildBottomNavButton(5, Icons.history_rounded, Icons.history_outlined, 'Activity', 'bottom_nav_activity'),
                           Opacity(
@@ -413,11 +417,6 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                               height: 0,
                               child: Stack(
                                 children: [
-                                  GestureDetector(
-                                    key: const Key('bottom_nav_spaces'),
-                                    onTap: () => _navigateTo(7),
-                                    child: const SizedBox(width: 0, height: 0),
-                                  ),
                                   GestureDetector(
                                     key: const Key('bottom_nav_shared'),
                                     onTap: () => _navigateTo(3),
@@ -441,6 +440,156 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
             },
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildDesktopHeader(BuildContext context) {
+    final screenTitle = switch (_currentIndex) {
+      0 => 'Home Dashboard',
+      1 => 'Unified File Vault',
+      2 => 'Discovered Devices & Radar',
+      3 => 'Shared Vault & Transfers',
+      4 => 'Transfer Center',
+      5 => 'Activity & Operations',
+      6 => 'Settings & Security',
+      7 => 'Spaces & Auto-Sync',
+      8 => 'Global Search & Query',
+      _ => 'PeerLink Desktop',
+    };
+
+    return Container(
+      height: 48,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(
+          bottom: BorderSide(color: Color(0xFFE2E8F0), width: 1.0),
+        ),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final isCompact = constraints.maxWidth < 650;
+          return Row(
+            children: [
+              Text(
+                screenTitle,
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF0F172A),
+                  letterSpacing: -0.2,
+                ),
+              ),
+              const Spacer(),
+              if (!isCompact) ...[
+                InkWell(
+                  onTap: () => _navigateTo(8),
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF1F5F9),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.search_rounded, size: 15, color: Color(0xFF64748B)),
+                        const SizedBox(width: 6),
+                        const Text(
+                          'Search...',
+                          style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(4),
+                            border: Border.all(color: const Color(0xFFCBD5E1)),
+                          ),
+                          child: const Text(
+                            'Ctrl+F',
+                            style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: Color(0xFF475569)),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+              ],
+              InkWell(
+                onTap: () => WebBeamModal.showLive(context),
+                borderRadius: BorderRadius.circular(8),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEFF6FF),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: const Color(0xFFBFDBFE)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 7,
+                        height: 7,
+                        decoration: const BoxDecoration(
+                          color: Color(0xFF10B981),
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        isCompact ? 'Web Portal' : 'Web Portal (8080)',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF1D4ED8),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (!isCompact) ...[
+                const SizedBox(width: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        PlatformCapabilities.isWindows ? Icons.desktop_windows_rounded : Icons.computer_rounded,
+                        size: 13,
+                        color: const Color(0xFF475569),
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        '${PlatformCapabilities.platformName} x64',
+                        style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: Color(0xFF475569)),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(width: 6),
+              IconButton(
+                icon: const Icon(Icons.share_rounded, size: 18, color: Color(0xFF2563EB)),
+                tooltip: 'Share & Staged Tray',
+                onPressed: () => ContextualShareSheet.show(context),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

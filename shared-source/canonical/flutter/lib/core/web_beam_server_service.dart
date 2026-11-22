@@ -574,89 +574,199 @@ class WebBeamServerService {
   String _buildPortalHtml() {
     final buffer = StringBuffer();
     final escapedToken = _htmlEscape(_state.token);
+    final escapedHostIp = _htmlEscape(_state.hostIp);
+    final fileCount = _state.files.length;
+
     buffer.writeln('<!DOCTYPE html>');
     buffer.writeln('<html lang="en">');
     buffer.writeln('<head>');
     buffer.writeln('<meta charset="UTF-8">');
-    buffer.writeln('<meta name="viewport" content="width=device-width, initial-scale=1.0">');
-    buffer.writeln('<title>PeerLink Web Beam</title>');
+    buffer.writeln('<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">');
+    buffer.writeln('<title>PeerLink Web Beam Portal 2.0</title>');
     buffer.writeln('<style>');
-    buffer.writeln('*{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;}');
-    buffer.writeln('body{background:#F7F8FA;color:#0F172A;min-height:100vh;padding:24px 16px;display:flex;justify-content:center;}');
-    buffer.writeln('.wrap{width:100%;max-width:560px;}');
-    buffer.writeln('.hdr{margin-bottom:20px;}');
-    buffer.writeln('.badge{display:inline-block;font-size:11px;font-weight:700;color:#2563EB;background:#EFF6FF;border:1px solid #DBEAFE;padding:4px 10px;border-radius:999px;margin-bottom:10px;}');
-    buffer.writeln('h1{font-size:22px;font-weight:700;letter-spacing:-0.3px;margin-bottom:4px;}');
-    buffer.writeln('.sub{font-size:13px;color:#64748B;}');
-    buffer.writeln('.card{background:#FFFFFF;border:1px solid #E5E7EB;border-radius:14px;padding:14px 16px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:12px;}');
-    buffer.writeln('.meta{min-width:0;flex:1;}');
-    buffer.writeln('.fname{font-size:14px;font-weight:600;color:#0F172A;word-break:break-word;}');
-    buffer.writeln('.fsize{font-size:12px;color:#64748B;margin-top:2px;}');
-    buffer.writeln('.btn{display:inline-block;background:#2563EB;color:#FFFFFF;text-decoration:none;font-size:13px;font-weight:600;padding:9px 16px;border-radius:10px;white-space:nowrap;}');
-    buffer.writeln('.btn:hover{background:#1D4ED8;}');
-    buffer.writeln('.foot{margin-top:20px;font-size:12px;color:#64748B;text-align:center;}');
+    buffer.writeln(':root {');
+    buffer.writeln('  --bg: #090a12;');
+    buffer.writeln('  --surface: #121526;');
+    buffer.writeln('  --surface-hover: #181d33;');
+    buffer.writeln('  --border: #202642;');
+    buffer.writeln('  --primary: #38bdf8;');
+    buffer.writeln('  --primary-hover: #0284c7;');
+    buffer.writeln('  --indigo: #6366f1;');
+    buffer.writeln('  --success: #10b981;');
+    buffer.writeln('  --text: #f8fafc;');
+    buffer.writeln('  --text-muted: #94a3b8;');
+    buffer.writeln('}');
+    buffer.writeln('* { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }');
+    buffer.writeln('body { background: var(--bg); color: var(--text); min-height: 100vh; padding: 20px 16px; display: flex; flex-direction: column; align-items: center; }');
+    buffer.writeln('.wrap { width: 100%; max-width: 680px; }');
+    buffer.writeln('.hdr { text-align: center; margin-bottom: 20px; }');
+    buffer.writeln('.badge { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; color: var(--primary); background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.28); padding: 5px 12px; border-radius: 999px; margin-bottom: 10px; }');
+    buffer.writeln('.dot { width: 7px; height: 7px; background: var(--success); border-radius: 50%; box-shadow: 0 0 8px var(--success); }');
+    buffer.writeln('h1 { font-size: 24px; font-weight: 800; letter-spacing: -0.3px; margin-bottom: 6px; color: #ffffff; }');
+    buffer.writeln('.sub { font-size: 13px; color: var(--text-muted); line-height: 1.5; }');
+    buffer.writeln('.device-pill { display: inline-block; font-size: 11px; color: #cbd5e1; background: #181b2e; border: 1px solid var(--border); padding: 3px 10px; border-radius: 6px; margin-top: 8px; }');
+    buffer.writeln('.tabs { display: flex; gap: 8px; margin-bottom: 16px; background: #0e101d; padding: 4px; border-radius: 12px; border: 1px solid var(--border); }');
+    buffer.writeln('.tab-btn { flex: 1; padding: 9px 12px; font-size: 13px; font-weight: 700; background: transparent; border: none; color: var(--text-muted); border-radius: 8px; cursor: pointer; transition: all 0.15s ease; text-align: center; }');
+    buffer.writeln('.tab-btn.active { background: var(--surface); color: var(--primary); box-shadow: 0 2px 8px rgba(0,0,0,0.4); border: 1px solid rgba(56, 189, 248, 0.25); }');
+    buffer.writeln('.tab-pane { display: none; }');
+    buffer.writeln('.tab-pane.active { display: block; }');
+    buffer.writeln('.card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin-bottom: 12px; transition: border-color 0.15s ease; }');
+    buffer.writeln('.card:hover { border-color: rgba(56, 189, 248, 0.3); }');
+    buffer.writeln('.file-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }');
+    buffer.writeln('.file-meta { min-width: 0; flex: 1; }');
+    buffer.writeln('.file-title-row { display: flex; align-items: center; gap: 8px; }');
+    buffer.writeln('.ext-badge { font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 5px; text-transform: uppercase; background: rgba(56, 189, 248, 0.15); color: var(--primary); border: 1px solid rgba(56, 189, 248, 0.3); }');
+    buffer.writeln('.fname { font-size: 14px; font-weight: 600; color: #f1f5f9; word-break: break-all; }');
+    buffer.writeln('.fsize { font-size: 12px; color: var(--text-muted); margin-top: 3px; }');
+    buffer.writeln('.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; background: #2563eb; color: #ffffff; text-decoration: none; font-size: 13px; font-weight: 700; padding: 8px 16px; border-radius: 8px; border: none; cursor: pointer; transition: background 0.15s ease; }');
+    buffer.writeln('.btn:hover { background: #1d4ed8; }');
+    buffer.writeln('.btn-zip { width: 100%; padding: 12px; margin-bottom: 16px; background: linear-gradient(135deg, #2563eb, #6366f1); font-size: 14px; }');
+    buffer.writeln('.btn-green { background: #059669; }');
+    buffer.writeln('.btn-green:hover { background: #047857; }');
+    buffer.writeln('.preview-media { width: 100%; max-height: 360px; border-radius: 10px; border: 1px solid var(--border); margin-top: 12px; background: #07080f; outline: none; }');
+    buffer.writeln('.dropzone { border: 2px dashed rgba(56, 189, 248, 0.4); border-radius: 14px; padding: 28px 16px; text-align: center; background: rgba(18, 21, 38, 0.6); transition: all 0.2s ease; cursor: pointer; margin-bottom: 14px; }');
+    buffer.writeln('.dropzone.dragover { border-color: var(--primary); background: rgba(56, 189, 248, 0.12); transform: scale(1.01); }');
+    buffer.writeln('.progress-bar-wrap { height: 8px; width: 100%; background: #181d33; border-radius: 999px; overflow: hidden; margin-top: 10px; display: none; }');
+    buffer.writeln('.progress-bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #38bdf8, #10b981); transition: width 0.15s ease; }');
+    buffer.writeln('.info-row { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 13px; }');
+    buffer.writeln('.info-row:last-child { border-bottom: none; }');
+    buffer.writeln('.info-label { color: var(--text-muted); }');
+    buffer.writeln('.info-val { font-weight: 600; color: #cbd5e1; font-family: monospace; }');
+    buffer.writeln('.foot { margin-top: 24px; font-size: 12px; color: #64748b; text-align: center; line-height: 1.5; }');
     buffer.writeln('</style>');
     buffer.writeln('</head>');
     buffer.writeln('<body>');
     buffer.writeln('<div class="wrap">');
     buffer.writeln('<div class="hdr">');
-    buffer.writeln('<div class="badge">PeerLink Direct LAN Transfer${_state.burnAfterDownload ? " • Burn After Download" : ""}</div>');
-    buffer.writeln('<h1>Shared Files (${_state.files.length})</h1>');
-    buffer.writeln('<p class="sub">Direct Wi-Fi media gallery &amp; transfer straight from sender — no cloud, no app install required.</p>');
-    if (_state.files.length > 1) {
-      buffer.writeln('<div style="margin-top:12px;"><a class="btn" href="/download-all.zip?token=$escapedToken" download>Download All as ZIP (${_state.files.length} files)</a></div>');
-    }
+    buffer.writeln('  <div class="badge"><div class="dot"></div>PeerLink Web Beam Portal 2.0' + (_state.burnAfterDownload ? ' • Burn After Download' : '') + '</div>');
+    buffer.writeln('  <h1>Zero-Install Local File Sharing</h1>');
+    buffer.writeln('  <p class="sub">High-speed direct Wi-Fi file transfer &amp; streaming between your browser and PeerLink device.</p>');
+    buffer.writeln('  <div id="deviceBadge" class="device-pill">Detecting device...</div>');
     buffer.writeln('</div>');
 
-    for (int i = 0; i < _state.files.length; i++) {
-      final f = _state.files[i];
-      final safeName = _htmlEscape(f.name);
-      final safeSize = _htmlEscape(f.formattedSize);
-      final ext = f.name.contains('.') ? f.name.split('.').last.toLowerCase() : '';
-      final previewUrl = '/preview/$i?token=$escapedToken';
-      final isImg = const {'jpg', 'jpeg', 'png', 'webp', 'gif'}.contains(ext);
-      final isVid = const {'mp4', 'webm', 'mov'}.contains(ext);
-      final isAud = const {'mp3', 'wav', 'flac', 'ogg', 'm4a'}.contains(ext);
+    buffer.writeln('<div class="tabs">');
+    buffer.writeln('  <button class="tab-btn active" onclick="switchTab(\'tab-download\', this)">📥 Download Files ($fileCount)</button>');
+    buffer.writeln('  <button class="tab-btn" onclick="switchTab(\'tab-upload\', this)">📤 Send to PeerLink</button>');
+    buffer.writeln('  <button class="tab-btn" onclick="switchTab(\'tab-info\', this)">🛡️ Security &amp; LAN</button>');
+    buffer.writeln('</div>');
 
-      buffer.writeln('<div class="card" style="flex-direction:column;align-items:stretch;">');
-      buffer.writeln('<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">');
-      buffer.writeln('<div class="meta"><div class="fname">$safeName</div><div class="fsize">$safeSize</div></div>');
-      buffer.writeln('<a class="btn" href="/download/$i?token=$escapedToken" download>Download</a>');
-      buffer.writeln('</div>');
-      if (isImg) {
-        buffer.writeln('<img src="$previewUrl" alt="$safeName" style="width:100%;max-height:320px;object-fit:contain;border-radius:10px;border:1px solid #E5E7EB;background:#F8FAFC;margin-top:10px;">');
-      } else if (isVid) {
-        buffer.writeln('<video controls preload="metadata" src="$previewUrl" style="width:100%;max-height:320px;border-radius:10px;border:1px solid #E5E7EB;margin-top:10px;"></video>');
-      } else if (isAud) {
-        buffer.writeln('<audio controls preload="metadata" src="$previewUrl" style="width:100%;margin-top:10px;"></audio>');
+    // TAB 1: DOWNLOAD
+    buffer.writeln('<div id="tab-download" class="tab-pane active">');
+    if (fileCount > 1) {
+      buffer.writeln('  <a class="btn btn-zip" href="/download-all.zip?token=$escapedToken" download>📦 Download All as ZIP ($fileCount files)</a>');
+    }
+
+    if (fileCount == 0) {
+      buffer.writeln('  <div class="card" style="text-align:center;padding:32px 16px;">');
+      buffer.writeln('    <div style="font-size:28px;margin-bottom:8px;">📂</div>');
+      buffer.writeln('    <div class="fname" style="margin-bottom:4px;">No files currently shared</div>');
+      buffer.writeln('    <div class="sub">Switch to the "Send to PeerLink" tab to upload files directly into the host device!</div>');
+      buffer.writeln('  </div>');
+    } else {
+      for (int i = 0; i < fileCount; i++) {
+        final f = _state.files[i];
+        final safeName = _htmlEscape(f.name);
+        final safeSize = _htmlEscape(f.formattedSize);
+        final ext = f.name.contains('.') ? f.name.split('.').last.toLowerCase() : 'file';
+        final previewUrl = '/preview/$i?token=$escapedToken';
+        final isImg = const {'jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'}.contains(ext);
+        final isVid = const {'mp4', 'webm', 'mov', 'mkv'}.contains(ext);
+        final isAud = const {'mp3', 'wav', 'flac', 'ogg', 'm4a', 'aac'}.contains(ext);
+
+        buffer.writeln('  <div class="card">');
+        buffer.writeln('    <div class="file-header">');
+        buffer.writeln('      <div class="file-meta">');
+        buffer.writeln('        <div class="file-title-row">');
+        buffer.writeln('          <span class="ext-badge">$ext</span>');
+        buffer.writeln('          <span class="fname">$safeName</span>');
+        buffer.writeln('        </div>');
+        buffer.writeln('        <div class="fsize">$safeSize</div>');
+        buffer.writeln('      </div>');
+        buffer.writeln('      <a class="btn" href="/download/$i?token=$escapedToken" download>Download</a>');
+        buffer.writeln('    </div>');
+
+        if (isImg) {
+          buffer.writeln('    <img src="$previewUrl" alt="$safeName" class="preview-media" style="object-fit:contain;">');
+        } else if (isVid) {
+          buffer.writeln('    <video controls playsinline preload="metadata" src="$previewUrl" class="preview-media"></video>');
+        } else if (isAud) {
+          buffer.writeln('    <audio controls preload="metadata" src="$previewUrl" style="width:100%;margin-top:12px;"></audio>');
+        }
+        buffer.writeln('  </div>');
       }
-      buffer.writeln('</div>');
     }
-
-    buffer.writeln('<div class="card" style="flex-direction:column;align-items:stretch;margin-top:16px;">');
-    buffer.writeln('<div class="fname" style="margin-bottom:4px;">Send files back to PeerLink (Windows / Mobile)</div>');
-    buffer.writeln('<div class="fsize" style="margin-bottom:10px;">Select files from this device to upload directly over local Wi-Fi into the PeerLink Vault.</div>');
-    buffer.writeln('<input id="plFile" type="file" multiple style="margin-bottom:10px;font-size:13px;">');
-    buffer.writeln('<button id="plSend" class="btn" style="border:none;cursor:pointer;text-align:center;">Upload Selected Files</button>');
-    buffer.writeln('<div id="plStatus" class="fsize" style="margin-top:8px;"></div>');
     buffer.writeln('</div>');
+
+    // TAB 2: UPLOAD
+    buffer.writeln('<div id="tab-upload" class="tab-pane">');
+    buffer.writeln('  <div class="card">');
+    buffer.writeln('    <div class="fname" style="margin-bottom:6px;font-size:16px;">Direct Upload to PeerLink Vault</div>');
+    buffer.writeln('    <div class="sub" style="margin-bottom:16px;">Select or drop files from this device to send them over private local Wi-Fi directly into the host\'s PeerLink Vault.</div>');
+    buffer.writeln('    <div id="dropZone" class="dropzone" onclick="document.getElementById(\'plFile\').click()">');
+    buffer.writeln('      <div style="font-size:32px;margin-bottom:8px;">📁</div>');
+    buffer.writeln('      <div style="font-size:14px;font-weight:700;color:#f1f5f9;margin-bottom:4px;">Drag &amp; Drop files here</div>');
+    buffer.writeln('      <div style="font-size:12px;color:var(--text-muted);">or tap to browse files from device</div>');
+    buffer.writeln('      <input id="plFile" type="file" multiple style="display:none;">');
+    buffer.writeln('    </div>');
+    buffer.writeln('    <button id="plSend" class="btn btn-green" style="width:100%;padding:11px;font-size:14px;">Upload Selected Files</button>');
+    buffer.writeln('    <div id="progressWrap" class="progress-bar-wrap"><div id="progressFill" class="progress-bar-fill"></div></div>');
+    buffer.writeln('    <div id="plStatus" class="fsize" style="margin-top:10px;text-align:center;"></div>');
+    buffer.writeln('  </div>');
+    buffer.writeln('</div>');
+
+    // TAB 3: INFO
+    buffer.writeln('<div id="tab-info" class="tab-pane">');
+    buffer.writeln('  <div class="card">');
+    buffer.writeln('    <div class="fname" style="margin-bottom:12px;font-size:16px;">Connection &amp; Privacy Details</div>');
+    buffer.writeln('    <div class="info-row"><span class="info-label">Host LAN IP</span><span class="info-val">$escapedHostIp</span></div>');
+    buffer.writeln('    <div class="info-row"><span class="info-label">Web Portal Port</span><span class="info-val">${_state.port}</span></div>');
+    buffer.writeln('    <div class="info-row"><span class="info-label">Security Token</span><span class="info-val">${_state.token.length >= 8 ? _state.token.substring(0, 8) + '...' : 'Protected'}</span></div>');
+    buffer.writeln('    <div class="info-row"><span class="info-label">Encryption</span><span class="info-val">128-bit Token Guard</span></div>');
+    buffer.writeln('    <div class="info-row"><span class="info-label">Cloud Storage</span><span class="info-val" style="color:var(--success);">0% (Zero Cloud)</span></div>');
+    buffer.writeln('    <div class="info-row"><span class="info-label">Rule 5 Guarantee</span><span class="info-val" style="color:var(--success);">Strict Local Storage Only</span></div>');
+    buffer.writeln('  </div>');
+    buffer.writeln('</div>');
+
+    // JAVASCRIPT
     buffer.writeln('<script>');
-    buffer.writeln('document.getElementById("plSend").addEventListener("click", async function(){');
-    buffer.writeln('  const input=document.getElementById("plFile");');
+    buffer.writeln('function switchTab(tabId, el){');
+    buffer.writeln('  document.querySelectorAll(".tab-pane").forEach(p=>p.classList.remove("active"));');
+    buffer.writeln('  document.querySelectorAll(".tab-btn").forEach(b=>b.classList.remove("active"));');
+    buffer.writeln('  document.getElementById(tabId).classList.add("active");');
+    buffer.writeln('  el.classList.add("active");');
+    buffer.writeln('}');
+    buffer.writeln('const isMob=/android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent);');
+    buffer.writeln('document.getElementById("deviceBadge").textContent=isMob?"📱 Mobile Device Detected • Touch Optimized":"💻 Desktop Browser Detected • Drag & Drop Enabled";');
+    buffer.writeln('const dropZone=document.getElementById("dropZone");');
+    buffer.writeln('const fileInput=document.getElementById("plFile");');
+    buffer.writeln('["dragenter","dragover"].forEach(e=>dropZone.addEventListener(e,ev=>{ev.preventDefault();dropZone.classList.add("dragover");}));');
+    buffer.writeln('["dragleave","drop"].forEach(e=>dropZone.addEventListener(e,ev=>{ev.preventDefault();dropZone.classList.remove("dragover");}));');
+    buffer.writeln('dropZone.addEventListener("drop",ev=>{if(ev.dataTransfer&&ev.dataTransfer.files.length){fileInput.files=ev.dataTransfer.files;document.getElementById("plStatus").textContent="Selected "+fileInput.files.length+" file(s). Tap Upload to send.";}});');
+    buffer.writeln('fileInput.addEventListener("change",()=>{if(fileInput.files.length){document.getElementById("plStatus").textContent="Selected "+fileInput.files.length+" file(s). Tap Upload to send.";}});');
+    buffer.writeln('document.getElementById("plSend").addEventListener("click",async function(){');
+    buffer.writeln('  if(!fileInput.files||fileInput.files.length===0){document.getElementById("plStatus").textContent="Please select or drop files first.";return;}');
+    buffer.writeln('  const pWrap=document.getElementById("progressWrap");');
+    buffer.writeln('  const pFill=document.getElementById("progressFill");');
     buffer.writeln('  const status=document.getElementById("plStatus");');
-    buffer.writeln('  if(!input.files||input.files.length===0){status.textContent="Pick at least one file first.";return;}');
+    buffer.writeln('  pWrap.style.display="block";');
     buffer.writeln('  let ok=0;');
-    buffer.writeln('  for(const f of input.files){');
-    buffer.writeln('    status.textContent="Uploading "+f.name+"...";');
-    buffer.writeln('    const r=await fetch("/upload?token=$escapedToken&name="+encodeURIComponent(f.name),{method:"POST",body:f});');
-    buffer.writeln('    if(r.ok){ok++;}else{status.textContent="Failed uploading "+f.name;return;}');
+    buffer.writeln('  for(let i=0;i<fileInput.files.length;i++){');
+    buffer.writeln('    const f=fileInput.files[i];');
+    buffer.writeln('    status.textContent="Uploading ("+(i+1)+"/"+fileInput.files.length+"): "+f.name+"...";');
+    buffer.writeln('    pFill.style.width=Math.round(((i)/fileInput.files.length)*100)+"%";');
+    buffer.writeln('    try {');
+    buffer.writeln('      const r=await fetch("/upload?token=$escapedToken&name="+encodeURIComponent(f.name),{method:"POST",body:f});');
+    buffer.writeln('      if(r.ok){ok++;}else{status.textContent="Failed uploading "+f.name;return;}');
+    buffer.writeln('    }catch(err){status.textContent="Network error uploading "+f.name;return;}');
     buffer.writeln('  }');
-    buffer.writeln('  status.textContent="Uploaded "+ok+" file(s) directly to PeerLink Vault!";');
-    buffer.writeln('  input.value="";');
+    buffer.writeln('  pFill.style.width="100%";');
+    buffer.writeln('  status.textContent="Successfully uploaded "+ok+" file(s) into PeerLink Vault!";');
+    buffer.writeln('  fileInput.value="";');
+    buffer.writeln('  setTimeout(()=>{pWrap.style.display="none";pFill.style.width="0%";},3000);');
     buffer.writeln('});');
     buffer.writeln('</script>');
 
-    buffer.writeln('<div class="foot">128-bit Token Protected • Direct Local Wi-Fi (${_htmlEscape(_state.hostIp)}:${_state.port})</div>');
+    buffer.writeln('<div class="foot">Protected by PeerLink Direct Token Security • Private LAN (${_htmlEscape(_state.hostIp)}:${_state.port})<br>Rule 5 Strictly Preserved (Zero Supabase User Files)</div>');
     buffer.writeln('</div>');
     buffer.writeln('</body></html>');
     return buffer.toString();

@@ -146,34 +146,89 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(16.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SendReceiveHero(
-                onSendPressed: () => PeerLinkSendSelectView.open(context),
-                onReceivePressed: () => QrPairingSheet.show(
-                  context,
-                  deviceName: 'PeerLink Node',
-                  peerId: 'peer-node-local',
-                  fingerprint: 'SHA256:LOCAL',
-                ),
-                isNodeOnline: true,
-              ),
-              const SizedBox(height: 16),
-              _buildStorageScopeSelector(),
-              const SizedBox(height: 16),
-              _buildStorageMeterCard(),
-              const SizedBox(height: 16),
-              _buildQuickActionsRow(),
-              const SizedBox(height: 20),
-              _buildCategoryChips(),
-              const SizedBox(height: 20),
-              _buildActiveTransfersBanner(),
-              const SizedBox(height: 20),
-              _buildRecentFilesHeader(),
-              const SizedBox(height: 10),
-              _buildRecentFilesList(),
-            ],
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final isDesktopWide = constraints.maxWidth >= 900;
+              if (isDesktopWide) {
+                // Desktop / Wide Layout: Two-Column Dashboard
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      flex: 6,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SendReceiveHero(
+                            onSendPressed: () => PeerLinkSendSelectView.open(context),
+                            onReceivePressed: () => QrPairingSheet.show(
+                              context,
+                              deviceName: 'PeerLink Node',
+                              peerId: 'peer-node-local',
+                              fingerprint: 'SHA256:LOCAL',
+                            ),
+                            isNodeOnline: true,
+                          ),
+                          const SizedBox(height: 16),
+                          _buildStorageScopeSelector(),
+                          const SizedBox(height: 16),
+                          _buildStorageMeterCard(),
+                          const SizedBox(height: 16),
+                          _buildQuickActionsRow(),
+                          const SizedBox(height: 20),
+                          _buildCategoryChips(),
+                          const SizedBox(height: 20),
+                          _buildActiveTransfersBanner(),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 20),
+                    Expanded(
+                      flex: 5,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _buildRecentFilesHeader(),
+                          const SizedBox(height: 10),
+                          _buildRecentFilesList(),
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+              }
+
+              // Mobile & Compact Layout: Single-Column Vertical Flow
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SendReceiveHero(
+                    onSendPressed: () => PeerLinkSendSelectView.open(context),
+                    onReceivePressed: () => QrPairingSheet.show(
+                      context,
+                      deviceName: 'PeerLink Node',
+                      peerId: 'peer-node-local',
+                      fingerprint: 'SHA256:LOCAL',
+                    ),
+                    isNodeOnline: true,
+                  ),
+                  const SizedBox(height: 16),
+                  _buildStorageScopeSelector(),
+                  const SizedBox(height: 16),
+                  _buildStorageMeterCard(),
+                  const SizedBox(height: 16),
+                  _buildQuickActionsRow(),
+                  const SizedBox(height: 20),
+                  _buildCategoryChips(),
+                  const SizedBox(height: 20),
+                  _buildActiveTransfersBanner(),
+                  const SizedBox(height: 20),
+                  _buildRecentFilesHeader(),
+                  const SizedBox(height: 10),
+                  _buildRecentFilesList(),
+                ],
+              );
+            },
           ),
         ),
       ),
