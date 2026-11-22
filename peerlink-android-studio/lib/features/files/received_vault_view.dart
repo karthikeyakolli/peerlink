@@ -1561,15 +1561,18 @@ class _ReceivedVaultViewState extends State<ReceivedVaultView> {
             ],
             const SizedBox(width: 4),
             if (_selectedPaths.isNotEmpty) ...[
-              IconButton.filledTonal(
+              FilledButton.tonalIcon(
                 key: const Key('batch_compile_pdf_button'),
-                style: IconButton.styleFrom(
+                style: FilledButton.styleFrom(
                   backgroundColor: const Color(0xFF10B981).withValues(alpha: 0.15),
                   foregroundColor: const Color(0xFF059669),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                   visualDensity: VisualDensity.compact,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                 ),
-                icon: const Icon(Icons.picture_as_pdf_rounded, size: 18),
-                tooltip: 'Compile into PDF with Document Studio',
+                icon: const Icon(Icons.picture_as_pdf_rounded, size: 16),
+                label: Text(_selectedPaths.length > 1 ? 'Make PDF (${_selectedPaths.length})' : 'Make PDF',
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5)),
                 onPressed: _batchCompileToPdf,
               ),
               const SizedBox(width: 4),

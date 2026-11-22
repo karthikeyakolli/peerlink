@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'received_files_service.dart';
+import 'duplicate_diff_service.dart';
 
 enum JunkCategory {
   orphanedFragment,
@@ -165,6 +166,31 @@ class StorageCleanerService {
     }
 
     scan(root, 0);
+
+    // Deep SHA-256 byte-level duplicate analysis
+    try {
+      final duplicateGroups = await DuplicateDiffService.instance.findDuplicates([root.path]);
+      for (final group in duplicateGroups) {
+        // Keep the original first occurrence, mark all duplicates for cleanup
+        for (int i = 1; i < group.files.length; i++) {
+          final dupFile = group.files[i];
+          if (!found.any((item) => item.path == dupFile.path)) {
+            final stat = dupFile.statSync();
+            final name = dupFile.uri.pathSegments.isNotEmpty
+                ? dupFile.uri.pathSegments.lastWhere((s) => s.isNotEmpty, orElse: () => dupFile.path)
+                : dupFile.path;
+            found.add(ScrubItem(
+              path: dupFile.path,
+              name: name,
+              sizeBytes: stat.size,
+              category: JunkCategory.duplicateCopy,
+              lastModified: stat.modified,
+            ));
+            totalBytes += stat.size;
+          }
+        }
+      }
+    } catch (_) {}
 
     // Scan temporary scanner sessions and loose scan temp files
     try {

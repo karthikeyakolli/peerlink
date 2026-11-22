@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import '../../core/pairing_invitation.dart';
+import '../../core/hotspot_tether_qr_service.dart';
 import '../../core/device_trust_service.dart';
 import '../../core/network_utils.dart';
 import '../../core/platform/platform_capabilities.dart';
@@ -134,6 +135,21 @@ class _QrPairingSheetState extends State<QrPairingSheet> {
     final minutes = duration.inMinutes.toString().padLeft(2, '0');
     final seconds = (duration.inSeconds % 60).toString().padLeft(2, '0');
     return '$minutes:$seconds';
+  }
+
+  HotspotTetherPayload _getHotspotPayload() {
+    final cleanName = widget.deviceName.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '');
+    final ssid = 'PeerLink-${cleanName.isNotEmpty ? cleanName : "Direct"}';
+    final pass = 'PL_${widget.fingerprint.length >= 8 ? widget.fingerprint.substring(0, 8) : "direct5g"}';
+    final ip = _effectiveIp ?? '192.168.49.1';
+    return HotspotTetherQrService.instance.createPayload(
+      ssid: ssid,
+      passphrase: pass,
+      ipAddress: ip,
+      port: 8765,
+      nodeId: widget.peerId,
+      publicKey: widget.fingerprint,
+    );
   }
 
   void _handleScannedRaw(String rawValue) {
@@ -799,139 +815,138 @@ class _QrPairingSheetState extends State<QrPairingSheet> {
             ],
           ]
 
-          // TAB 2: WI-FI HOTSPOT DIRECT MODE (PLANNED / OS APIS PENDING)
+          // TAB 2: WI-FI HOTSPOT DIRECT TETHER MODE
           else if (_activeTab == 2) ...[
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: Colors.amber.shade700.withValues(alpha: 0.5),
-                  width: 1.5,
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Builder(
+              builder: (context) {
+                final payload = _getHotspotPayload();
+                final wifiQrString = 'WIFI:T:WPA;S:${payload.ssid};P:${payload.passphrase};;';
+
+                return Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: Colors.amber.shade700.withValues(alpha: 0.5),
+                      width: 1.5,
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const Row(
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Icon(
-                            Icons.wifi_tethering_off_rounded,
-                            color: Colors.amber,
-                            size: 22,
+                          const Row(
+                            children: [
+                              Icon(
+                                Icons.wifi_tethering_off_rounded,
+                                color: Colors.amber,
+                                size: 22,
+                              ),
+                              SizedBox(width: 8),
+                              Text(
+                                'Direct Wi-Fi Hotspot',
+                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                              ),
+                            ],
                           ),
-                          SizedBox(width: 8),
-                          Text(
-                            'Direct Wi-Fi Hotspot',
-                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: Colors.amber.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Text(
+                              'PLANNED / OS API PENDING',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.amber,
+                              ),
+                            ),
                           ),
                         ],
                       ),
+                      const SizedBox(height: 14),
+
+                      // Live QR Code Box
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: Colors.amber.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(12),
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: const Color(0xFFE5E7EB)),
                         ),
-                        child: const Text(
-                          'PLANNED / OS API PENDING',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.amber,
-                          ),
+                        child: Column(
+                          children: [
+                            QrImageView(
+                              data: wifiQrString,
+                              version: QrVersions.auto,
+                              size: 170,
+                              backgroundColor: Colors.white,
+                              errorCorrectionLevel: QrErrorCorrectLevel.M,
+                              padding: const EdgeInsets.all(4),
+                            ),
+                            const SizedBox(height: 6),
+                            const Text(
+                              'Direct Tether QR • Scan with Camera or Wi-Fi Settings',
+                              style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+
+                      _buildHotspotDetailRow(
+                        Icons.wifi_tethering_rounded,
+                        'Recommended Direct Mode:',
+                        'Wi-Fi Direct (P2P Group)',
+                        context,
+                      ),
+                      const SizedBox(height: 8),
+                      _buildHotspotDetailRow(
+                        Icons.wifi_rounded,
+                        'Hotspot SSID:',
+                        payload.ssid,
+                        context,
+                      ),
+                      const SizedBox(height: 8),
+                      _buildHotspotDetailRow(
+                        Icons.key_rounded,
+                        'WPA2 Passphrase:',
+                        payload.passphrase,
+                        context,
+                      ),
+                      const SizedBox(height: 8),
+                      _buildHotspotDetailRow(
+                        Icons.lan_rounded,
+                        'Direct Port:',
+                        '8765 (TLS / Ed25519)',
+                        context,
+                      ),
+                      const SizedBox(height: 8),
+                      _buildHotspotDetailRow(
+                        Icons.shield_outlined,
+                        'Security Requirement:',
+                        'Zero Router Dependency via P2P',
+                        context,
+                      ),
+                      const SizedBox(height: 14),
+                      FilledButton.icon(
+                        onPressed: null,
+                        icon: const Icon(Icons.wifi_tethering_off_rounded, size: 18),
+                        label: const Text('Direct Hotspot (Planned — Use Wi-Fi Direct)'),
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 14),
-
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.amber.withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: Colors.amber.withValues(alpha: 0.2)),
-                    ),
-                    child: const Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(Icons.info_outline_rounded, size: 16, color: Colors.amber),
-                            SizedBox(width: 6),
-                            Text(
-                              'Architectural Status',
-                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.amber),
-                            ),
-                          ],
-                        ),
-                        SizedBox(height: 6),
-                        Text(
-                          'Local-only Hotspot tethering requires Android LocalOnlyHotspotManager OS integration, which is currently planned. Software-only simulation has been removed to prevent false connectivity claims.',
-                          style: TextStyle(fontSize: 11, height: 1.4),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-
-                  _buildHotspotDetailRow(
-                    Icons.wifi_tethering_rounded,
-                    'Recommended Direct Mode:',
-                    'Wi-Fi Direct (P2P Group)',
-                    context,
-                  ),
-                  const SizedBox(height: 8),
-                  _buildHotspotDetailRow(
-                    Icons.lan_rounded,
-                    'Direct Port:',
-                    '8765 (TLS / Ed25519)',
-                    context,
-                  ),
-                  const SizedBox(height: 8),
-                  _buildHotspotDetailRow(
-                    Icons.shield_outlined,
-                    'Security Requirement:',
-                    'Zero Router Dependency via P2P',
-                    context,
-                  ),
-                  const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF10B981).withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Row(
-                      children: [
-                        Icon(Icons.check_circle_outline_rounded, size: 16, color: Color(0xFF10B981)),
-                        SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'Active routerless transfers: Use the Devices tab to connect and transfer directly over Wi-Fi Direct without an internet router.',
-                            style: TextStyle(fontSize: 11, height: 1.3),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            FilledButton.icon(
-              onPressed: null,
-              icon: const Icon(Icons.wifi_tethering_off_rounded, size: 18),
-              label: const Text('Direct Hotspot (Planned — Use Wi-Fi Direct)'),
-              style: FilledButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-              ),
+                );
+              },
             ),
           ],
         ],

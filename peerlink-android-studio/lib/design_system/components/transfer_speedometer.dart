@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'package:flutter/material.dart';
 
 /// Real-time throughput monitor and dual-progress card inspired by SHAREit and Quick Share.
@@ -13,6 +14,9 @@ class TransferSpeedometer extends StatelessWidget {
   final String peerName;
   final bool isSender;
   final VoidCallback? onCancel;
+  final bool isPaused;
+  final VoidCallback? onPauseToggle;
+  final List<double>? speedHistory;
   final String? networkRouteInfo;
   final String? performanceAdvice;
 
@@ -28,6 +32,9 @@ class TransferSpeedometer extends StatelessWidget {
     required this.peerName,
     this.isSender = true,
     this.onCancel,
+    this.isPaused = false,
+    this.onPauseToggle,
+    this.speedHistory,
     this.networkRouteInfo,
     this.performanceAdvice,
   });
@@ -99,13 +106,30 @@ class TransferSpeedometer extends StatelessWidget {
                   ),
                 ],
               ),
-              if (onCancel != null)
-                IconButton(
-                  onPressed: onCancel,
-                  icon: const Icon(Icons.close_rounded, size: 20),
-                  tooltip: 'Cancel Transfer',
-                  visualDensity: VisualDensity.compact,
-                ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (onPauseToggle != null)
+                    IconButton(
+                      key: const Key('transfer_pause_resume_button'),
+                      onPressed: onPauseToggle,
+                      icon: Icon(
+                        isPaused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                        size: 20,
+                        color: isPaused ? const Color(0xFF10B981) : const Color(0xFF64748B),
+                      ),
+                      tooltip: isPaused ? 'Resume Transfer' : 'Pause Transfer',
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  if (onCancel != null)
+                    IconButton(
+                      onPressed: onCancel,
+                      icon: const Icon(Icons.close_rounded, size: 20),
+                      tooltip: 'Cancel Transfer',
+                      visualDensity: VisualDensity.compact,
+                    ),
+                ],
+              ),
             ],
           ),
           const SizedBox(height: 16),
@@ -134,6 +158,38 @@ class TransferSpeedometer extends StatelessWidget {
                   color: primaryAccent,
                 ),
               ),
+              if (speedHistory != null && speedHistory!.length >= 2) ...[
+                const SizedBox(width: 10),
+                SizedBox(
+                  width: 52,
+                  height: 22,
+                  child: CustomPaint(
+                    painter: _SparklinePainter(
+                      data: speedHistory!,
+                      color: primaryAccent,
+                    ),
+                  ),
+                ),
+              ],
+              if (isPaused) ...[
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFEF3C7),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: const Color(0xFFFDE68A)),
+                  ),
+                  child: const Text(
+                    'PAUSED',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFFB45309),
+                    ),
+                  ),
+                ),
+              ],
               const Spacer(),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -314,4 +370,44 @@ class TransferSpeedometer extends StatelessWidget {
       ),
     );
   }
+}
+
+class _SparklinePainter extends CustomPainter {
+  final List<double> data;
+  final Color color;
+
+  _SparklinePainter({required this.data, required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (data.length < 2) return;
+    final maxVal = data.reduce(max);
+    final minVal = data.reduce(min);
+    final range = (maxVal - minVal) > 0 ? (maxVal - minVal) : 1.0;
+
+    final path = Path();
+    final dx = size.width / (data.length - 1);
+
+    for (int i = 0; i < data.length; i++) {
+      final x = i * dx;
+      final y = size.height - ((data[i] - minVal) / range * (size.height - 4)) - 2;
+      if (i == 0) {
+        path.moveTo(x, y);
+      } else {
+        path.lineTo(x, y);
+      }
+    }
+
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 2.0
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _SparklinePainter oldDelegate) => true;
 }
