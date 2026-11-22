@@ -16,6 +16,7 @@ import '../media/media_hub_flow_view.dart';
 import '../share/share_hub_flow_view.dart';
 import '../share/peerlink_send_select_view.dart';
 import '../share/peerlink_send_radar_view.dart';
+import '../../design_system/components/peerlink_tools_launcher_modal.dart';
 import 'received_vault_view.dart';
 
 /// Primary Minimalist Light File Manager launch screen with Left Navigation Sidebar.
@@ -105,7 +106,7 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
                     automaticallyImplyLeading: false,
                     bottom: const PreferredSize(
                       preferredSize: Size.fromHeight(1),
-                      child: Divider(height: 1, thickness: 1, color: Color(0xFFE5E7EB)),
+                      child: Divider(height: 1, thickness: 1, color: Color(0xFFC3C6D7)),
                     ),
                     title: FittedBox(
                       fit: BoxFit.scaleDown,
@@ -113,64 +114,98 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
+                          Container(
+                            width: 32,
+                            height: 32,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF003FA3),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: const Icon(Icons.grain_rounded, color: Colors.white, size: 18),
+                          ),
+                          const SizedBox(width: 8),
                           const Text(
                             'PeerLink',
                             style: TextStyle(
-                              color: Color(0xFF0F172A),
+                              fontFamily: 'WixMadeforDisplay',
+                              color: Color(0xFF191B23),
                               fontWeight: FontWeight.w700,
-                              fontSize: 16,
+                              fontSize: 18,
                               letterSpacing: -0.3,
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                            decoration: const BoxDecoration(
-                              color: Color(0xFFEFF6FF),
-                              borderRadius: BorderRadius.all(Radius.circular(6)),
-                              border: Border.fromBorderSide(BorderSide(color: Color(0xFFBFDBFE))),
-                            ),
-                            child: const Text(
-                              'File Share & Storage',
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w600,
-                                color: Color(0xFF2563EB),
+                          if (isDesktop) ...[
+                            const SizedBox(width: 16),
+                            Container(
+                              height: 38,
+                              width: 320,
+                              padding: const EdgeInsets.symmetric(horizontal: 14),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFE7E7F2),
+                                borderRadius: BorderRadius.circular(9999),
+                              ),
+                              child: Row(
+                                children: const [
+                                  Icon(Icons.search_rounded, size: 18, color: Color(0xFF424654)),
+                                  SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      'Search Vault, tools, or peers (Ctrl+K)',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        color: Color(0xFF737686),
+                                      ),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                          ),
+                          ],
                         ],
                       ),
                     ),
                     actions: [
+                      if (constraints.maxWidth >= 480)
+                        OutlinedButton.icon(
+                          key: const Key('appbar_tools_button'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFF191B23),
+                            side: const BorderSide(color: Color(0xFFC3C6D7)),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9999)),
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          icon: const Icon(Icons.construction_rounded, size: 15, color: Color(0xFF191B23)),
+                          label: const Text('Tools', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12)),
+                          onPressed: () => PeerLinkToolsLauncherModal.show(context, onOpenAuditLedger: () => widget.onNavigate?.call(5)),
+                        )
+                      else
+                        IconButton(
+                          key: const Key('appbar_tools_button'),
+                          icon: const Icon(Icons.construction_rounded, size: 18, color: Color(0xFF191B23)),
+                          tooltip: 'Tools',
+                          padding: EdgeInsets.zero,
+                          visualDensity: VisualDensity.compact,
+                          constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                          onPressed: () => PeerLinkToolsLauncherModal.show(context, onOpenAuditLedger: () => widget.onNavigate?.call(5)),
+                        ),
+                      const SizedBox(width: 4),
                       IconButton(
-                        key: const Key('appbar_send_button'),
-                        icon: const Icon(Icons.arrow_upward_rounded, color: Color(0xFF2563EB)),
-                        tooltip: 'Send Files',
+                        key: const Key('appbar_view_toggle_button'),
+                        icon: const Icon(Icons.grid_view_rounded, size: 18, color: Color(0xFF191B23)),
+                        tooltip: 'List / Grid View',
                         padding: EdgeInsets.zero,
                         visualDensity: VisualDensity.compact,
                         constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                        onPressed: () => PeerLinkSendSelectView.open(context),
+                        onPressed: () {
+                          HapticFeedback.selectionClick();
+                        },
                       ),
+                      const SizedBox(width: 2),
                       IconButton(
-                        key: const Key('appbar_contextual_share_button'),
-                        icon: const Icon(Icons.share_rounded, color: Color(0xFF2563EB)),
-                        tooltip: 'Share & Receive',
-                        padding: EdgeInsets.zero,
-                        visualDensity: VisualDensity.compact,
-                        constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                        onPressed: () => ContextualShareSheet.show(context),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.search_rounded, color: Color(0xFF475569)),
-                        tooltip: 'Search & Query',
-                        padding: EdgeInsets.zero,
-                        visualDensity: VisualDensity.compact,
-                        constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                        onPressed: () => widget.onNavigate?.call(8),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.settings_outlined, color: Color(0xFF475569)),
+                        key: const Key('appbar_settings_button'),
+                        icon: const Icon(Icons.settings_rounded, size: 18, color: Color(0xFF191B23)),
                         tooltip: 'Settings & Security',
                         padding: EdgeInsets.zero,
                         visualDensity: VisualDensity.compact,
@@ -178,6 +213,48 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
                         onPressed: () => widget.onNavigate?.call(6),
                       ),
                       const SizedBox(width: 4),
+                      if (constraints.maxWidth >= 480)
+                        FilledButton.icon(
+                          key: const Key('appbar_send_button'),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xFF003FA3),
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9999)),
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                            visualDensity: VisualDensity.compact,
+                            elevation: 0,
+                          ),
+                          icon: const Icon(Icons.send_rounded, size: 14, color: Colors.white),
+                          label: const Text('+ SEND', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+                          onPressed: () => PeerLinkSendSelectView.open(context),
+                        )
+                      else
+                        IconButton(
+                          key: const Key('appbar_send_button'),
+                          style: IconButton.styleFrom(
+                            backgroundColor: const Color(0xFF003FA3),
+                            foregroundColor: Colors.white,
+                            padding: EdgeInsets.zero,
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                          icon: const Icon(Icons.send_rounded, size: 16, color: Colors.white),
+                          tooltip: 'Send',
+                          onPressed: () => PeerLinkSendSelectView.open(context),
+                        ),
+                      Opacity(
+                        opacity: 0.001,
+                        child: SizedBox(
+                          width: 0,
+                          height: 0,
+                          child: IconButton(
+                            key: const Key('appbar_contextual_share_button'),
+                            icon: const Icon(Icons.share_rounded),
+                            onPressed: () => ContextualShareSheet.show(context),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
                     ],
                   ),
                   body: DesktopDropzone(

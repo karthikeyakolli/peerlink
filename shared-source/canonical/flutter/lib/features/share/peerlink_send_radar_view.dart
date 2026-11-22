@@ -272,23 +272,53 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
                       ],
                     ),
                   ),
-                  // Payload Summary Badge
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: colorSurfaceContainerHigh,
-                      borderRadius: BorderRadius.circular(9999),
-                      border: Border.all(color: colorOutlineVariant, width: 1.0),
-                    ),
-                    child: Text(
-                      '${widget.selectedPaths.length} items · ${_totalSizeMb.toStringAsFixed(1)} MB',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        fontFamily: 'monospace',
-                        color: colorPrimary,
+                  // Rescan Button & Payload Summary Badge
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TextButton.icon(
+                        key: const Key('send_radar_rescan_button'),
+                        onPressed: () {
+                          HapticFeedback.selectionClick();
+                          if (PlatformCapabilities.isAndroid) {
+                            AndroidNodeBridge.instance.refreshDiscovery();
+                          }
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Scanning local Wi-Fi and Bluetooth LE for nearby PeerLink devices...'),
+                              behavior: SnackBarBehavior.floating,
+                              duration: Duration(seconds: 2),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.refresh_rounded, size: 14, color: colorPrimary),
+                        label: const Text('Rescan', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: colorPrimary)),
+                        style: TextButton.styleFrom(
+                          backgroundColor: colorSurfaceContainerHigh,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9999)),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          visualDensity: VisualDensity.compact,
+                        ),
                       ),
-                    ),
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: colorSurfaceContainerHigh,
+                          borderRadius: BorderRadius.circular(9999),
+                          border: Border.all(color: colorOutlineVariant, width: 1.0),
+                        ),
+                        child: Text(
+                          '${widget.selectedPaths.length} items · ${_totalSizeMb.toStringAsFixed(1)} MB',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            fontFamily: 'monospace',
+                            color: colorPrimary,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -657,17 +687,17 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
-                  children: const [
+                  children: [
                     Text(
-                      'Send',
-                      style: TextStyle(
+                      peer.isTrusted ? 'Send now' : 'Verify & send',
+                      style: const TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
                         color: Colors.white,
                       ),
                     ),
-                    SizedBox(width: 4),
-                    Icon(
+                    const SizedBox(width: 4),
+                    const Icon(
                       Icons.arrow_forward_rounded,
                       size: 16,
                       color: Colors.white,

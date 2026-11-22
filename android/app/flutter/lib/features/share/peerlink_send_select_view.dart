@@ -595,6 +595,64 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
               ),
             ),
 
+            // Inline EXIF & Malware Safety Shield (Stitch Design Parity)
+            Container(
+              margin: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 4.0),
+              padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0),
+              decoration: BoxDecoration(
+                color: const Color(0xFF80F8D7).withOpacity(0.35),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFF006B57).withOpacity(0.25)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.verified_user_rounded, size: 18, color: Color(0xFF006B57)),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      'Strip EXIF GPS · SHA-256 Clean',
+                      key: Key('send_select_privacy_shield_label'),
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF00725D),
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  InkWell(
+                    key: const Key('send_select_privacy_shield_button'),
+                    borderRadius: BorderRadius.circular(9999),
+                    onTap: () {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Privacy Guard Active: EXIF GPS & metadata automatically cleaned on send.'),
+                          behavior: SnackBarBehavior.floating,
+                          duration: Duration(seconds: 2),
+                        ),
+                      );
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(9999),
+                        border: Border.all(color: const Color(0xFF006B57).withOpacity(0.2)),
+                      ),
+                      child: const Text(
+                        'Privacy',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF006B57),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
             // Device & Scope Header
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 6.0),
