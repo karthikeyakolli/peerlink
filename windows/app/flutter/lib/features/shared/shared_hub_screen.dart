@@ -77,57 +77,19 @@ class _SharedHubScreenState extends State<SharedHubScreen>
     if (mounted) {
       setState(() {
         _isLoading = false;
-        // Inbound items (shared from nearby peers for on-demand access)
         _inboundGrants.clear();
-        _inboundGrants.addAll([
-          ShareGrant(
-            id: 'grant-in-1',
-            resourceName: 'Team_Sprint_Planning.pdf',
-            resourcePath: '/remote/Pixel_8/Documents/Team_Sprint_Planning.pdf',
-            sizeBytes: 3450000,
-            origin: ResourceOrigin.sharedInbound,
-            scope: ShareAccessScope.readOnly,
-            peerName: 'Pixel 8 (Karthik)',
-            expiresAt: DateTime.now().add(const Duration(hours: 12)),
-          ),
-          ShareGrant(
-            id: 'grant-in-2',
-            resourceName: 'Architecture_Review.mp4',
-            resourcePath: '/remote/MacBook_Pro/Videos/Architecture_Review.mp4',
-            sizeBytes: 125000000,
-            origin: ResourceOrigin.sharedInbound,
-            scope: ShareAccessScope.readOnly,
-            peerName: 'MacBook Pro',
-            expiresAt: DateTime.now().add(const Duration(hours: 48)),
-          ),
-        ]);
-
-        // Outbound items (shared from host storage with authorized peers)
         _outboundGrants.clear();
-        if (files.isNotEmpty) {
-          final sample = files.first;
+        for (int i = 0; i < files.length; i++) {
+          final f = files[i];
           _outboundGrants.add(
             ShareGrant(
-              id: 'grant-out-1',
-              resourceName: sample.name,
-              resourcePath: sample.path,
-              sizeBytes: sample.sizeBytes,
+              id: 'grant-out-$i',
+              resourceName: f.name,
+              resourcePath: f.path,
+              sizeBytes: f.sizeBytes,
               origin: ResourceOrigin.sharedOutbound,
               scope: ShareAccessScope.readOnly,
               peerName: 'Nearby Network',
-              expiresAt: DateTime.now().add(const Duration(hours: 24)),
-            ),
-          );
-        } else {
-          _outboundGrants.add(
-            ShareGrant(
-              id: 'grant-out-0',
-              resourceName: 'Project_Assets_v2.zip',
-              resourcePath: '/Vault/Project_Assets_v2.zip',
-              sizeBytes: 45000000,
-              origin: ResourceOrigin.sharedOutbound,
-              scope: ShareAccessScope.readOnly,
-              peerName: 'Design Workstation',
               expiresAt: DateTime.now().add(const Duration(hours: 24)),
             ),
           );

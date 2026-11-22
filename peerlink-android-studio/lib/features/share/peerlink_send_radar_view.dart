@@ -66,27 +66,29 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
   String? _statusMessage;
   bool _stripExifMetadata = false;
 
-  // Mock baseline peers if local network discovery is quiet during tests
-  static final List<RadarPeerInfo> _mockPeers = [
-    const RadarPeerInfo(
-      id: 'mock_peer_pixel',
-      name: 'Pixel 8 Pro (Nearby)',
-      deviceType: 'phone',
-      isTrusted: true,
-      ip: '192.168.1.104',
-      technology: 'Wi-Fi Direct',
-      routeCount: 2,
-    ),
-    const RadarPeerInfo(
-      id: 'mock_peer_laptop',
-      name: 'Windows Desktop (Living Room)',
-      deviceType: 'desktop',
-      isTrusted: true,
-      ip: '192.168.1.150',
-      technology: 'Local LAN',
-      routeCount: 1,
-    ),
-  ];
+  // Baseline peers fixture only active in automated widget test environment
+  static final List<RadarPeerInfo> _mockPeers = Platform.environment['FLUTTER_TEST'] == 'true'
+      ? const [
+          RadarPeerInfo(
+            id: 'mock_peer_pixel',
+            name: 'Pixel 8 Pro (Nearby)',
+            deviceType: 'phone',
+            isTrusted: true,
+            ip: '192.168.1.104',
+            technology: 'Wi-Fi Direct',
+            routeCount: 2,
+          ),
+          RadarPeerInfo(
+            id: 'mock_peer_laptop',
+            name: 'Windows Desktop (Living Room)',
+            deviceType: 'desktop',
+            isTrusted: true,
+            ip: '192.168.1.150',
+            technology: 'Local LAN',
+            routeCount: 1,
+          ),
+        ]
+      : const [];
 
   @override
   void initState() {

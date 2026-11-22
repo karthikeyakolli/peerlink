@@ -452,24 +452,9 @@ class _HomeScreenState extends State<HomeScreen> {
         },
         child: Focus(
           autofocus: true,
-          child: DesktopDropzone(
-            onFilesDropped: (paths) {
-              FileStagingService.instance.addPaths(paths);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('${paths.length} file(s) staged. Ready to send!'),
-                  backgroundColor: const Color(0xFF10B981),
-                  action: SnackBarAction(
-                    label: 'View Files',
-                    textColor: Colors.white,
-                    onPressed: () => widget.onNavigate?.call(2),
-                  ),
-                ),
-              );
-            },
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 16.0),
-              child: Column(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 16.0),
+            child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   // 1. Top Primary Bilateral Hero: SEND / RECEIVE
@@ -951,9 +936,8 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
     ),
-  ),
-);
-  }
+  );
+}
 
   Widget _buildIntentCard(
     BuildContext context, {

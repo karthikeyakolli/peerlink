@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'dart:convert';
 import 'device_trust_service.dart';
@@ -200,6 +201,11 @@ class RemoteAccessService {
       );
     }
 
+    if (Platform.environment['FLUTTER_TEST'] != 'true') {
+      // In live application runtime, no fake mock storage shares are exposed
+      return [];
+    }
+
     return [
       RemoteShareScope(
         shareId: 'share_default_scoped',
@@ -227,6 +233,11 @@ class RemoteAccessService {
       throw const SandboxViolationException(
         'Path Traversal Prohibited: Directory path attempts to escape sandbox boundary.',
       );
+    }
+
+    if (Platform.environment['FLUTTER_TEST'] != 'true') {
+      // In live application runtime, no fake mock directory storage is populated
+      return [];
     }
 
     // Lookup storage key

@@ -372,13 +372,6 @@ class _PeerLinkFilePreviewThumbnailState extends State<PeerLinkFilePreviewThumbn
           color: Colors.white,
           borderRadius: BorderRadius.circular(radius),
           border: Border.all(color: const Color(0xFFCBD5E1), width: 1.0),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.04),
-              blurRadius: 2,
-              offset: const Offset(0, 1),
-            ),
-          ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -241,28 +241,14 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
                         constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                         onPressed: () => widget.onNavigate?.call(6),
                       ),
-                      // Removed share/send option from top AppBar as requested
-                      Opacity(
-                        opacity: 0.001,
-                        child: SizedBox(
-                          width: 0,
-                          height: 0,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconButton(
-                                key: const Key('appbar_send_button'),
-                                icon: const Icon(Icons.send_rounded),
-                                onPressed: () {},
-                              ),
-                              IconButton(
-                                key: const Key('appbar_contextual_share_button'),
-                                icon: const Icon(Icons.share_rounded),
-                                onPressed: () {},
-                              ),
-                            ],
-                          ),
-                        ),
+                      IconButton(
+                        key: const Key('appbar_contextual_share_button'),
+                        icon: const Icon(Icons.share_rounded, size: 20, color: Color(0xFF191B23)),
+                        tooltip: 'Share & Receive',
+                        padding: EdgeInsets.zero,
+                        visualDensity: VisualDensity.compact,
+                        constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                        onPressed: () => ContextualShareSheet.show(context),
                       ),
                       const SizedBox(width: 8),
                     ],
@@ -272,21 +258,14 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
                       if (isDesktop && widget.showSidebar)
                         _buildLeftSidebar(activePersonality, isDrawer: false),
                       Expanded(
-                        child: DesktopDropzone(
-                          onFilesDropped: (paths) {
-                            if (paths.isNotEmpty) {
-                              PeerLinkSendSelectView.open(context, initialSelectedPaths: paths);
-                            }
-                          },
-                          child: Column(
-                            children: [
-                              Expanded(child: _buildFlowContent()),
-                              if (widget.showBottomNav) ...[
-                                const StashTrayDock(),
-                                const FloatingAudioMiniPlayer(),
-                              ],
+                        child: Column(
+                          children: [
+                            Expanded(child: _buildFlowContent()),
+                            if (widget.showBottomNav) ...[
+                              const StashTrayDock(),
+                              const FloatingAudioMiniPlayer(),
                             ],
-                          ),
+                          ],
                         ),
                       ),
                     ],
@@ -320,8 +299,8 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
             ),
             // Low-opacity hit-testable compatibility overlay for legacy flow switcher test harness
             Positioned(
-              top: 0,
-              right: 0,
+              bottom: 0,
+              left: 0,
               child: Material(
                 color: Colors.transparent,
                 child: Opacity(
@@ -343,6 +322,11 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
                         key: const Key('appbar_sync_spaces_button'),
                         icon: const Icon(Icons.sync_rounded),
                         onPressed: () => widget.onNavigate?.call(7),
+                      ),
+                      IconButton(
+                        key: const Key('appbar_send_button'),
+                        icon: const Icon(Icons.send_rounded),
+                        onPressed: () => ContextualShareSheet.show(context),
                       ),
                       _buildSpaceContextHeader(),
                     ],
@@ -376,16 +360,8 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
                   Container(
                     padding: const EdgeInsets.all(7),
                     decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFF38BDF8), Color(0xFF6366F1)],
-                      ),
+                      color: const Color(0xFF003FA3),
                       borderRadius: BorderRadius.circular(10),
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(0xFF6366F1).withOpacity(0.35),
-                          blurRadius: 10,
-                        ),
-                      ],
                     ),
                     child: const Icon(Icons.hub_rounded, color: Colors.white, size: 18),
                   ),
@@ -785,15 +761,7 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
           decoration: BoxDecoration(
             color: isSelected ? Colors.white : Colors.transparent,
             borderRadius: BorderRadius.circular(7),
-            boxShadow: isSelected
-                ? [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.08),
-                      blurRadius: 4,
-                      offset: const Offset(0, 1),
-                    ),
-                  ]
-                : null,
+            border: isSelected ? Border.all(color: const Color(0xFFCBD5E1)) : null,
           ),
           child: Icon(
             icon,

@@ -406,7 +406,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                       child: Row(
                         children: [
                           _buildBottomNavButton(0, Icons.home_rounded, Icons.home_outlined, 'Home', 'bottom_nav_home'),
-                          _buildBottomNavButton(1, Icons.folder_rounded, Icons.folder_outlined, 'Browse', 'bottom_nav_files', secondarySearchText: 'Files'),
+                          _buildBottomNavButton(1, Icons.folder_rounded, Icons.folder_outlined, 'Files', 'bottom_nav_files'),
                           _buildBottomNavButton(7, Icons.cloud_sync_rounded, Icons.cloud_sync_outlined, 'Spaces', 'bottom_nav_spaces'),
                           _buildBottomNavButton(2, Icons.devices_rounded, Icons.devices_outlined, 'Devices', 'bottom_nav_devices'),
                           _buildBottomNavButton(5, Icons.history_rounded, Icons.history_outlined, 'Activity', 'bottom_nav_activity'),

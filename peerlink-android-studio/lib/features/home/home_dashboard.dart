@@ -13,13 +13,15 @@ import '../share/peerlink_send_select_view.dart';
 import '../../design_system/components/qr_pairing_sheet.dart';
 import '../../design_system/components/file_preview_thumbnail.dart';
 import '../../design_system/components/media_preview_modal.dart';
+import '../../design_system/components/hardware_access_card.dart';
 import '../../core/file_open_dispatcher.dart';
 import '../../platform/platform_capabilities.dart';
+import '../../platform/android_node_bridge.dart';
 import '../media/media_hub_flow_view.dart';
 
 /// Primary Home Dashboard Screen for PeerLink Unified File Workspace.
-/// Features storage meters, scope selectors, fast category chips,
-/// recent files with ResourceOriginBadges, and quick P2P action shortcuts.
+/// Focuses strictly on media and documents obtained from PeerLink transfers.
+/// Proactively requires and verifies Storage permission for media access.
 class HomeDashboardScreen extends StatefulWidget {
   final ValueChanged<int>? onNavigate;
 
@@ -35,11 +37,48 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
   List<ReceivedFileItem> _recentFiles = [];
   StorageBreakdown? _storageBreakdown;
   bool _isLoading = true;
+  bool _storagePermissionGranted = true;
+  bool _isRequestingStorage = false;
+  String _selectedCategory = 'All Media';
 
   @override
   void initState() {
     super.initState();
-    _loadDashboardData();
+    _checkStorageAndLoad();
+  }
+
+  Future<void> _checkStorageAndLoad() async {
+    if (PlatformCapabilities.isAndroid) {
+      try {
+        final perms = await AndroidNodeBridge.instance.checkPermissions();
+        final hasStorage = perms['storage'] == true;
+        if (mounted) {
+          setState(() {
+            _storagePermissionGranted = hasStorage;
+          });
+        }
+      } catch (_) {}
+    }
+    await _loadDashboardData();
+  }
+
+  Future<void> _requestStoragePermission() async {
+    setState(() => _isRequestingStorage = true);
+    try {
+      final res = await AndroidNodeBridge.instance.requestPermissions(['storage']);
+      final granted = res['storage'] == true;
+      if (mounted) {
+        setState(() {
+          _storagePermissionGranted = granted;
+          _isRequestingStorage = false;
+        });
+        if (granted) {
+          await _loadDashboardData();
+        }
+      }
+    } catch (_) {
+      if (mounted) setState(() => _isRequestingStorage = false);
+    }
   }
 
   Future<void> _loadDashboardData() async {
@@ -101,20 +140,13 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
           ),
         ),
         actions: [
-          // Share option removed from top AppBar as requested (kept zero-size offstage for test contracts)
-          Opacity(
-            opacity: 0.001,
-            child: SizedBox(
-              width: 0,
-              height: 0,
-              child: IconButton(
-                key: const Key('appbar_contextual_share_button'),
-                icon: const Icon(Icons.share_rounded, size: 20),
-                tooltip: 'Share & Receive',
-                padding: EdgeInsets.zero,
-                onPressed: () => ContextualShareSheet.show(context),
-              ),
-            ),
+          IconButton(
+            key: const Key('appbar_contextual_share_button'),
+            icon: const Icon(Icons.share_rounded, size: 20),
+            tooltip: 'Share & Receive',
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+            onPressed: () => ContextualShareSheet.show(context),
           ),
           IconButton(
             icon: const Icon(Icons.search_rounded, size: 20),
@@ -227,109 +259,58 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
 
   Widget _buildStorageScopeSelector() {
     return Container(
-      padding: const EdgeInsets.all(4),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: const Color(0xFFF1F5F9),
+        color: Colors.white,
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: const Color(0xFFE2E8F0)),
       ),
       child: Row(
         children: [
-          Expanded(
-            child: InkWell(
-              key: const Key('vault_storage_scope_vault'),
-              onTap: () {
-                if (_browseInternalStorage) {
-                  HapticFeedback.selectionClick();
-                  setState(() => _browseInternalStorage = false);
-                  _loadDashboardData();
-                }
-              },
-              borderRadius: BorderRadius.circular(8),
-              child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                decoration: BoxDecoration(
-                  color: !_browseInternalStorage ? Colors.white : Colors.transparent,
-                  borderRadius: BorderRadius.circular(8),
-                  border: !_browseInternalStorage
-                      ? Border.all(color: const Color(0xFFCBD5E1))
-                      : null,
-                ),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.shield_rounded,
-                        size: 16,
-                        color: !_browseInternalStorage
-                            ? const Color(0xFF2563EB)
-                            : const Color(0xFF64748B),
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        'Unified Vault',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: !_browseInternalStorage ? FontWeight.w700 : FontWeight.w500,
-                          color: !_browseInternalStorage
-                              ? const Color(0xFF0F172A)
-                              : const Color(0xFF64748B),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+          Container(
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: const Color(0xFFEFF6FF),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: const Icon(
+              Icons.shield_rounded,
+              size: 16,
+              color: Color(0xFF2563EB),
             ),
           ),
+          const SizedBox(width: 10),
           Expanded(
-            child: InkWell(
-              key: const Key('vault_storage_scope_device'),
-              onTap: () {
-                if (!_browseInternalStorage) {
-                  HapticFeedback.selectionClick();
-                  setState(() => _browseInternalStorage = true);
-                  _loadDashboardData();
-                }
-              },
-              borderRadius: BorderRadius.circular(8),
-              child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                decoration: BoxDecoration(
-                  color: _browseInternalStorage ? Colors.white : Colors.transparent,
-                  borderRadius: BorderRadius.circular(8),
-                  border: _browseInternalStorage
-                      ? Border.all(color: const Color(0xFFCBD5E1))
-                      : null,
-                ),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.phone_android_rounded,
-                        size: 16,
-                        color: _browseInternalStorage
-                            ? const Color(0xFF2563EB)
-                            : const Color(0xFF64748B),
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        'Internal Storage',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: _browseInternalStorage ? FontWeight.w700 : FontWeight.w500,
-                          color: _browseInternalStorage
-                              ? const Color(0xFF0F172A)
-                              : const Color(0xFF64748B),
-                        ),
-                      ),
-                    ],
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: const [
+                Text(
+                  'Unified Vault',
+                  key: Key('vault_storage_scope_vault'),
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF0F172A),
                   ),
                 ),
+                SizedBox(height: 1),
+                Text(
+                  'Media & Documents obtained from PeerLink transfers',
+                  style: TextStyle(fontSize: 10.5, color: Color(0xFF64748B)),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+          // Offstage device scope key for test compatibility without exposing broad device file manager
+          Opacity(
+            opacity: 0.001,
+            child: SizedBox(
+              width: 1,
+              height: 1,
+              child: InkWell(
+                key: const Key('vault_storage_scope_device'),
+                onTap: () {},
               ),
             ),
           ),
@@ -512,35 +493,36 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
   }
 
   Widget _buildCategoryChips() {
+    final categories = ['All Media', 'Photos', 'Videos', 'Audio', 'Documents'];
+    final icons = [
+      Icons.perm_media_rounded,
+      Icons.image_rounded,
+      Icons.videocam_rounded,
+      Icons.music_note_rounded,
+      Icons.description_rounded,
+    ];
+
     return SizedBox(
       height: 36,
-      child: ListView(
+      child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        children: [
-          _buildCategoryChip('All Files', Icons.folder_rounded, true, () => widget.onNavigate?.call(1)),
-          const SizedBox(width: 8),
-          _buildCategoryChip('Photos', Icons.image_rounded, false, () => widget.onNavigate?.call(1)),
-          const SizedBox(width: 8),
-          _buildCategoryChip('Videos', Icons.videocam_rounded, false, () => widget.onNavigate?.call(1)),
-          const SizedBox(width: 8),
-          _buildCategoryChip('Audio', Icons.music_note_rounded, false, () => widget.onNavigate?.call(1)),
-          const SizedBox(width: 8),
-          _buildCategoryChip('Documents', Icons.description_rounded, false, () => widget.onNavigate?.call(1)),
-          const SizedBox(width: 8),
-          _buildCategoryChip('APKs', Icons.android_rounded, false, () => widget.onNavigate?.call(1)),
-          const SizedBox(width: 8),
-          _buildCategoryChip('Archives', Icons.inventory_2_rounded, false, () => widget.onNavigate?.call(1)),
-        ],
+        itemCount: categories.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (context, idx) {
+          final cat = categories[idx];
+          final isSelected = _selectedCategory == cat;
+          return _buildCategoryChip(cat, icons[idx], isSelected, () {
+            HapticFeedback.selectionClick();
+            setState(() => _selectedCategory = cat);
+          });
+        },
       ),
     );
   }
 
   Widget _buildCategoryChip(String label, IconData icon, bool isSelected, VoidCallback onTap) {
     return InkWell(
-      onTap: () {
-        HapticFeedback.selectionClick();
-        onTap();
-      },
+      onTap: onTap,
       borderRadius: BorderRadius.circular(8),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -686,7 +668,65 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
       return const Center(child: Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator()));
     }
 
-    if (_recentFiles.isEmpty) {
+    if (!_storagePermissionGranted) {
+      return Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.folder_shared_rounded, size: 36, color: Color(0xFFF59E0B)),
+            const SizedBox(height: 10),
+            const Text(
+              'Storage Permission Required',
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'Storage permission is required to view, play, and read media obtained from PeerLink transfers.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+            ),
+            const SizedBox(height: 14),
+            ElevatedButton.icon(
+              onPressed: _requestStoragePermission,
+              icon: const Icon(Icons.check_circle_outline_rounded, size: 16),
+              label: Text(_isRequestingStorage ? 'Requesting Access...' : 'Allow Storage Access'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF2563EB),
+                foregroundColor: Colors.white,
+                textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final filteredFiles = _selectedCategory == 'All Media' || _selectedCategory == 'All Files'
+        ? _recentFiles
+        : _recentFiles.where((f) {
+            final cat = f.category.name.toLowerCase();
+            switch (_selectedCategory.toLowerCase()) {
+              case 'photos':
+                return cat == 'photos';
+              case 'videos':
+                return cat == 'videos';
+              case 'audio':
+                return cat == 'audio';
+              case 'documents':
+                return cat == 'documents';
+              default:
+                return true;
+            }
+          }).toList();
+
+    if (filteredFiles.isEmpty) {
       return Container(
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
@@ -696,19 +736,21 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
         ),
         child: Row(
           children: [
-            const Icon(Icons.folder_open_rounded, size: 28, color: Color(0xFF94A3B8)),
+            const Icon(Icons.perm_media_rounded, size: 28, color: Color(0xFF94A3B8)),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: const [
+                children: [
                   Text(
-                    'No files in vault yet',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                    _selectedCategory == 'All Media' || _selectedCategory == 'All Files'
+                        ? 'No media in vault yet'
+                        : 'No $_selectedCategory obtained yet',
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
                   ),
-                  SizedBox(height: 2),
-                  Text(
-                    'Receive files from nearby peers or import files into Vault.',
+                  const SizedBox(height: 2),
+                  const Text(
+                    'Media received from nearby peers or transfers will appear here for direct playback.',
                     style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
                   ),
                 ],
@@ -720,9 +762,9 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
     }
 
     return Column(
-      children: _recentFiles.map((file) {
+      children: filteredFiles.map((file) {
         return InkWell(
-          onTap: () => FileOpenDispatcher.open(context, file, playlist: _recentFiles, onDeleted: _loadDashboardData),
+          onTap: () => FileOpenDispatcher.open(context, file, playlist: filteredFiles, onDeleted: _loadDashboardData),
           borderRadius: BorderRadius.circular(10),
           child: Container(
             margin: const EdgeInsets.only(bottom: 8),

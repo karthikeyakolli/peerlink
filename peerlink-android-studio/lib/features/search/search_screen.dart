@@ -170,13 +170,14 @@ class _SearchScreenState extends State<SearchScreen> {
     }
 
     // 4. Search Local Vault Files & Scanned Documents
-    try {
-      final vaultDir = ReceivedFilesService.instance.saveDirectory;
-      if (vaultDir.existsSync()) {
-        for (final entity in vaultDir.listSync(recursive: true)) {
-          if (entity is File) {
-            final name = entity.uri.pathSegments.last;
-            if (q.isEmpty || name.toLowerCase().contains(q)) {
+    if (q.isNotEmpty) {
+      try {
+        final vaultDir = ReceivedFilesService.instance.saveDirectory;
+        if (vaultDir.existsSync()) {
+          for (final entity in vaultDir.listSync(recursive: true)) {
+            if (entity is File) {
+              final name = entity.uri.pathSegments.last;
+              if (name.toLowerCase().contains(q)) {
               final ext = name.split('.').last.toLowerCase();
               final isPdf = ext == 'pdf';
               final isMedia = ['mp4', 'mkv', 'avi', 'mov', 'mp3', 'm4a', 'flac', 'jpg', 'jpeg', 'png', 'bmp', 'webp'].contains(ext);
@@ -191,11 +192,12 @@ class _SearchScreenState extends State<SearchScreen> {
                 icon: isPdf ? Icons.picture_as_pdf_rounded : (isMedia ? Icons.movie_rounded : Icons.insert_drive_file_rounded),
                 iconColor: isPdf ? const Color(0xFFDC2626) : const Color(0xFF2563EB),
               ));
+              }
             }
           }
         }
-      }
-    } catch (_) {}
+      } catch (_) {}
+    }
 
     // 5. Search Authorized Peer Indexes
     if (q.isNotEmpty) {
@@ -490,19 +492,24 @@ class _SearchScreenState extends State<SearchScreen> {
                                   ),
                                 ),
                                 const SizedBox(width: 8),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                  decoration: BoxDecoration(
-                                    color: availColor.withValues(alpha: 0.15),
-                                    borderRadius: BorderRadius.circular(8),
-                                    border: Border.all(color: availColor),
-                                  ),
-                                  child: Text(
-                                    availText,
-                                    style: TextStyle(
-                                      color: availColor,
-                                      fontSize: 9,
-                                      fontWeight: FontWeight.bold,
+                                Flexible(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                      decoration: BoxDecoration(
+                                        color: availColor.withValues(alpha: 0.15),
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(color: availColor),
+                                      ),
+                                      child: Text(
+                                        availText,
+                                        style: TextStyle(
+                                          color: availColor,
+                                          fontSize: 9,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
                                     ),
                                   ),
                                 ),
