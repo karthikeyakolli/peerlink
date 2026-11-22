@@ -558,6 +558,62 @@ class AndroidNodeBridge {
     }
   }
 
+  Map<String, bool>? _mockHardwareStates;
+
+  void setMockHardwareStates(Map<String, bool>? states) {
+    _mockHardwareStates = states;
+  }
+
+  Future<Map<String, bool>> checkHardwareStates() async {
+    if (_mockHardwareStates != null) {
+      return Map<String, bool>.from(_mockHardwareStates!);
+    }
+    if (!PlatformCapabilities.isAndroid) {
+      return {
+        'wifiEnabled': true,
+        'bluetoothEnabled': true,
+        'locationEnabled': true,
+        'cameraAvailable': true,
+        'hotspotActive': false,
+      };
+    }
+    try {
+      final Map<dynamic, dynamic>? res =
+          await _methodChannel.invokeMapMethod<dynamic, dynamic>('checkHardwareStates');
+      if (res != null) {
+        return res.map((k, v) => MapEntry(k.toString(), v == true));
+      }
+      return {
+        'wifiEnabled': true,
+        'bluetoothEnabled': true,
+        'locationEnabled': true,
+        'cameraAvailable': true,
+        'hotspotActive': false,
+      };
+    } catch (_) {
+      return {
+        'wifiEnabled': true,
+        'bluetoothEnabled': true,
+        'locationEnabled': true,
+        'cameraAvailable': true,
+        'hotspotActive': false,
+      };
+    }
+  }
+
+  Future<bool> requestEnableHardware(String hardwareType) async {
+    if (!PlatformCapabilities.isAndroid) return true;
+    try {
+      final res = await _methodChannel.invokeMethod<bool>(
+        'requestEnableHardware',
+        {'hardware': hardwareType},
+      );
+      return res ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<List<DiscoveredPeer>> getDiscoveredPeers() async {
     try {
       final list = await _methodChannel.invokeListMethod<dynamic>('getDiscoveredPeers');

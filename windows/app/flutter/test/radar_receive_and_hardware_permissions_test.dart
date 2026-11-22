@@ -5,6 +5,7 @@ import 'package:peerlink/design_system/components/contextual_share_sheet.dart';
 import 'package:peerlink/design_system/components/hardware_access_card.dart';
 import 'package:peerlink/design_system/components/qr_pairing_sheet.dart';
 import 'package:peerlink/design_system/components/bluetooth_share_modal.dart';
+import 'package:peerlink/platform/android_node_bridge.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -357,6 +358,151 @@ void main() {
       // Verifies hardware access banner for Bluetooth Beam
       expect(find.text('Hardware Access Verified • Bluetooth Beam ready'), findsOneWidget);
       expect(find.text('Bluetooth: Verified'), findsOneWidget);
+    });
+
+    testWidgets('HardwareAccessStatusBadge renders Hardware Radio OFF state with interactive power toggle',
+        (tester) async {
+      bool enableCalled = false;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [
+                HardwareAccessStatusBadge(
+                  type: HardwareAccessType.bluetooth,
+                  isVerified: true,
+                  isHardwareOff: true,
+                  onEnableHardware: () => enableCalled = true,
+                ),
+                const HardwareAccessStatusBadge(
+                  type: HardwareAccessType.nearby,
+                  isVerified: true,
+                  isHardwareOff: false,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      await tester.pump();
+
+      // Renders radio OFF badge
+      expect(find.text('Bluetooth Radio OFF'), findsOneWidget);
+      expect(find.text('Nearby P2P: Verified'), findsOneWidget);
+
+      // Tapping invokes onEnableHardware
+      await tester.tap(find.text('Bluetooth Radio OFF'));
+      await tester.pump();
+      expect(enableCalled, isTrue);
+    });
+
+    testWidgets('HardwareAccessInlineBanner differentiates between permission missing vs physical radio turned OFF',
+        (tester) async {
+      String? enabledHw;
+
+      // Case 1: Permission is granted, but physical Wi-Fi radio is turned OFF
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: HardwareAccessInlineBanner(
+              featureName: 'Receive Mode',
+              requiredTypes: const [
+                HardwareAccessType.nearby,
+                HardwareAccessType.camera,
+                HardwareAccessType.notifications,
+              ],
+              permissions: const {
+                'nearbyDevices': true,
+                'camera': true,
+                'notifications': true,
+              },
+              hardwareStates: const {
+                'wifiEnabled': false,
+                'bluetoothEnabled': true,
+                'locationEnabled': true,
+              },
+              onGrantRequested: () {},
+              onEnableHardwareRequested: (hw) => enabledHw = hw,
+            ),
+          ),
+        ),
+      );
+
+      await tester.pump();
+
+      // Proactively alerts user that physical Wi-Fi radio is OFF
+      expect(find.byKey(const Key('hardware_access_warning_banner')), findsOneWidget);
+      expect(find.text('Wi-Fi Radio is Turned OFF'), findsOneWidget);
+      expect(find.text('Turn ON Wi-Fi'), findsOneWidget);
+
+      await tester.tap(find.text('Turn ON Wi-Fi'));
+      await tester.pump();
+      expect(enabledHw, 'wifi');
+
+      // Case 2: Permission is granted, but physical Bluetooth radio is turned OFF
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: HardwareAccessInlineBanner(
+              featureName: 'Bluetooth Beam',
+              requiredTypes: const [
+                HardwareAccessType.bluetooth,
+                HardwareAccessType.nearby,
+              ],
+              permissions: const {
+                'bluetooth': true,
+                'nearbyDevices': true,
+              },
+              hardwareStates: const {
+                'bluetoothEnabled': false,
+                'wifiEnabled': true,
+              },
+              onGrantRequested: () {},
+              onEnableHardwareRequested: (hw) => enabledHw = hw,
+            ),
+          ),
+        ),
+      );
+
+      await tester.pump();
+
+      expect(find.text('Bluetooth Radio is Turned OFF'), findsOneWidget);
+      expect(find.text('Turn ON Bluetooth'), findsOneWidget);
+
+      await tester.tap(find.text('Turn ON Bluetooth'));
+      await tester.pump();
+      expect(enabledHw, 'bluetooth');
+    });
+
+    testWidgets('HardwareAccessCenterCard displays dual indicators for Permission and Radio power state with Turn ON action',
+        (tester) async {
+      AndroidNodeBridge.instance.setMockHardwareStates({
+        'wifiEnabled': true,
+        'bluetoothEnabled': false, // Bluetooth physical radio turned OFF
+        'locationEnabled': true,
+        'cameraAvailable': true,
+      });
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: HardwareAccessCenterCard(),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.text('Hardware Access & Readiness'), findsOneWidget);
+      // Renders Turn ON button for disabled Bluetooth radio
+      expect(find.text('Turn ON'), findsWidgets);
+
+      AndroidNodeBridge.instance.setMockHardwareStates(null);
     });
   });
 }

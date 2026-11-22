@@ -46,6 +46,40 @@ enum HardwareAccessType {
     }
   }
 
+  /// Key in checkHardwareStates() corresponding to this hardware adapter/radio
+  String? get hardwareKey {
+    switch (this) {
+      case HardwareAccessType.camera:
+        return 'cameraAvailable';
+      case HardwareAccessType.nearby:
+        return 'wifiEnabled';
+      case HardwareAccessType.notifications:
+        return null;
+      case HardwareAccessType.bluetooth:
+        return 'bluetoothEnabled';
+      case HardwareAccessType.storage:
+        return null;
+      case HardwareAccessType.localNetwork:
+        return 'wifiEnabled';
+    }
+  }
+
+  /// System hardware name passed to requestEnableHardware()
+  String? get hardwareName {
+    switch (this) {
+      case HardwareAccessType.camera:
+        return 'camera';
+      case HardwareAccessType.nearby:
+        return 'wifi';
+      case HardwareAccessType.bluetooth:
+        return 'bluetooth';
+      case HardwareAccessType.localNetwork:
+        return 'wifi';
+      default:
+        return null;
+    }
+  }
+
   String get label {
     switch (this) {
       case HardwareAccessType.camera:
@@ -77,6 +111,23 @@ enum HardwareAccessType {
         return 'Storage';
       case HardwareAccessType.localNetwork:
         return 'Local LAN';
+    }
+  }
+
+  String get hardwareDeviceName {
+    switch (this) {
+      case HardwareAccessType.camera:
+        return 'Camera Sensor';
+      case HardwareAccessType.nearby:
+        return 'Wi-Fi Radio';
+      case HardwareAccessType.notifications:
+        return 'Notifications';
+      case HardwareAccessType.bluetooth:
+        return 'Bluetooth Radio';
+      case HardwareAccessType.storage:
+        return 'Storage';
+      case HardwareAccessType.localNetwork:
+        return 'Wi-Fi / LAN';
     }
   }
 
@@ -115,42 +166,85 @@ enum HardwareAccessType {
   }
 }
 
-/// Visual status badge displaying Verified, Requesting, or Action Required.
+/// Visual status badge displaying Verified, Hardware Radio OFF, Requesting, or Action Required.
 class HardwareAccessStatusBadge extends StatelessWidget {
   final HardwareAccessType type;
   final bool isVerified;
+  final bool isHardwareOff;
   final bool isRequesting;
   final VoidCallback? onTap;
+  final VoidCallback? onEnableHardware;
 
   const HardwareAccessStatusBadge({
     super.key,
     required this.type,
     required this.isVerified,
+    this.isHardwareOff = false,
     this.isRequesting = false,
     this.onTap,
+    this.onEnableHardware,
   });
 
   @override
   Widget build(BuildContext context) {
-    final bgColor = isVerified
-        ? const Color(0xFFDCFCE7)
-        : (isRequesting ? const Color(0xFFEFF6FF) : const Color(0xFFFEF2F2));
+    Color bgColor;
+    Color borderColor;
+    Color textColor;
+    String statusText;
+    Widget statusIcon;
 
-    final borderColor = isVerified
-        ? const Color(0xFF86EFAC)
-        : (isRequesting ? const Color(0xFFBFDBFE) : const Color(0xFFFECACA));
+    if (isRequesting) {
+      bgColor = const Color(0xFFEFF6FF);
+      borderColor = const Color(0xFFBFDBFE);
+      textColor = const Color(0xFF1D4ED8);
+      statusText = 'Requesting...';
+      statusIcon = const SizedBox(
+        width: 10,
+        height: 10,
+        child: CircularProgressIndicator(
+          strokeWidth: 1.5,
+          valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF2563EB)),
+        ),
+      );
+    } else if (isHardwareOff) {
+      bgColor = const Color(0xFFFFFBEB);
+      borderColor = const Color(0xFFFDE68A);
+      textColor = const Color(0xFFB45309);
+      statusText = '${type.hardwareDeviceName} OFF';
+      statusIcon = const Icon(
+        Icons.power_settings_new_rounded,
+        size: 12,
+        color: Color(0xFFD97706),
+      );
+    } else if (isVerified) {
+      bgColor = const Color(0xFFDCFCE7);
+      borderColor = const Color(0xFF86EFAC);
+      textColor = const Color(0xFF166534);
+      statusText = 'Verified';
+      statusIcon = const Icon(
+        Icons.check_circle_rounded,
+        size: 12,
+        color: Color(0xFF16A34A),
+      );
+    } else {
+      bgColor = const Color(0xFFFEF2F2);
+      borderColor = const Color(0xFFFECACA);
+      textColor = const Color(0xFF991B1B);
+      statusText = 'Action Required';
+      statusIcon = const Icon(
+        Icons.warning_amber_rounded,
+        size: 12,
+        color: Color(0xFFDC2626),
+      );
+    }
 
-    final textColor = isVerified
-        ? const Color(0xFF166534)
-        : (isRequesting ? const Color(0xFF1D4ED8) : const Color(0xFF991B1B));
-
-    final statusText = isVerified
-        ? 'Verified'
-        : (isRequesting ? 'Requesting...' : 'Action Required');
+    final effectiveOnTap = isHardwareOff
+        ? (onEnableHardware ?? onTap)
+        : (!isVerified ? onTap : null);
 
     return InkWell(
       key: Key('hardware_badge_${type.id}'),
-      onTap: !isVerified ? onTap : null,
+      onTap: effectiveOnTap,
       borderRadius: BorderRadius.circular(20),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -162,24 +256,12 @@ class HardwareAccessStatusBadge extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (isRequesting)
-              const SizedBox(
-                width: 10,
-                height: 10,
-                child: CircularProgressIndicator(
-                  strokeWidth: 1.5,
-                  valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF2563EB)),
-                ),
-              )
-            else
-              Icon(
-                isVerified ? Icons.check_circle_rounded : Icons.warning_amber_rounded,
-                size: 12,
-                color: textColor,
-              ),
+            statusIcon,
             const SizedBox(width: 4),
             Text(
-              '${type.shortLabel}: $statusText',
+              isHardwareOff
+                  ? statusText
+                  : '${type.shortLabel}: $statusText',
               style: TextStyle(
                 fontSize: 10,
                 fontWeight: FontWeight.bold,
@@ -197,24 +279,31 @@ class HardwareAccessStatusBadge extends StatelessWidget {
 class HardwareAccessReadinessDeck extends StatelessWidget {
   final List<HardwareAccessType> requiredTypes;
   final Map<String, bool> permissions;
+  final Map<String, bool> hardwareStates;
   final bool isRequesting;
   final void Function(HardwareAccessType type)? onRequestSingle;
+  final void Function(String hardwareType)? onEnableHardware;
   final VoidCallback? onGrantAll;
 
   const HardwareAccessReadinessDeck({
     super.key,
     required this.requiredTypes,
     required this.permissions,
+    this.hardwareStates = const {},
     this.isRequesting = false,
     this.onRequestSingle,
+    this.onEnableHardware,
     this.onGrantAll,
   });
 
   @override
   Widget build(BuildContext context) {
-    final allVerified = requiredTypes.every(
-      (t) => permissions[t.permissionKey] == true,
-    );
+    final allVerified = requiredTypes.every((t) {
+      final permOk = permissions[t.permissionKey] == true;
+      final hwKey = t.hardwareKey;
+      final hwOk = hwKey == null || (hardwareStates[hwKey] ?? true);
+      return permOk && hwOk;
+    });
 
     return Wrap(
       spacing: 6,
@@ -224,9 +313,18 @@ class HardwareAccessReadinessDeck extends StatelessWidget {
         for (final type in requiredTypes)
           HardwareAccessStatusBadge(
             type: type,
-            isVerified: permissions[type.permissionKey] == true,
+            isVerified: permissions[type.permissionKey] == true &&
+                (type.hardwareKey == null || (hardwareStates[type.hardwareKey] ?? true)),
+            isHardwareOff: permissions[type.permissionKey] == true &&
+                type.hardwareKey != null &&
+                hardwareStates[type.hardwareKey] == false,
             isRequesting: isRequesting,
             onTap: () => onRequestSingle?.call(type),
+            onEnableHardware: () {
+              if (type.hardwareName != null) {
+                onEnableHardware?.call(type.hardwareName!);
+              }
+            },
           ),
         if (!allVerified && onGrantAll != null)
           TextButton(
@@ -243,33 +341,56 @@ class HardwareAccessReadinessDeck extends StatelessWidget {
   }
 }
 
-/// Rich inline hardware permission banner displaying verified vs action required state.
+/// Rich inline hardware permission & radio power banner.
+/// Differentiates between:
+/// 1) All Verified & Hardware Radio ON
+/// 2) Hardware Radio is Turned OFF (even if permission is granted)
+/// 3) Permission Missing
 class HardwareAccessInlineBanner extends StatelessWidget {
   final String featureName;
   final List<HardwareAccessType> requiredTypes;
   final Map<String, bool> permissions;
+  final Map<String, bool> hardwareStates;
   final bool isRequesting;
   final VoidCallback onGrantRequested;
+  final void Function(String hardwareType)? onEnableHardwareRequested;
 
   const HardwareAccessInlineBanner({
     super.key,
     required this.featureName,
     required this.requiredTypes,
     required this.permissions,
+    this.hardwareStates = const {},
     this.isRequesting = false,
     required this.onGrantRequested,
+    this.onEnableHardwareRequested,
   });
 
   @override
   Widget build(BuildContext context) {
+    // 1. Check for missing permissions
     final missingTypes = requiredTypes
         .where((t) => permissions[t.permissionKey] != true)
         .toList();
 
-    final isAllVerified = missingTypes.isEmpty;
+    // 2. Check for physical radios turned OFF (where permission is granted)
+    final disabledRadios = requiredTypes.where((t) {
+      final permOk = permissions[t.permissionKey] == true;
+      final hwKey = t.hardwareKey;
+      if (!permOk || hwKey == null) return false;
+      return hardwareStates.containsKey(hwKey) && hardwareStates[hwKey] == false;
+    }).toList();
+
+    // Also check Location service specifically for Nearby P2P / Wi-Fi Direct
+    final isNearbyRequired = requiredTypes.contains(HardwareAccessType.nearby);
+    final isLocationOff = isNearbyRequired &&
+        hardwareStates.containsKey('locationEnabled') &&
+        hardwareStates['locationEnabled'] == false;
+
+    final isAllVerified = missingTypes.isEmpty && disabledRadios.isEmpty && !isLocationOff;
 
     if (isAllVerified) {
-      // Reassuring verified badge
+      // Reassuring verified banner
       return Container(
         margin: const EdgeInsets.only(bottom: 8),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -336,7 +457,131 @@ class HardwareAccessInlineBanner extends StatelessWidget {
       );
     }
 
-    // Missing permissions warning prompt banner
+    // 2. Hardware Radio is Turned OFF (Permission is granted, but radio/hardware is off)
+    if (disabledRadios.isNotEmpty || isLocationOff) {
+      final targetType = disabledRadios.isNotEmpty ? disabledRadios.first : HardwareAccessType.nearby;
+      final isWifiOff = targetType == HardwareAccessType.nearby || targetType == HardwareAccessType.localNetwork;
+      final isBtOff = targetType == HardwareAccessType.bluetooth;
+
+      String warningTitle;
+      String warningDesc;
+      String actionLabel;
+      String hwParam;
+      IconData warnIcon;
+
+      if (isLocationOff) {
+        warningTitle = 'Location Services are Turned OFF';
+        warningDesc = 'Android requires device Location to be turned ON to scan and discover nearby Wi-Fi Direct peers.';
+        actionLabel = 'Turn ON Location';
+        hwParam = 'location';
+        warnIcon = Icons.location_off_rounded;
+      } else if (isWifiOff) {
+        warningTitle = 'Wi-Fi Radio is Turned OFF';
+        warningDesc = 'Wi-Fi hardware is switched off. Turn ON Wi-Fi so nearby devices can discover and connect via radar.';
+        actionLabel = 'Turn ON Wi-Fi';
+        hwParam = 'wifi';
+        warnIcon = Icons.wifi_off_rounded;
+      } else if (isBtOff) {
+        warningTitle = 'Bluetooth Radio is Turned OFF';
+        warningDesc = 'Bluetooth adapter is switched off. Turn ON Bluetooth to beam offline files and discover nearby peers.';
+        actionLabel = 'Turn ON Bluetooth';
+        hwParam = 'bluetooth';
+        warnIcon = Icons.bluetooth_disabled_rounded;
+      } else {
+        warningTitle = '${targetType.hardwareDeviceName} is Inactive';
+        warningDesc = 'The required hardware sensor is currently disabled or unavailable.';
+        actionLabel = 'Turn ON ${targetType.shortLabel}';
+        hwParam = targetType.hardwareName ?? 'appSettings';
+        warnIcon = Icons.power_settings_new_rounded;
+      }
+
+      return Container(
+        key: const Key('hardware_access_warning_banner'),
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFFFBEB),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: const Color(0xFFFDE68A)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(warnIcon, color: const Color(0xFFD97706), size: 18),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    warningTitle,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF92400E),
+                    ),
+                  ),
+                ),
+                FilledButton.tonal(
+                  key: const Key('hardware_allow_access_btn'),
+                  onPressed: isRequesting
+                      ? null
+                      : () {
+                          if (onEnableHardwareRequested != null) {
+                            onEnableHardwareRequested!(hwParam);
+                          } else {
+                            onGrantRequested();
+                          }
+                        },
+                  style: FilledButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    backgroundColor: const Color(0xFFD97706),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                  ),
+                  child: isRequesting
+                      ? const SizedBox(
+                          width: 12,
+                          height: 12,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        )
+                      : Text(actionLabel, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              warningDesc,
+              style: const TextStyle(fontSize: 11, color: Color(0xFF78350F)),
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                for (final type in requiredTypes)
+                  HardwareAccessStatusBadge(
+                    type: type,
+                    isVerified: permissions[type.permissionKey] == true &&
+                        (type.hardwareKey == null || (hardwareStates[type.hardwareKey] ?? true)),
+                    isHardwareOff: permissions[type.permissionKey] == true &&
+                        type.hardwareKey != null &&
+                        hardwareStates[type.hardwareKey] == false,
+                    isRequesting: isRequesting,
+                    onTap: onGrantRequested,
+                    onEnableHardware: () {
+                      if (type.hardwareName != null) {
+                        onEnableHardwareRequested?.call(type.hardwareName!);
+                      }
+                    },
+                  ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+
+    // 3. Missing permissions warning prompt banner
     final missingNames = missingTypes.map((t) => t.shortLabel).join(', ');
 
     return Container(
@@ -397,9 +642,18 @@ class HardwareAccessInlineBanner extends StatelessWidget {
               for (final type in requiredTypes)
                 HardwareAccessStatusBadge(
                   type: type,
-                  isVerified: permissions[type.permissionKey] == true,
+                  isVerified: permissions[type.permissionKey] == true &&
+                      (type.hardwareKey == null || (hardwareStates[type.hardwareKey] ?? true)),
+                  isHardwareOff: permissions[type.permissionKey] == true &&
+                      type.hardwareKey != null &&
+                      hardwareStates[type.hardwareKey] == false,
                   isRequesting: isRequesting,
                   onTap: onGrantRequested,
+                  onEnableHardware: () {
+                    if (type.hardwareName != null) {
+                      onEnableHardwareRequested?.call(type.hardwareName!);
+                    }
+                  },
                 ),
             ],
           ),
@@ -416,6 +670,7 @@ class HardwareAccessGate extends StatelessWidget {
   final VoidCallback onAllowPressed;
   final VoidCallback? onSecondaryAction;
   final String? secondaryActionLabel;
+  final bool isHardwareUnavailable;
 
   const HardwareAccessGate({
     super.key,
@@ -424,6 +679,7 @@ class HardwareAccessGate extends StatelessWidget {
     required this.onAllowPressed,
     this.onSecondaryAction,
     this.secondaryActionLabel,
+    this.isHardwareUnavailable = false,
   });
 
   @override
@@ -438,15 +694,24 @@ class HardwareAccessGate extends StatelessWidget {
               width: 64,
               height: 64,
               decoration: BoxDecoration(
-                color: const Color(0xFFEFF6FF),
+                color: isHardwareUnavailable ? const Color(0xFFFEF2F2) : const Color(0xFFEFF6FF),
                 shape: BoxShape.circle,
-                border: Border.all(color: const Color(0xFFBFDBFE), width: 2),
+                border: Border.all(
+                  color: isHardwareUnavailable ? const Color(0xFFFECACA) : const Color(0xFFBFDBFE),
+                  width: 2,
+                ),
               ),
-              child: Icon(type.icon, color: const Color(0xFF2563EB), size: 32),
+              child: Icon(
+                type.icon,
+                color: isHardwareUnavailable ? const Color(0xFFDC2626) : const Color(0xFF2563EB),
+                size: 32,
+              ),
             ),
             const SizedBox(height: 14),
             Text(
-              '${type.label} Required',
+              isHardwareUnavailable
+                  ? '${type.hardwareDeviceName} Unavailable'
+                  : '${type.label} Required',
               style: const TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
@@ -456,14 +721,17 @@ class HardwareAccessGate extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              type.requirementDescription,
+              isHardwareUnavailable
+                  ? 'The camera sensor on this device is occupied or unavailable. You can enter the pairing code manually.'
+                  : type.requirementDescription,
               style: const TextStyle(fontSize: 12, color: Color(0xFF64748B), height: 1.4),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 12),
-            const HardwareAccessStatusBadge(
-              type: HardwareAccessType.camera,
+            HardwareAccessStatusBadge(
+              type: type,
               isVerified: false,
+              isHardwareOff: isHardwareUnavailable,
               isRequesting: false,
             ),
             const SizedBox(height: 18),
@@ -474,7 +742,7 @@ class HardwareAccessGate extends StatelessWidget {
                 key: const Key('hardware_gate_allow_btn'),
                 onPressed: onAllowPressed,
                 icon: const Icon(Icons.security_rounded, size: 18),
-                label: Text('Allow ${type.shortLabel} Access'),
+                label: Text(isHardwareUnavailable ? 'Retry ${type.shortLabel}' : 'Allow ${type.shortLabel} Access'),
                 style: FilledButton.styleFrom(
                   backgroundColor: const Color(0xFF2563EB),
                   foregroundColor: Colors.white,
@@ -496,7 +764,8 @@ class HardwareAccessGate extends StatelessWidget {
   }
 }
 
-/// Comprehensive Hardware Permissions & Device Access Card for Settings or Dashboard.
+/// Comprehensive Hardware Permissions & Physical Device Access Card for Settings.
+/// Displays BOTH Permission Authorization AND Physical Radio/Power Status side-by-side.
 class HardwareAccessCenterCard extends StatefulWidget {
   final VoidCallback? onPermissionsChanged;
 
@@ -508,21 +777,24 @@ class HardwareAccessCenterCard extends StatefulWidget {
 
 class _HardwareAccessCenterCardState extends State<HardwareAccessCenterCard> {
   Map<String, bool> _permissions = {};
+  Map<String, bool> _hardwareStates = {};
   bool _isLoading = true;
 
   @override
   void initState() {
     super.initState();
-    _refreshPermissions();
+    _refreshPermissionsAndHardware();
   }
 
-  Future<void> _refreshPermissions() async {
+  Future<void> _refreshPermissionsAndHardware() async {
     setState(() => _isLoading = true);
     try {
       final perms = await AndroidNodeBridge.instance.checkPermissions();
+      final hw = await AndroidNodeBridge.instance.checkHardwareStates();
       if (mounted) {
         setState(() {
           _permissions = perms;
+          _hardwareStates = hw;
           _isLoading = false;
         });
       }
@@ -541,7 +813,15 @@ class _HardwareAccessCenterCardState extends State<HardwareAccessCenterCard> {
         widget.onPermissionsChanged?.call();
       }
     } catch (_) {}
-    _refreshPermissions();
+    _refreshPermissionsAndHardware();
+  }
+
+  Future<void> _enableHardware(String hardwareType) async {
+    try {
+      await AndroidNodeBridge.instance.requestEnableHardware(hardwareType);
+    } catch (_) {}
+    await Future.delayed(const Duration(milliseconds: 500));
+    _refreshPermissionsAndHardware();
   }
 
   Future<void> _requestAll() async {
@@ -557,7 +837,7 @@ class _HardwareAccessCenterCardState extends State<HardwareAccessCenterCard> {
         widget.onPermissionsChanged?.call();
       }
     } catch (_) {}
-    _refreshPermissions();
+    _refreshPermissionsAndHardware();
   }
 
   @override
@@ -565,9 +845,17 @@ class _HardwareAccessCenterCardState extends State<HardwareAccessCenterCard> {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
 
-    final allVerified = HardwareAccessType.values.every(
+    final allPermsGranted = HardwareAccessType.values.every(
       (t) => _permissions[t.permissionKey] == true,
     );
+
+    final allHardwareOn = HardwareAccessType.values.every((t) {
+      final hwKey = t.hardwareKey;
+      if (hwKey == null) return true;
+      return _hardwareStates[hwKey] ?? true;
+    });
+
+    final isAllFullyReady = allPermsGranted && allHardwareOn;
 
     return Container(
       decoration: BoxDecoration(
@@ -603,12 +891,16 @@ class _HardwareAccessCenterCardState extends State<HardwareAccessCenterCard> {
                         style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                       ),
                       Text(
-                        allVerified
-                            ? 'All hardware permissions verified'
-                            : 'Some hardware permissions require attention',
+                        isAllFullyReady
+                            ? 'All permissions granted & hardware radios ON'
+                            : (!allPermsGranted
+                                ? 'Some hardware permissions require attention'
+                                : 'Permissions granted, but some hardware radios are OFF'),
                         style: TextStyle(
                           fontSize: 11,
-                          color: allVerified ? const Color(0xFF16A34A) : const Color(0xFFD97706),
+                          color: isAllFullyReady
+                              ? const Color(0xFF16A34A)
+                              : const Color(0xFFD97706),
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -619,7 +911,7 @@ class _HardwareAccessCenterCardState extends State<HardwareAccessCenterCard> {
               IconButton(
                 icon: const Icon(Icons.refresh_rounded, size: 18),
                 tooltip: 'Refresh Status',
-                onPressed: _refreshPermissions,
+                onPressed: _refreshPermissionsAndHardware,
               ),
             ],
           ),
@@ -627,7 +919,7 @@ class _HardwareAccessCenterCardState extends State<HardwareAccessCenterCard> {
           const Divider(height: 1),
           const SizedBox(height: 10),
 
-          // List of hardware capabilities
+          // List of hardware capabilities with dual indicators: Permission & Radio State
           for (final type in HardwareAccessType.values) ...[
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 6.0),
@@ -653,18 +945,52 @@ class _HardwareAccessCenterCardState extends State<HardwareAccessCenterCard> {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  HardwareAccessStatusBadge(
-                    type: type,
-                    isVerified: _permissions[type.permissionKey] == true,
-                    isRequesting: _isLoading,
-                    onTap: () => _requestPermission(type),
+
+                  // Permission & Hardware Status Deck
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // Status Badge
+                      HardwareAccessStatusBadge(
+                        type: type,
+                        isVerified: _permissions[type.permissionKey] == true &&
+                            (type.hardwareKey == null || (_hardwareStates[type.hardwareKey] ?? true)),
+                        isHardwareOff: _permissions[type.permissionKey] == true &&
+                            type.hardwareKey != null &&
+                            _hardwareStates[type.hardwareKey] == false,
+                        isRequesting: _isLoading,
+                        onTap: () => _requestPermission(type),
+                        onEnableHardware: () {
+                          if (type.hardwareName != null) {
+                            _enableHardware(type.hardwareName!);
+                          }
+                        },
+                      ),
+
+                      // Direct Turn ON CTA button if hardware radio is OFF
+                      if (type.hardwareKey != null &&
+                          _hardwareStates[type.hardwareKey] == false &&
+                          type.hardwareName != null) ...[
+                        const SizedBox(width: 4),
+                        FilledButton.tonal(
+                          onPressed: () => _enableHardware(type.hardwareName!),
+                          style: FilledButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 0),
+                            backgroundColor: const Color(0xFFFEF3C7),
+                            foregroundColor: const Color(0xFFB45309),
+                          ),
+                          child: const Text('Turn ON', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold)),
+                        ),
+                      ],
+                    ],
                   ),
                 ],
               ),
             ),
           ],
 
-          if (!allVerified) ...[
+          if (!allPermsGranted) ...[
             const SizedBox(height: 12),
             SizedBox(
               width: double.infinity,

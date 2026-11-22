@@ -106,6 +106,7 @@ class _BluetoothShareModalState extends State<BluetoothShareModal> {
   String? _selectedDeviceId;
   bool _isSending = false;
   Map<String, bool> _permissions = {};
+  Map<String, bool> _hardwareStates = {};
   bool _isLoadingPerms = false;
 
   @override
@@ -124,7 +125,13 @@ class _BluetoothShareModalState extends State<BluetoothShareModal> {
 
   Future<void> _checkHardwarePermissions() async {
     final perms = await AndroidNodeBridge.instance.checkPermissions();
-    if (mounted) setState(() => _permissions = perms);
+    final hw = await AndroidNodeBridge.instance.checkHardwareStates();
+    if (mounted) {
+      setState(() {
+        _permissions = perms;
+        _hardwareStates = hw;
+      });
+    }
     if (PlatformCapabilities.isAndroid && (perms['bluetooth'] != true || perms['nearbyDevices'] != true)) {
       _requestHardwarePermissions();
     }
@@ -132,12 +139,23 @@ class _BluetoothShareModalState extends State<BluetoothShareModal> {
 
   Future<void> _requestHardwarePermissions() async {
     setState(() => _isLoadingPerms = true);
-    final res = await AndroidNodeBridge.instance.requestPermissions(['bluetooth', 'nearby']);
-    if (mounted) {
-      setState(() {
+    try {
+      if (PlatformCapabilities.isAndroid) {
+        final res = await AndroidNodeBridge.instance.requestPermissions(['bluetooth', 'nearby']);
         _permissions = {..._permissions, ...res};
-        _isLoadingPerms = false;
-      });
+      }
+      if (_hardwareStates['bluetoothEnabled'] == false) {
+        await AndroidNodeBridge.instance.requestEnableHardware('bluetooth');
+      }
+      final hw = await AndroidNodeBridge.instance.checkHardwareStates();
+      if (mounted) {
+        setState(() {
+          _hardwareStates = hw;
+          _isLoadingPerms = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _isLoadingPerms = false);
     }
   }
 
@@ -151,6 +169,18 @@ class _BluetoothShareModalState extends State<BluetoothShareModal> {
   Future<void> _handleSend() async {
     final text = _textController.text.trim();
     final hasStagedFile = FileStagingService.instance.isNotEmpty;
+
+    if (_hardwareStates['bluetoothEnabled'] == false) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Bluetooth radio is turned off. Please turn ON Bluetooth to beam.'),
+          backgroundColor: Color(0xFFD97706),
+        ),
+      );
+      await AndroidNodeBridge.instance.requestEnableHardware('bluetooth');
+      await _checkHardwarePermissions();
+      return;
+    }
 
     if (text.isEmpty && !hasStagedFile) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -288,7 +318,7 @@ class _BluetoothShareModalState extends State<BluetoothShareModal> {
           ),
           const SizedBox(height: 12),
 
-          // Hardware Access Inline Banner (shows Verified vs Action Required with Allow Access CTA)
+          // Hardware Access Inline Banner (shows Verified vs Action Required / Radio OFF state with CTA)
           HardwareAccessInlineBanner(
             featureName: 'Bluetooth Beam',
             requiredTypes: const [
@@ -296,8 +326,13 @@ class _BluetoothShareModalState extends State<BluetoothShareModal> {
               HardwareAccessType.nearby,
             ],
             permissions: _permissions,
+            hardwareStates: _hardwareStates,
             isRequesting: _isLoadingPerms,
             onGrantRequested: _requestHardwarePermissions,
+            onEnableHardwareRequested: (hw) async {
+              await AndroidNodeBridge.instance.requestEnableHardware(hw);
+              await _checkHardwarePermissions();
+            },
           ),
           const SizedBox(height: 8),
 

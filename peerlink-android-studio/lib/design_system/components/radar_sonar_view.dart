@@ -64,6 +64,7 @@ class _RadarSonarViewState extends State<RadarSonarView>
     with SingleTickerProviderStateMixin {
   late AnimationController _pulseController;
   Map<String, bool> _permissions = {};
+  Map<String, bool> _hardwareStates = {};
   bool _isLoadingPermissions = false;
 
   @override
@@ -89,23 +90,31 @@ class _RadarSonarViewState extends State<RadarSonarView>
   Future<void> _loadPermissions() async {
     try {
       final perms = await AndroidNodeBridge.instance.checkPermissions();
+      final hw = await AndroidNodeBridge.instance.checkHardwareStates();
       if (mounted) {
         setState(() {
           _permissions = perms;
+          _hardwareStates = hw;
         });
       }
     } catch (_) {}
   }
 
   Future<void> _requestHardwarePermissions() async {
-    if (!PlatformCapabilities.isAndroid) return;
     if (_isLoadingPermissions) return;
     setState(() => _isLoadingPermissions = true);
     try {
-      final res = await AndroidNodeBridge.instance.requestPermissions(['nearby', 'camera', 'notifications']);
+      if (PlatformCapabilities.isAndroid) {
+        final res = await AndroidNodeBridge.instance.requestPermissions(['nearby', 'camera', 'notifications']);
+        _permissions = {..._permissions, ...res};
+      }
+      if (_hardwareStates['wifiEnabled'] == false) {
+        await AndroidNodeBridge.instance.requestEnableHardware('wifi');
+      }
+      final hw = await AndroidNodeBridge.instance.checkHardwareStates();
       if (mounted) {
         setState(() {
-          _permissions = {..._permissions, ...res};
+          _hardwareStates = hw;
           _isLoadingPermissions = false;
         });
       }
@@ -115,10 +124,14 @@ class _RadarSonarViewState extends State<RadarSonarView>
   }
 
   bool get _hasMissingPermissions {
-    if (!PlatformCapabilities.isAndroid) return false;
+    if (!PlatformCapabilities.isAndroid) {
+      if (_hardwareStates['wifiEnabled'] == false) return true;
+      return false;
+    }
     final camera = _permissions['camera'] ?? true;
     final nearby = _permissions['nearbyDevices'] ?? true;
-    return !camera || !nearby;
+    final wifiOn = _hardwareStates['wifiEnabled'] ?? true;
+    return !camera || !nearby || !wifiOn;
   }
 
   IconData _iconForDevice(String type) {
@@ -227,7 +240,7 @@ class _RadarSonarViewState extends State<RadarSonarView>
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Hardware Access Inline Banner (shows Verified vs Action Required state with Allow Access CTA)
+          // Hardware Access Inline Banner (shows Verified vs Action Required / Radio OFF state with CTA)
           HardwareAccessInlineBanner(
             featureName: widget.isReceiving ? 'Receive Mode' : 'P2P Radar',
             requiredTypes: const [
@@ -236,8 +249,13 @@ class _RadarSonarViewState extends State<RadarSonarView>
               HardwareAccessType.notifications,
             ],
             permissions: _permissions,
+            hardwareStates: _hardwareStates,
             isRequesting: _isLoadingPermissions,
             onGrantRequested: _requestHardwarePermissions,
+            onEnableHardwareRequested: (hw) async {
+              await AndroidNodeBridge.instance.requestEnableHardware(hw);
+              await _loadPermissions();
+            },
           ),
 
           // Primary Scan QR Button under the radar canvas

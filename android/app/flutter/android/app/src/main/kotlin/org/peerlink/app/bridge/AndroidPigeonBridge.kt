@@ -278,13 +278,126 @@ class AndroidPigeonBridge(
             }
             "checkPermissions" -> {
                 val ctx = nodeFacade.currentContext
+                val isBtGranted = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                    try {
+                        context?.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                    } catch (_: Exception) { true }
+                } else {
+                    true
+                }
                 result.success(mapOf(
                     "storage" to ctx.isStoragePermissionGranted,
                     "notifications" to ctx.isNotificationPermissionGranted,
                     "nearbyDevices" to ctx.isNearbyDevicesPermissionGranted,
                     "localNetwork" to ctx.isLocalNetworkPermissionGranted,
-                    "camera" to ctx.isCameraPermissionGranted
+                    "camera" to ctx.isCameraPermissionGranted,
+                    "bluetooth" to isBtGranted
                 ))
+            }
+            "checkHardwareStates" -> {
+                val appCtx = context?.applicationContext ?: context
+                val wm = appCtx?.getSystemService(android.content.Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
+                val isWifiOn = try { wm?.isWifiEnabled == true } catch (_: Exception) { true }
+
+                val bm = appCtx?.getSystemService(android.content.Context.BLUETOOTH_SERVICE) as? android.bluetooth.BluetoothManager
+                val isBtOn = try { bm?.adapter?.isEnabled == true } catch (_: Exception) { false }
+
+                val lm = appCtx?.getSystemService(android.content.Context.LOCATION_SERVICE) as? android.location.LocationManager
+                val isLocOn = try {
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                        lm?.isLocationEnabled == true
+                    } else {
+                        lm?.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER) == true ||
+                        lm?.isProviderEnabled(android.location.LocationManager.NETWORK_PROVIDER) == true
+                    }
+                } catch (_: Exception) { true }
+
+                val cm = appCtx?.getSystemService(android.content.Context.CAMERA_SERVICE) as? android.hardware.camera2.CameraManager
+                val isCamAvail = try { cm?.cameraIdList?.isNotEmpty() == true } catch (_: Exception) { true }
+
+                val isHotspotOn = try { hotspotManager.isHotspotActive() } catch (_: Exception) { false }
+
+                result.success(mapOf(
+                    "wifiEnabled" to isWifiOn,
+                    "bluetoothEnabled" to isBtOn,
+                    "locationEnabled" to isLocOn,
+                    "cameraAvailable" to isCamAvail,
+                    "hotspotActive" to isHotspotOn
+                ))
+            }
+            "requestEnableHardware" -> {
+                val hardware = call.argument<String>("hardware") ?: ""
+                val act = context as? android.app.Activity
+                when (hardware) {
+                    "bluetooth" -> {
+                        try {
+                            val enableBtIntent = android.content.Intent(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_ENABLE).apply {
+                                flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+                            }
+                            act?.startActivity(enableBtIntent) ?: context?.startActivity(enableBtIntent)
+                            result.success(true)
+                        } catch (e: Exception) {
+                            try {
+                                val settingsIntent = android.content.Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS).apply {
+                                    flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+                                }
+                                context?.startActivity(settingsIntent)
+                                result.success(true)
+                            } catch (_: Exception) {
+                                result.success(false)
+                            }
+                        }
+                    }
+                    "wifi" -> {
+                        try {
+                            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                                val panelIntent = android.content.Intent(android.provider.Settings.Panel.ACTION_WIFI).apply {
+                                    flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+                                }
+                                act?.startActivity(panelIntent) ?: context?.startActivity(panelIntent)
+                            } else {
+                                val wm = (context?.applicationContext ?: context)?.getSystemService(android.content.Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
+                                @Suppress("DEPRECATION")
+                                wm?.isWifiEnabled = true
+                            }
+                            result.success(true)
+                        } catch (e: Exception) {
+                            try {
+                                val wifiSettingsIntent = android.content.Intent(android.provider.Settings.ACTION_WIFI_SETTINGS).apply {
+                                    flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+                                }
+                                context?.startActivity(wifiSettingsIntent)
+                                result.success(true)
+                            } catch (_: Exception) {
+                                result.success(false)
+                            }
+                        }
+                    }
+                    "location" -> {
+                        try {
+                            val locIntent = android.content.Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS).apply {
+                                flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+                            }
+                            context?.startActivity(locIntent)
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.success(false)
+                        }
+                    }
+                    "camera", "appSettings" -> {
+                        try {
+                            val appSettingsIntent = android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                data = android.net.Uri.fromParts("package", context?.packageName ?: "", null)
+                                flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+                            }
+                            context?.startActivity(appSettingsIntent)
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.success(false)
+                        }
+                    }
+                    else -> result.success(false)
+                }
             }
             "requestPermissions" -> {
                 val requested = call.argument<List<String>>("permissions") ?: emptyList()
