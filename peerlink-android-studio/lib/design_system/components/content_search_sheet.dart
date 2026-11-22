@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../../core/offline_full_text_search_service.dart';
 import '../../core/received_files_service.dart';
 import '../colors/peerlink_colors.dart';
-import 'media_preview_modal.dart';
+import '../../core/file_open_dispatcher.dart';
 
 /// Minimalist Light-Only Full-Text Content Search Sheet.
 /// Searches INSIDE files (.txt, .md, .csv, .json, .docx, .pdf) locally and extracts context snippets.
@@ -185,16 +185,17 @@ class _ContentSearchSheetState extends State<ContentSearchSheet> {
                               ),
                               trailing: const Icon(Icons.chevron_right_rounded, size: 18, color: Color(0xFF9CA3AF)),
                               onTap: () {
+                                final ext = hit.fileName.contains('.') ? hit.fileName.split('.').last : '';
                                 final item = ReceivedFileItem(
                                   path: hit.filePath,
                                   name: hit.fileName,
                                   sizeBytes: 0,
                                   lastModified: DateTime.now(),
-                                  category: ReceivedFileCategory.documents,
-                                  extension: hit.fileName.split('.').lastOrNull ?? '',
+                                  category: ReceivedFilesService.instance.classifyExtension(ext),
+                                  extension: ext,
                                 );
                                 Navigator.pop(context);
-                                MediaPreviewModal.show(context, item);
+                                FileOpenDispatcher.open(context, item);
                               },
                             );
                           },

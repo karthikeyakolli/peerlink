@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 import '../../core/services/torrent_download_service.dart';
 import '../../core/services/virus_scanner_service.dart';
 import '../../core/received_files_service.dart';
-import 'media_preview_modal.dart';
+import '../../core/file_open_dispatcher.dart';
 import 'virus_scanner_sheet.dart';
 import 'dedicated_tool_page.dart';
 
@@ -475,7 +475,7 @@ class _TorrentDownloaderSheetState extends State<TorrentDownloaderSheet> {
                         extension: item.name.split('.').last,
                       );
                       Navigator.pop(context);
-                      MediaPreviewModal.show(context, fileItem);
+                      FileOpenDispatcher.open(context, fileItem);
                     },
                     icon: const Icon(Icons.play_circle_filled_rounded, size: 16),
                     label: const Text('Play / View Now', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),

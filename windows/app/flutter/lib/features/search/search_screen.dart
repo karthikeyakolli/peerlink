@@ -10,7 +10,7 @@ import '../../core/sync_backup_service.dart';
 import '../../design_system/components/ai_proposal_card.dart';
 import '../../design_system/components/glass_container.dart';
 import '../../design_system/components/interactive_glass_card.dart';
-import '../../design_system/components/media_preview_modal.dart';
+import '../../core/file_open_dispatcher.dart';
 import '../document_studio/document_reader_view.dart';
 
 enum ResultAvailability {
@@ -456,7 +456,7 @@ class _SearchScreenState extends State<SearchScreen> {
                                     category: ReceivedFilesService.instance.classifyExtension(ext),
                                     extension: ext,
                                   );
-                                  MediaPreviewModal.show(context, receivedItem);
+                                  FileOpenDispatcher.open(context, receivedItem);
                                 }
                               } else if (item.availability == ResultAvailability.remoteRetrievable) {
                                 ScaffoldMessenger.of(context).showSnackBar(

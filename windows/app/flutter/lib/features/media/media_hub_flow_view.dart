@@ -14,6 +14,7 @@ import '../../design_system/components/peerlink_controls.dart';
 import '../../design_system/components/peerlink_skeletons.dart';
 import 'professional_image_viewer.dart';
 import 'video_theater_player.dart';
+import '../../core/file_open_dispatcher.dart';
 import '../../design_system/components/media_preview_modal.dart';
 import '../../design_system/components/floating_audio_mini_player.dart';
 import '../../design_system/components/dedicated_tool_page.dart';
@@ -193,8 +194,8 @@ class _MediaHubFlowViewState extends State<MediaHubFlowView> {
     } else if (item.isVideo) {
       _openVideoTheater(item);
     } else {
-      // Audio or document fallback via MediaPreviewModal
-      MediaPreviewModal.show(
+      // Audio or document fallback via FileOpenDispatcher
+      FileOpenDispatcher.open(
         context,
         ReceivedFileItem(
           name: item.name,
