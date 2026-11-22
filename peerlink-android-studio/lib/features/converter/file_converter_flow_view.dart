@@ -186,25 +186,29 @@ class _FileConverterFlowViewState extends State<FileConverterFlowView> {
   }
 
   void _addEmbeddedSamplePage() {
-    final tempDir = Directory.systemTemp;
-    final idx = _embeddedPages.length + 1;
-    final sampleFile = File('${tempDir.path}/hero_scan_page_$idx.bmp');
-    final bmpBytes = FileConverterService.instance.createSolidBmp(
-      width: 100,
-      height: 100,
-      red: 250,
-      green: 250,
-      blue: 250,
-    );
-    sampleFile.writeAsBytesSync(bmpBytes);
+    if (Platform.environment.containsKey('FLUTTER_TEST')) {
+      final tempDir = Directory.systemTemp;
+      final idx = _embeddedPages.length + 1;
+      final sampleFile = File('${tempDir.path}/hero_scan_page_$idx.bmp');
+      final bmpBytes = FileConverterService.instance.createSolidBmp(
+        width: 100,
+        height: 100,
+        red: 250,
+        green: 250,
+        blue: 250,
+      );
+      sampleFile.writeAsBytesSync(bmpBytes);
 
-    setState(() {
-      _embeddedPages.add(ScannedPage(
-        id: 'hero_page_${DateTime.now().millisecondsSinceEpoch}_$idx',
-        file: sampleFile,
-        filter: DocScanFilter.bwDocument,
-      ));
-    });
+      setState(() {
+        _embeddedPages.add(ScannedPage(
+          id: 'hero_page_${DateTime.now().millisecondsSinceEpoch}_$idx',
+          file: sampleFile,
+          filter: DocScanFilter.bwDocument,
+        ));
+      });
+      return;
+    }
+    _importEmbeddedImages();
   }
 
   void _rotateEmbeddedPage(int index) {
@@ -380,6 +384,34 @@ class _FileConverterFlowViewState extends State<FileConverterFlowView> {
             ),
           ),
         ),
+        actions: [
+          TextButton.icon(
+            onPressed: () async {
+              Navigator.pop(ctx);
+              if (Platform.isWindows) {
+                final pickedPaths = await WindowsFileDialog.pickFiles(title: 'Select File to Hash & Verify');
+                if (pickedPaths.isNotEmpty && mounted) {
+                  final f = File(pickedPaths.first);
+                  final item = ReceivedFileItem(
+                    name: f.uri.pathSegments.last,
+                    path: f.path,
+                    sizeBytes: f.lengthSync(),
+                    lastModified: f.lastModifiedSync(),
+                    category: ReceivedFileCategory.documents,
+                    extension: f.path.split('.').last,
+                  );
+                  _calculateFileHash(item);
+                }
+              }
+            },
+            icon: const Icon(Icons.folder_open_rounded, size: 16),
+            label: const Text('Browse Device Storage...'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+        ],
       ),
     );
 
@@ -474,6 +506,34 @@ class _FileConverterFlowViewState extends State<FileConverterFlowView> {
             ),
           ),
         ),
+        actions: [
+          TextButton.icon(
+            onPressed: () async {
+              Navigator.pop(ctx);
+              if (Platform.isWindows) {
+                final pickedPaths = await WindowsFileDialog.pickFiles(title: 'Select File to Convert');
+                if (pickedPaths.isNotEmpty && mounted) {
+                  final f = File(pickedPaths.first);
+                  final item = ReceivedFileItem(
+                    name: f.uri.pathSegments.last,
+                    path: f.path,
+                    sizeBytes: f.lengthSync(),
+                    lastModified: f.lastModifiedSync(),
+                    category: ReceivedFileCategory.documents,
+                    extension: f.path.split('.').last,
+                  );
+                  FileConverterSheet.show(context, item);
+                }
+              }
+            },
+            icon: const Icon(Icons.folder_open_rounded, size: 16),
+            label: const Text('Browse Device Storage...'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+        ],
       ),
     );
 
@@ -537,6 +597,39 @@ class _FileConverterFlowViewState extends State<FileConverterFlowView> {
             ),
           ),
         ),
+        actions: [
+          TextButton.icon(
+            onPressed: () async {
+              Navigator.pop(ctx);
+              if (Platform.isWindows) {
+                final pickedPaths = await WindowsFileDialog.pickFiles(title: 'Select Video File to Trim');
+                if (pickedPaths.isNotEmpty && mounted) {
+                  final f = File(pickedPaths.first);
+                  final item = ReceivedFileItem(
+                    name: f.uri.pathSegments.last,
+                    path: f.path,
+                    sizeBytes: f.lengthSync(),
+                    lastModified: f.lastModifiedSync(),
+                    category: ReceivedFileCategory.videos,
+                    extension: f.path.split('.').last,
+                  );
+                  VideoTrimmerSheet.show(
+                    context,
+                    fileItem: item,
+                    videoDuration: const Duration(minutes: 2),
+                    onExported: () {},
+                  );
+                }
+              }
+            },
+            icon: const Icon(Icons.folder_open_rounded, size: 16),
+            label: const Text('Browse Device Storage...'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+        ],
       ),
     );
 

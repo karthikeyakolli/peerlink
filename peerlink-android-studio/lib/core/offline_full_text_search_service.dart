@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
+import 'received_files_service.dart';
 
 class SearchResultItem {
   final String filePath;
@@ -28,6 +29,34 @@ class OfflineFullTextSearchService extends ChangeNotifier {
     _invertedIndex.clear();
     _documents.clear();
     notifyListeners();
+  }
+
+  /// Recursively indexes text documents found in the Unified Vault or specified directory.
+  Future<int> indexVaultDocuments({Directory? directory}) async {
+    final targetDir = directory ?? ReceivedFilesService.instance.saveDirectory;
+    if (!targetDir.existsSync()) return 0;
+
+    int count = 0;
+    try {
+      const textExtensions = {'txt', 'md', 'json', 'csv', 'tsv', 'log', 'yaml', 'yml', 'xml', 'dart', 'html', 'sql'};
+      final entities = targetDir.listSync(recursive: true, followLinks: false);
+      for (final entity in entities) {
+        if (entity is File) {
+          final ext = entity.path.contains('.') ? entity.path.split('.').last.toLowerCase() : '';
+          if (textExtensions.contains(ext)) {
+            try {
+              final len = entity.lengthSync();
+              if (len > 0 && len <= 1024 * 1024 * 2) {
+                final text = entity.readAsStringSync();
+                indexFile(entity.path, text);
+                count++;
+              }
+            } catch (_) {}
+          }
+        }
+      }
+    } catch (_) {}
+    return count;
   }
 
   void indexFile(String filePath, String text) {

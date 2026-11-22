@@ -714,9 +714,30 @@ class _QrPairingSheetState extends State<QrPairingSheet> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Text(
-                      'Enter Pairing Invitation or IP',
-                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Enter Pairing Invitation or IP',
+                          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                        ),
+                        TextButton.icon(
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          ),
+                          onPressed: () async {
+                            final data = await Clipboard.getData(Clipboard.kTextPlain);
+                            if (data != null && data.text != null && data.text!.isNotEmpty) {
+                              setState(() {
+                                _manualInputController.text = data.text!.trim();
+                              });
+                            }
+                          },
+                          icon: const Icon(Icons.content_paste_rounded, size: 14, color: Color(0xFF003FA3)),
+                          label: const Text('Paste', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF003FA3))),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 8),
                     TextField(

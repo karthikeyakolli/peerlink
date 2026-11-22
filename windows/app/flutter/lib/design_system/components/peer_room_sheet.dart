@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../core/peer_room_service.dart';
 import '../../core/received_files_service.dart';
 import '../../core/file_open_dispatcher.dart';
+import '../../platform/windows_file_dialog.dart';
 import '../colors/peerlink_colors.dart';
 
 /// Full-Featured Stitch Design PeerRoom Multi-Peer Broadcast & Workspace Sheet.
@@ -175,6 +176,28 @@ class _PeerRoomSheetState extends State<PeerRoomSheet> {
                 ),
         ),
         actions: [
+          OutlinedButton.icon(
+            onPressed: () async {
+              Navigator.pop(ctx);
+              if (Platform.isWindows) {
+                final picked = await WindowsFileDialog.pickFiles(title: 'Select File to Broadcast');
+                if (picked.isNotEmpty && mounted && _currentSession != null) {
+                  final f = File(picked.first);
+                  final item = ReceivedFileItem(
+                    name: f.uri.pathSegments.last,
+                    path: f.path,
+                    sizeBytes: f.lengthSync(),
+                    lastModified: f.lastModifiedSync(),
+                    category: ReceivedFilesService.instance.classifyExtension(f.path.split('.').last),
+                    extension: f.path.split('.').last,
+                  );
+                  _broadcastChosenFile(item);
+                }
+              }
+            },
+            icon: const Icon(Icons.folder_open_rounded, size: 14),
+            label: const Text('Browse Device...', style: TextStyle(fontSize: 11)),
+          ),
           TextButton(
             onPressed: () => Navigator.pop(ctx),
             child: const Text('Cancel'),
@@ -184,20 +207,32 @@ class _PeerRoomSheetState extends State<PeerRoomSheet> {
     );
 
     if (chosen != null && _currentSession != null) {
-      _roomService.broadcastFileToRoom(
-        pin: _currentSession!.pin,
-        senderName: 'You',
-        fileName: chosen.name,
-        fileSizeBytes: chosen.sizeBytes,
-        filePath: chosen.path,
-      );
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Broadcasting "${chosen.name}" to all ${_currentSession!.members.length} room members...'),
-          backgroundColor: const Color(0xFF10B981),
-        ),
-      );
+      _broadcastChosenFile(chosen);
     }
+  }
+
+  void _broadcastChosenFile(ReceivedFileItem chosen) {
+    if (_currentSession == null) return;
+    _roomService.broadcastFileToRoom(
+      pin: _currentSession!.pin,
+      senderName: 'You',
+      fileName: chosen.name,
+      fileSizeBytes: chosen.sizeBytes,
+      filePath: chosen.path,
+    );
+    _roomService.sendRoomMessage(
+      pin: _currentSession!.pin,
+      senderId: 'local-user',
+      senderName: 'You',
+      text: '📎 Broadcasted file: ${chosen.name} (${(chosen.sizeBytes / (1024 * 1024)).toStringAsFixed(1)} MB)',
+    );
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Broadcasting "${chosen.name}" to all ${_currentSession!.members.length} room members...'),
+        backgroundColor: const Color(0xFF10B981),
+      ),
+    );
+    setState(() {});
   }
 
   @override
