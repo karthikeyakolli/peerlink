@@ -552,20 +552,25 @@ class _PeerLinkFilePreviewThumbnailState extends State<PeerLinkFilePreviewThumbn
         borderRadius: BorderRadius.circular(radius),
         border: Border.all(color: fallbackColor.withOpacity(0.3)),
       ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.insert_drive_file_rounded, color: fallbackColor, size: size * 0.45),
-          const SizedBox(height: 1),
-          Text(
-            ext,
-            style: TextStyle(
-              fontSize: 7.5,
-              fontWeight: FontWeight.w800,
-              color: fallbackColor,
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.insert_drive_file_rounded, color: fallbackColor, size: size * 0.42),
+            Text(
+              ext,
+              maxLines: 1,
+              overflow: TextOverflow.clip,
+              style: TextStyle(
+                fontSize: 7.0,
+                height: 1.0,
+                fontWeight: FontWeight.w800,
+                color: fallbackColor,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

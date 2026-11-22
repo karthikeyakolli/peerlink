@@ -1,9 +1,13 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../core/peer_room_service.dart';
+import '../../core/received_files_service.dart';
+import '../../core/file_open_dispatcher.dart';
 import '../colors/peerlink_colors.dart';
 
-/// Minimalist Light-Only PeerRoom Multi-Recipient Broadcast Sheet.
-/// Allows a host to create a temporary room via 4-digit PIN for classroom/meeting group drops.
+/// Full-Featured Stitch Design PeerRoom Multi-Peer Broadcast & Workspace Sheet.
+/// Enables 1-to-many group drops, live room chat/links, and decentralized team rooms.
 class PeerRoomSheet extends StatefulWidget {
   final String? hostDeviceId;
 
@@ -23,31 +27,61 @@ class PeerRoomSheet extends StatefulWidget {
 }
 
 class _PeerRoomSheetState extends State<PeerRoomSheet> {
+  // Stitch Design Tokens
+  static const Color colorPrimary = Color(0xFF003FA3);
+  static const Color colorSurface = Color(0xFFFAF8FF);
+  static const Color colorSurfaceContainerLowest = Color(0xFFFFFFFF);
+  static const Color colorSurfaceContainerLow = Color(0xFFF3F3FE);
+  static const Color colorOnSurface = Color(0xFF191B23);
+  static const Color colorOnSurfaceVariant = Color(0xFF424654);
+  static const Color colorOutlineVariant = Color(0xFFC3C6D7);
+
   final PeerRoomService _roomService = PeerRoomService.instance;
   final TextEditingController _pinController = TextEditingController();
-  final TextEditingController _roomNameController = TextEditingController(text: 'Local Meeting Room');
+  final TextEditingController _roomNameController = TextEditingController(text: 'Team Collaboration Room');
+  final TextEditingController _chatController = TextEditingController();
 
   PeerRoomSession? _currentSession;
   bool _isCreating = false;
   String? _statusMessage;
+  int _selectedTab = 0; // 0: Members & Files, 1: Live Chat & Notes
+
+  @override
+  void initState() {
+    super.initState();
+    _roomService.addListener(_onRoomServiceChanged);
+  }
 
   @override
   void dispose() {
+    _roomService.removeListener(_onRoomServiceChanged);
     _pinController.dispose();
     _roomNameController.dispose();
+    _chatController.dispose();
     super.dispose();
+  }
+
+  void _onRoomServiceChanged() {
+    if (mounted && _currentSession != null) {
+      final updated = _roomService.getRoom(_currentSession!.pin);
+      setState(() {
+        _currentSession = updated;
+      });
+    }
   }
 
   void _handleCreateRoom() {
     final name = _roomNameController.text.trim();
     if (name.isEmpty) return;
+    HapticFeedback.mediumImpact();
     final session = _roomService.createRoom(
       roomName: name,
       hostDeviceId: widget.hostDeviceId ?? 'local-host',
     );
     setState(() {
       _currentSession = session;
-      _statusMessage = 'Room created! Share 4-digit PIN with nearby peers.';
+      _statusMessage = 'Room live! Share the 4-digit PIN with nearby peers.';
+      _isCreating = false;
     });
   }
 
@@ -57,10 +91,11 @@ class _PeerRoomSheetState extends State<PeerRoomSheet> {
       setState(() => _statusMessage = 'Please enter a valid 4-digit PIN.');
       return;
     }
+    HapticFeedback.mediumImpact();
     final session = _roomService.joinRoom(
       pin: pin,
-      deviceId: 'guest-${DateTime.now().millisecondsSinceEpoch}',
-      deviceName: 'Guest Device',
+      deviceId: 'device-${DateTime.now().millisecondsSinceEpoch % 10000}',
+      deviceName: 'My Device (${Platform.operatingSystem})',
     );
     if (session != null) {
       setState(() {
@@ -72,101 +107,292 @@ class _PeerRoomSheetState extends State<PeerRoomSheet> {
     }
   }
 
+  void _handleSendChatMessage() {
+    final text = _chatController.text.trim();
+    if (text.isEmpty || _currentSession == null) return;
+    _roomService.sendRoomMessage(
+      pin: _currentSession!.pin,
+      senderId: widget.hostDeviceId ?? 'local-peer',
+      senderName: 'You (${Platform.operatingSystem})',
+      text: text,
+      isHost: _currentSession!.hostDeviceId == (widget.hostDeviceId ?? 'local-host'),
+    );
+    _chatController.clear();
+    setState(() {});
+  }
+
+  Future<void> _handleBroadcastFilePrompt() async {
+    if (_currentSession == null) return;
+    final recent = await ReceivedFilesService.instance.getReceivedFiles();
+
+    final chosen = await showDialog<ReceivedFileItem>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Row(
+          children: [
+            Icon(Icons.wifi_channel_rounded, color: colorPrimary, size: 24),
+            SizedBox(width: 8),
+            Text(
+              'Broadcast to Room',
+              style: TextStyle(fontFamily: 'WixMadeforDisplay', fontSize: 16, fontWeight: FontWeight.w700),
+            ),
+          ],
+        ),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: recent.isEmpty
+              ? const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 20),
+                  child: Text(
+                    'No recent files in Vault. Add files to PeerLink first to broadcast.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 13, color: colorOnSurfaceVariant),
+                  ),
+                )
+              : ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: recent.take(8).length,
+                  separatorBuilder: (_, __) => const Divider(height: 1),
+                  itemBuilder: (c, idx) {
+                    final f = recent[idx];
+                    return ListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                      leading: Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: colorSurfaceContainerLow,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Icon(Icons.insert_drive_file_rounded, size: 20, color: colorPrimary),
+                      ),
+                      title: Text(f.name, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600), maxLines: 1),
+                      subtitle: Text('${(f.sizeBytes / (1024 * 1024)).toStringAsFixed(1)} MB', style: const TextStyle(fontSize: 11)),
+                      onTap: () => Navigator.pop(ctx, f),
+                    );
+                  },
+                ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+        ],
+      ),
+    );
+
+    if (chosen != null && _currentSession != null) {
+      _roomService.broadcastFileToRoom(
+        pin: _currentSession!.pin,
+        senderName: 'You',
+        fileName: chosen.name,
+        fileSizeBytes: chosen.sizeBytes,
+        filePath: chosen.path,
+      );
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Broadcasting "${chosen.name}" to all ${_currentSession!.members.length} room members...'),
+          backgroundColor: const Color(0xFF10B981),
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.of(context).size.height * 0.90,
       ),
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+      decoration: const BoxDecoration(
+        color: colorSurface,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
       child: SafeArea(
         top: false,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            // Drag handle
             Center(
               child: Container(
-                width: 36,
+                width: 40,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFE5E7EB),
+                  color: colorOutlineVariant,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
 
             // Header
             Row(
               children: [
                 Container(
-                  width: 40,
-                  height: 40,
+                  width: 44,
+                  height: 44,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFEFF6FF),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFBFDBFE)),
+                    color: colorPrimary.withOpacity(0.12),
+                    borderRadius: BorderRadius.circular(14),
                   ),
-                  child: const Icon(Icons.groups_rounded, size: 22, color: Color(0xFF2563EB)),
+                  child: const Icon(Icons.groups_rounded, size: 24, color: colorPrimary),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'PeerRoom Broadcast Drop',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Color(0xFF111827)),
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              _currentSession != null ? _currentSession!.roomName : 'PeerRoom Hub',
+                              style: const TextStyle(
+                                fontFamily: 'WixMadeforDisplay',
+                                fontWeight: FontWeight.w700,
+                                fontSize: 16,
+                                color: colorOnSurface,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (_currentSession != null) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF10B981).withOpacity(0.12),
+                                borderRadius: BorderRadius.circular(9999),
+                              ),
+                              child: const Text(
+                                'LIVE',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF059669),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                       Text(
                         _currentSession != null
-                            ? '${_currentSession!.roomName} • PIN: ${_currentSession!.pin}'
-                            : '1-to-Many Classroom / Team Drop',
-                        style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
+                            ? 'PIN: ${_currentSession!.pin} • ${_currentSession!.members.length} members connected'
+                            : '1-to-many classroom & team broadcast drop',
+                        style: const TextStyle(
+                          fontFamily: 'InstrumentSans',
+                          fontSize: 12,
+                          color: colorOnSurfaceVariant,
+                        ),
                       ),
                     ],
                   ),
                 ),
                 IconButton(
-                  icon: const Icon(Icons.close, size: 20, color: Color(0xFF6B7280)),
+                  icon: const Icon(Icons.close_rounded, size: 22, color: colorOnSurfaceVariant),
                   onPressed: () => Navigator.pop(context),
                 ),
               ],
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
 
             if (_statusMessage != null) ...[
               Container(
-                padding: const EdgeInsets.all(10),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 decoration: BoxDecoration(
                   color: const Color(0xFFF0FDF4),
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: const Color(0xFFBBF7D0)),
                 ),
                 child: Text(
                   _statusMessage!,
-                  style: const TextStyle(fontSize: 12, color: Color(0xFF15803D), fontWeight: FontWeight.w500),
+                  style: const TextStyle(fontSize: 12, color: Color(0xFF15803D), fontWeight: FontWeight.w600),
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
             ],
 
+            // Content Area
             if (_currentSession == null) ...[
-              // Choice: Host Room or Join Room
-              if (!_isCreating) ...[
+              _buildSetupView(),
+            ] else ...[
+              _buildActiveRoomView(),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSetupView() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!_isCreating) ...[
+          // Option 1: Host Room
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: colorSurfaceContainerLowest,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: colorOutlineVariant),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Host a Multi-Peer Room',
+                  style: TextStyle(fontFamily: 'WixMadeforDisplay', fontSize: 14, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Generate a 4-digit PIN for nearby teammates to connect and receive broadcast files instantly.',
+                  style: TextStyle(fontSize: 12, color: colorOnSurfaceVariant),
+                ),
+                const SizedBox(height: 12),
                 ElevatedButton.icon(
                   key: const Key('peerroom_create_button'),
                   onPressed: () => setState(() => _isCreating = true),
-                  icon: const Icon(Icons.add_rounded, size: 18),
-                  label: const Text('Host a New PeerRoom'),
+                  icon: const Icon(Icons.add_circle_outline_rounded, size: 18),
+                  label: const Text('Host New PeerRoom', style: TextStyle(fontWeight: FontWeight.w700)),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: PeerLinkColors.primaryBlue,
+                    backgroundColor: colorPrimary,
                     foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    minimumSize: const Size.fromHeight(42),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+
+          // Option 2: Join Existing Room
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: colorSurfaceContainerLowest,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: colorOutlineVariant),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Join an Existing Room',
+                  style: TextStyle(fontFamily: 'WixMadeforDisplay', fontSize: 14, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Enter the 4-digit PIN shared by the room host.',
+                  style: TextStyle(fontSize: 12, color: colorOnSurfaceVariant),
                 ),
                 const SizedBox(height: 12),
                 Row(
@@ -177,91 +403,442 @@ class _PeerRoomSheetState extends State<PeerRoomSheet> {
                         controller: _pinController,
                         keyboardType: TextInputType.number,
                         maxLength: 4,
-                        decoration: const InputDecoration(
-                          hintText: 'Enter 4-Digit PIN to Join',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: 8, color: colorPrimary),
+                        decoration: InputDecoration(
+                          hintText: 'PIN',
+                          hintStyle: const TextStyle(letterSpacing: 2, fontSize: 14, color: Colors.black26),
                           counterText: '',
-                          border: OutlineInputBorder(),
                           isDense: true,
+                          filled: true,
+                          fillColor: colorSurfaceContainerLow,
+                          contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: const BorderSide(color: colorOutlineVariant),
+                          ),
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 10),
                     FilledButton(
                       key: const Key('peerroom_join_button'),
                       onPressed: _handleJoinRoom,
                       style: FilledButton.styleFrom(
                         backgroundColor: const Color(0xFF0F766E),
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       ),
-                      child: const Text('Join'),
+                      child: const Text('Join Room', style: TextStyle(fontWeight: FontWeight.w700)),
                     ),
                   ],
                 ),
-              ] else ...[
+              ],
+            ),
+          ),
+        ] else ...[
+          // Creating custom room view
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: colorSurfaceContainerLowest,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: colorOutlineVariant),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Set Room Details',
+                  style: TextStyle(fontFamily: 'WixMadeforDisplay', fontSize: 15, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 12),
                 TextField(
                   controller: _roomNameController,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'Room Name',
-                    border: OutlineInputBorder(),
+                    hintText: 'e.g. Design Sync, Classroom A',
+                    filled: true,
+                    fillColor: colorSurfaceContainerLow,
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                     isDense: true,
                   ),
                 ),
-                const SizedBox(height: 12),
-                ElevatedButton(
-                  onPressed: _handleCreateRoom,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: PeerLinkColors.primaryBlue,
-                    foregroundColor: Colors.white,
-                  ),
-                  child: const Text('Start Room & Generate PIN'),
-                ),
-              ],
-            ] else ...[
-              // Active Room View
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF9FAFB),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFE5E7EB)),
-                ),
-                child: Column(
+                const SizedBox(height: 16),
+                Row(
                   children: [
-                    const Text('Room PIN', style: TextStyle(fontSize: 12, color: Color(0xFF6B7280))),
-                    const SizedBox(height: 4),
-                    Text(
-                      _currentSession!.pin,
-                      style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold, letterSpacing: 8, color: PeerLinkColors.primaryBlue),
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => setState(() => _isCreating = false),
+                        style: OutlinedButton.styleFrom(
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                        ),
+                        child: const Text('Cancel'),
+                      ),
                     ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'Connected Members: ${_currentSession!.members.length}',
-                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF111827)),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      flex: 2,
+                      child: ElevatedButton(
+                        onPressed: _handleCreateRoom,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: colorPrimary,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                        ),
+                        child: const Text('Start & Generate PIN', style: TextStyle(fontWeight: FontWeight.w700)),
+                      ),
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(height: 16),
-              OutlinedButton.icon(
-                onPressed: () {
-                  _roomService.closeRoom(_currentSession!.pin);
-                  setState(() {
-                    _currentSession = null;
-                    _statusMessage = null;
-                    _isCreating = false;
-                  });
-                },
-                icon: const Icon(Icons.exit_to_app_rounded, size: 18),
-                label: const Text('Leave / Close Room'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: PeerLinkColors.dangerRed,
-                  side: const BorderSide(color: Color(0xFFFECACA)),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildActiveRoomView() {
+    final session = _currentSession!;
+
+    return Expanded(
+      child: Column(
+        children: [
+          // PIN Banner Card
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: colorSurfaceContainerLowest,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: colorOutlineVariant),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('ROOM PIN (TAP TO COPY)', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: colorOnSurfaceVariant)),
+                      const SizedBox(height: 2),
+                      InkWell(
+                        onTap: () {
+                          Clipboard.setData(ClipboardData(text: session.pin));
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('Copied PIN ${session.pin} to clipboard!'), duration: const Duration(seconds: 1)),
+                          );
+                        },
+                        child: Row(
+                          children: [
+                            Text(
+                              session.pin,
+                              style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900, letterSpacing: 6, color: colorPrimary),
+                            ),
+                            const SizedBox(width: 8),
+                            const Icon(Icons.copy_rounded, size: 16, color: colorPrimary),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
+                ElevatedButton.icon(
+                  onPressed: _handleBroadcastFilePrompt,
+                  icon: const Icon(Icons.upload_file_rounded, size: 16),
+                  label: const Text('Broadcast File', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: colorPrimary,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+
+          // Tabs
+          Container(
+            decoration: BoxDecoration(
+              color: colorSurfaceContainerLow,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            padding: const EdgeInsets.all(3),
+            child: Row(
+              children: [
+                Expanded(
+                  child: InkWell(
+                    onTap: () => setState(() => _selectedTab = 0),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      decoration: BoxDecoration(
+                        color: _selectedTab == 0 ? colorSurfaceContainerLowest : Colors.transparent,
+                        borderRadius: BorderRadius.circular(10),
+                        boxShadow: _selectedTab == 0 ? [BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 4)] : null,
+                      ),
+                      child: Center(
+                        child: Text(
+                          'Members & Files (${session.members.length})',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: _selectedTab == 0 ? colorPrimary : colorOnSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: InkWell(
+                    onTap: () => setState(() => _selectedTab = 1),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      decoration: BoxDecoration(
+                        color: _selectedTab == 1 ? colorSurfaceContainerLowest : Colors.transparent,
+                        borderRadius: BorderRadius.circular(10),
+                        boxShadow: _selectedTab == 1 ? [BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 4)] : null,
+                      ),
+                      child: Center(
+                        child: Text(
+                          'Room Chat (${session.messages.length})',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: _selectedTab == 1 ? colorPrimary : colorOnSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+
+          // Tab View Body
+          Expanded(
+            child: _selectedTab == 0
+                ? _buildMembersAndFilesTab(session)
+                : _buildChatTab(session),
+          ),
+
+          const SizedBox(height: 10),
+          // Leave / Close Room
+          OutlinedButton.icon(
+            onPressed: () {
+              _roomService.closeRoom(session.pin);
+              setState(() {
+                _currentSession = null;
+                _statusMessage = null;
+                _isCreating = false;
+              });
+            },
+            icon: const Icon(Icons.exit_to_app_rounded, size: 16),
+            label: const Text('Leave / Close Room', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: PeerLinkColors.dangerRed,
+              side: const BorderSide(color: Color(0xFFFECACA)),
+              minimumSize: const Size.fromHeight(38),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMembersAndFilesTab(PeerRoomSession session) {
+    return ListView(
+      children: [
+        // Shared Files in Room
+        if (session.sharedFiles.isNotEmpty) ...[
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 4),
+            child: Text(
+              'SHARED FILES IN ROOM',
+              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: colorOnSurfaceVariant),
+            ),
+          ),
+          ...session.sharedFiles.map((file) {
+            return Container(
+              margin: const EdgeInsets.only(bottom: 6),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: colorSurfaceContainerLowest,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: colorOutlineVariant),
               ),
-            ],
+              child: Row(
+                children: [
+                  const Icon(Icons.insert_drive_file_rounded, color: colorPrimary, size: 22),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(file.fileName, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13), maxLines: 1),
+                        Text(
+                          '${(file.fileSizeBytes / (1024 * 1024)).toStringAsFixed(1)} MB • Shared by ${file.senderName}',
+                          style: const TextStyle(fontSize: 11, color: colorOnSurfaceVariant),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.download_rounded, color: colorPrimary, size: 20),
+                    onPressed: () {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('Downloading ${file.fileName}...')),
+                      );
+                    },
+                  ),
+                ],
+              ),
+            );
+          }),
+          const SizedBox(height: 8),
+        ],
+
+        // Members List
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 4),
+          child: Text(
+            'CONNECTED MEMBERS',
+            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: colorOnSurfaceVariant),
+          ),
+        ),
+        if (session.members.isEmpty)
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: colorSurfaceContainerLowest,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: colorOutlineVariant),
+            ),
+            child: const Center(
+              child: Text(
+                'Waiting for peers to join via PIN...',
+                style: TextStyle(fontSize: 12, color: colorOnSurfaceVariant),
+              ),
+            ),
+          )
+        else
+          ...session.members.map((member) {
+            return Container(
+              margin: const EdgeInsets.only(bottom: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: colorSurfaceContainerLowest,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: colorOutlineVariant),
+              ),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 14,
+                    backgroundColor: colorPrimary.withOpacity(0.12),
+                    child: const Icon(Icons.devices_rounded, size: 16, color: colorPrimary),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      member.deviceName,
+                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                    ),
+                  ),
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: const BoxDecoration(
+                      color: Color(0xFF10B981),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  const Text('Active', style: TextStyle(fontSize: 11, color: Color(0xFF10B981), fontWeight: FontWeight.w700)),
+                ],
+              ),
+            );
+          }),
+      ],
+    );
+  }
+
+  Widget _buildChatTab(PeerRoomSession session) {
+    return Column(
+      children: [
+        Expanded(
+          child: session.messages.isEmpty
+              ? const Center(
+                  child: Text(
+                    'No room notes or messages yet.\nShare links, meeting notes or credentials below.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 12, color: colorOnSurfaceVariant),
+                  ),
+                )
+              : ListView.builder(
+                  itemCount: session.messages.length,
+                  itemBuilder: (ctx, idx) {
+                    final msg = session.messages[idx];
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 6),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: colorSurfaceContainerLowest,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: colorOutlineVariant),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Text(msg.senderName, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 11, color: colorPrimary)),
+                              const Spacer(),
+                              Text('${msg.timestamp.hour.toString().padLeft(2, '0')}:${msg.timestamp.minute.toString().padLeft(2, '0')}', style: const TextStyle(fontSize: 10, color: colorOnSurfaceVariant)),
+                            ],
+                          ),
+                          const SizedBox(height: 3),
+                          Text(msg.text, style: const TextStyle(fontSize: 13)),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _chatController,
+                decoration: InputDecoration(
+                  hintText: 'Type meeting note, link or message...',
+                  hintStyle: const TextStyle(fontSize: 12),
+                  filled: true,
+                  fillColor: colorSurfaceContainerLowest,
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(color: colorOutlineVariant),
+                  ),
+                ),
+                onSubmitted: (_) => _handleSendChatMessage(),
+              ),
+            ),
+            const SizedBox(width: 8),
+            IconButton(
+              icon: const Icon(Icons.send_rounded, color: colorPrimary),
+              onPressed: _handleSendChatMessage,
+            ),
           ],
         ),
-      ),
+      ],
     );
   }
 }

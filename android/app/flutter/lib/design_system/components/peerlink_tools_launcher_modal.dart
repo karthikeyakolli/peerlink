@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../../core/ephemeral_burner_share_service.dart';
 import '../../core/received_files_service.dart';
 import '../../core/models/file_item.dart';
+import '../../platform/windows_file_dialog.dart';
 import 'local_walkie_talkie_sheet.dart';
 import 'remote_presentation_clicker_sheet.dart';
 import 'shared_local_scratchpad_sheet.dart';
@@ -57,21 +58,40 @@ class _ToolEntry {
   });
 }
 
-/// Categorized Master Tools Launcher Dialog
-/// Upgraded to 100% Stitch Design System with direct 1-tap launching,
-/// live search, and category filter chips across all 28 tools.
+/// Category metadata definition
+class _ToolCategoryMeta {
+  final String key;
+  final String title;
+  final IconData icon;
+  final Color color;
+
+  const _ToolCategoryMeta({
+    required this.key,
+    required this.title,
+    required this.icon,
+    required this.color,
+  });
+}
+
+/// Expansive Stitch Design Tools Launcher Modal for PeerLink.
+/// Displays all 28 distinct tools categorized into dedicated sections,
+/// with instant search, category filtering, and direct file selection prompts.
 class PeerLinkToolsLauncherModal extends StatefulWidget {
   final VoidCallback? onOpenAuditLedger;
 
-  const PeerLinkToolsLauncherModal({super.key, this.onOpenAuditLedger});
+  const PeerLinkToolsLauncherModal({
+    super.key,
+    this.onOpenAuditLedger,
+  });
 
   static Future<void> show(BuildContext context, {VoidCallback? onOpenAuditLedger}) {
-    HapticFeedback.mediumImpact();
     return showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => PeerLinkToolsLauncherModal(onOpenAuditLedger: onOpenAuditLedger),
+      builder: (ctx) => PeerLinkToolsLauncherModal(
+        onOpenAuditLedger: onOpenAuditLedger,
+      ),
     );
   }
 
@@ -85,10 +105,17 @@ class _PeerLinkToolsLauncherModalState extends State<PeerLinkToolsLauncherModal>
   static const Color colorSurface = Color(0xFFFAF8FF);
   static const Color colorSurfaceContainerLowest = Color(0xFFFFFFFF);
   static const Color colorSurfaceContainerLow = Color(0xFFF3F3FE);
-  static const Color colorSurfaceContainerHigh = Color(0xFFE7E7F2);
   static const Color colorOnSurface = Color(0xFF191B23);
   static const Color colorOnSurfaceVariant = Color(0xFF424654);
   static const Color colorOutlineVariant = Color(0xFFC3C6D7);
+
+  static const List<_ToolCategoryMeta> _categories = [
+    _ToolCategoryMeta(key: 'collab', title: 'Collaboration', icon: Icons.hub_rounded, color: Color(0xFF003FA3)),
+    _ToolCategoryMeta(key: 'storage', title: 'Storage & Clean', icon: Icons.cleaning_services_rounded, color: Color(0xFF006B57)),
+    _ToolCategoryMeta(key: 'security', title: 'Security & Privacy', icon: Icons.security_rounded, color: Color(0xFFBA1A1A)),
+    _ToolCategoryMeta(key: 'network', title: 'Network & Speed', icon: Icons.wifi_tethering_rounded, color: Color(0xFF8B1900)),
+    _ToolCategoryMeta(key: 'utilities', title: 'File Utilities', icon: Icons.handyman_rounded, color: Color(0xFF6B4F00)),
+  ];
 
   String _selectedCategory = 'all'; // all, collab, storage, security, network, utilities
   String _searchQuery = '';
@@ -106,6 +133,184 @@ class _PeerLinkToolsLauncherModalState extends State<PeerLinkToolsLauncherModal>
   void dispose() {
     _searchController.dispose();
     super.dispose();
+  }
+
+  /// Reusable file selection prompt for tools that require user files.
+  /// Queries real files from Vault and device storage with zero hardcoded sample data.
+  Future<void> _selectAndLaunchTool(
+    BuildContext context, {
+    required String toolTitle,
+    required String promptSubtitle,
+    List<String>? extensions,
+    bool allowMultiple = false,
+    required void Function(List<FileItem> selectedFiles) onExecute,
+  }) async {
+    final recent = await ReceivedFilesService.instance.getReceivedFiles();
+    final matchingFiles = recent.where((f) {
+      if (extensions == null || extensions.isEmpty) return true;
+      final ext = f.extension.toLowerCase();
+      return extensions.contains(ext);
+    }).toList();
+
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) {
+        return Container(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(sheetCtx).size.height * 0.75,
+          ),
+          decoration: const BoxDecoration(
+            color: colorSurface,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: colorOutlineVariant,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: colorPrimary.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(Icons.file_open_rounded, color: colorPrimary, size: 22),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Select File for $toolTitle',
+                          style: const TextStyle(
+                            fontFamily: 'WixMadeforDisplay',
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: colorOnSurface,
+                          ),
+                        ),
+                        Text(
+                          promptSubtitle,
+                          style: const TextStyle(
+                            fontFamily: 'InstrumentSans',
+                            fontSize: 12,
+                            color: colorOnSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded, size: 20),
+                    onPressed: () => Navigator.pop(sheetCtx),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              // Browse Device Storage Button
+              OutlinedButton.icon(
+                onPressed: () async {
+                  Navigator.pop(sheetCtx);
+                  final pickedList = await WindowsFileDialog.pickFiles(
+                    title: 'Select File for $toolTitle',
+                  );
+                  if (pickedList.isNotEmpty) {
+                    final items = pickedList.map((p) {
+                      final f = File(p);
+                      final stat = f.statSync();
+                      final name = p.split(Platform.isWindows ? '\\' : '/').last;
+                      return FileItem(
+                        path: p,
+                        name: name,
+                        size: stat.size,
+                        modified: stat.modified,
+                      );
+                    }).toList();
+                    onExecute(items);
+                  }
+                },
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: colorPrimary,
+                  side: const BorderSide(color: colorPrimary),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                ),
+                icon: const Icon(Icons.folder_open_rounded, size: 18),
+                label: const Text('Browse Device Storage...', style: TextStyle(fontWeight: FontWeight.w700)),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'RECENT VAULT FILES',
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: colorOnSurfaceVariant),
+              ),
+              const SizedBox(height: 8),
+              Expanded(
+                child: matchingFiles.isEmpty
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(20.0),
+                          child: Text(
+                            'No matching ${extensions != null ? "(${extensions.join(', ')})" : ""} files in Vault.\nTap "Browse Device Storage" above.',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(fontSize: 12, color: colorOnSurfaceVariant),
+                          ),
+                        ),
+                      )
+                    : ListView.separated(
+                        itemCount: matchingFiles.length,
+                        separatorBuilder: (_, __) => const Divider(height: 1),
+                        itemBuilder: (ctx, idx) {
+                          final item = matchingFiles[idx];
+                          return ListTile(
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                            leading: Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: colorSurfaceContainerLow,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: const Icon(Icons.insert_drive_file_rounded, size: 20, color: colorPrimary),
+                            ),
+                            title: Text(item.name, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600), maxLines: 1),
+                            subtitle: Text('${(item.sizeBytes / (1024 * 1024)).toStringAsFixed(1)} MB', style: const TextStyle(fontSize: 11)),
+                            trailing: const Icon(Icons.arrow_forward_rounded, size: 16, color: colorPrimary),
+                            onTap: () {
+                              Navigator.pop(sheetCtx);
+                              onExecute([
+                                FileItem(
+                                  path: item.path,
+                                  name: item.name,
+                                  size: item.sizeBytes,
+                                  modified: item.lastModified,
+                                )
+                              ]);
+                            },
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
   }
 
   void _initTools() {
@@ -196,10 +401,16 @@ class _PeerLinkToolsLauncherModalState extends State<PeerLinkToolsLauncherModal>
         color: const Color(0xFF006B57),
         category: 'storage',
         categoryBadge: 'STORAGE',
-        onLaunch: (ctx) => DuplicateDiffSheet.show(
+        onLaunch: (ctx) => _selectAndLaunchTool(
           ctx,
-          leftFile: File('/storage/photo_sample_1.jpg'),
-          rightFile: File('/storage/photo_sample_1_duplicate.jpg'),
+          toolTitle: 'Duplicate Matcher',
+          promptSubtitle: 'Select a photo or document to check for hash and perceptual duplicates',
+          onExecute: (files) {
+            if (files.isNotEmpty) {
+              final f = File(files.first.path);
+              DuplicateDiffSheet.show(ctx, leftFile: f, rightFile: f);
+            }
+          },
         ),
       ),
       _ToolEntry(
@@ -220,18 +431,30 @@ class _PeerLinkToolsLauncherModalState extends State<PeerLinkToolsLauncherModal>
         color: const Color(0xFF006B57),
         category: 'storage',
         categoryBadge: 'STORAGE',
-        onLaunch: (ctx) => VideoTrimmerSheet.show(
+        onLaunch: (ctx) => _selectAndLaunchTool(
           ctx,
-          fileItem: ReceivedFileItem(
-            path: '/storage/sample_video.mp4',
-            name: 'sample_video.mp4',
-            sizeBytes: 1024 * 1024 * 35,
-            lastModified: DateTime.now(),
-            category: ReceivedFileCategory.videos,
-            extension: 'mp4',
-          ),
-          videoDuration: const Duration(minutes: 2, seconds: 15),
-          onExported: () {},
+          toolTitle: 'Video Trimmer',
+          promptSubtitle: 'Select a video file to cut keyframes & extract audio',
+          extensions: ['mp4', 'mkv', 'mov', 'webm', 'avi', '3gp'],
+          onExecute: (files) {
+            if (files.isNotEmpty) {
+              final f = files.first;
+              final ext = f.name.contains('.') ? f.name.split('.').last : 'mp4';
+              VideoTrimmerSheet.show(
+                ctx,
+                fileItem: ReceivedFileItem(
+                  path: f.path,
+                  name: f.name,
+                  sizeBytes: f.size,
+                  lastModified: f.modified,
+                  category: ReceivedFileCategory.videos,
+                  extension: ext,
+                ),
+                videoDuration: const Duration(minutes: 1),
+                onExported: () {},
+              );
+            }
+          },
         ),
       ),
       _ToolEntry(
@@ -242,28 +465,38 @@ class _PeerLinkToolsLauncherModalState extends State<PeerLinkToolsLauncherModal>
         color: const Color(0xFF006B57),
         category: 'storage',
         categoryBadge: 'STORAGE',
-        onLaunch: (ctx) => BatchRenamerModal.show(
+        onLaunch: (ctx) => _selectAndLaunchTool(
           ctx,
-          filePaths: const ['/storage/doc_1.pdf', '/storage/doc_2.pdf'],
-          onRenamed: () {},
+          toolTitle: 'Batch Renamer',
+          promptSubtitle: 'Select files to rename using pattern and regex rules',
+          allowMultiple: true,
+          onExecute: (files) {
+            if (files.isNotEmpty) {
+              BatchRenamerModal.show(
+                ctx,
+                filePaths: files.map((f) => f.path).toList(),
+                onRenamed: () {},
+              );
+            }
+          },
         ),
       ),
       _ToolEntry(
         id: 'auto_sort',
         title: 'Auto-Sort Rules Engine',
-        subtitle: 'Automated category routing & smart rule-based file organizer',
-        icon: Icons.auto_awesome_motion_rounded,
+        subtitle: 'Automated file categorization rules & smart directory sorter',
+        icon: Icons.rule_folder_rounded,
         color: const Color(0xFF006B57),
         category: 'storage',
         categoryBadge: 'STORAGE',
-        onLaunch: (ctx) => AutoSortRulesSheet.show(ctx),
+        onLaunch: (ctx) => AutoSortRulesSheet.show(ctx, onSorted: () {}),
       ),
 
-      // 3. Security & Privacy
+      // 3. Security & Cryptography
       _ToolEntry(
         id: 'burner',
         title: 'Burner Self-Destruct Viewer',
-        subtitle: 'Single-view files with real-time countdown timer & wipe on exit',
+        subtitle: 'Time-locked & read-once self-destructing file payload viewer',
         icon: Icons.local_fire_department_rounded,
         color: const Color(0xFFBA1A1A),
         category: 'security',
@@ -271,11 +504,12 @@ class _PeerLinkToolsLauncherModalState extends State<PeerLinkToolsLauncherModal>
         onLaunch: (ctx) => BurnerViewerModal.show(
           ctx,
           token: BurnerToken(
-            id: 'burner_${DateTime.now().millisecondsSinceEpoch}',
-            originalPath: 'vault/confidential_document.pdf',
-            fileName: 'confidential_document.pdf',
-            sizeBytes: 1024 * 512,
-            expiresAt: DateTime.now().add(const Duration(minutes: 10)),
+            id: 'burner-local',
+            originalPath: '',
+            fileName: 'confidential_payload.txt',
+            sizeBytes: 1024 * 1024 * 2,
+            expiresAt: DateTime.now().add(const Duration(minutes: 5)),
+            maxViews: 1,
           ),
         ),
       ),
@@ -287,9 +521,15 @@ class _PeerLinkToolsLauncherModalState extends State<PeerLinkToolsLauncherModal>
         color: const Color(0xFFBA1A1A),
         category: 'security',
         categoryBadge: 'SECURITY',
-        onLaunch: (ctx) => ExpiringBeamLinkSheet.show(
+        onLaunch: (ctx) => _selectAndLaunchTool(
           ctx,
-          filePath: 'vault/shared_contract.pdf',
+          toolTitle: 'Ephemeral Links',
+          promptSubtitle: 'Select a file to generate a self-destructing LAN beam link',
+          onExecute: (files) {
+            if (files.isNotEmpty) {
+              ExpiringBeamLinkSheet.show(ctx, filePath: files.first.path);
+            }
+          },
         ),
       ),
       _ToolEntry(
@@ -300,14 +540,16 @@ class _PeerLinkToolsLauncherModalState extends State<PeerLinkToolsLauncherModal>
         color: const Color(0xFFBA1A1A),
         category: 'security',
         categoryBadge: 'SECURITY',
-        onLaunch: (ctx) => ExifSanitizerSheet.show(
+        onLaunch: (ctx) => _selectAndLaunchTool(
           ctx,
-          FileItem(
-            path: '/storage/DCIM/Camera/IMG_GEO.jpg',
-            name: 'IMG_GEO.jpg',
-            size: 1024 * 1024 * 3,
-            modified: DateTime(2026, 11, 20),
-          ),
+          toolTitle: 'EXIF Sanitizer',
+          promptSubtitle: 'Select a photo to strip GPS coordinates, camera serials & metadata',
+          extensions: ['jpg', 'jpeg', 'png', 'dng', 'heic'],
+          onExecute: (files) {
+            if (files.isNotEmpty) {
+              ExifSanitizerSheet.show(ctx, files.first);
+            }
+          },
         ),
       ),
       _ToolEntry(
@@ -318,7 +560,16 @@ class _PeerLinkToolsLauncherModalState extends State<PeerLinkToolsLauncherModal>
         color: const Color(0xFFBA1A1A),
         category: 'security',
         categoryBadge: 'SECURITY',
-        onLaunch: (ctx) => VirusScannerSheet.show(ctx, '/storage/Download/package.zip'),
+        onLaunch: (ctx) => _selectAndLaunchTool(
+          ctx,
+          toolTitle: 'Virus Scanner',
+          promptSubtitle: 'Select a file or APK to scan against SHA-256 signatures',
+          onExecute: (files) {
+            if (files.isNotEmpty) {
+              VirusScannerSheet.show(ctx, files.first.path);
+            }
+          },
+        ),
       ),
       _ToolEntry(
         id: 'shredder',
@@ -328,14 +579,15 @@ class _PeerLinkToolsLauncherModalState extends State<PeerLinkToolsLauncherModal>
         color: const Color(0xFFBA1A1A),
         category: 'security',
         categoryBadge: 'SECURITY',
-        onLaunch: (ctx) => SecureFileShredderSheet.show(
+        onLaunch: (ctx) => _selectAndLaunchTool(
           ctx,
-          FileItem(
-            path: '/storage/sensitive_cache.tmp',
-            name: 'sensitive_cache.tmp',
-            size: 1024 * 256,
-            modified: DateTime(2026, 11, 20),
-          ),
+          toolTitle: 'Secure Shredder',
+          promptSubtitle: 'Select a file to securely zero-wipe with DoD 5220.22-M passes',
+          onExecute: (files) {
+            if (files.isNotEmpty) {
+              SecureFileShredderSheet.show(ctx, files.first);
+            }
+          },
         ),
       ),
       _ToolEntry(
@@ -413,16 +665,27 @@ class _PeerLinkToolsLauncherModalState extends State<PeerLinkToolsLauncherModal>
         color: const Color(0xFF6B4F00),
         category: 'utilities',
         categoryBadge: 'UTILITIES',
-        onLaunch: (ctx) => FileConverterSheet.show(
+        onLaunch: (ctx) => _selectAndLaunchTool(
           ctx,
-          ReceivedFileItem(
-            name: 'sample_presentation.pptx',
-            path: '/storage/sample_presentation.pptx',
-            sizeBytes: 1024 * 1024 * 4,
-            lastModified: DateTime.now(),
-            category: ReceivedFileCategory.documents,
-            extension: 'pptx',
-          ),
+          toolTitle: 'Format Converter',
+          promptSubtitle: 'Select an image, document, video or audio file to convert',
+          onExecute: (files) {
+            if (files.isNotEmpty) {
+              final f = files.first;
+              final ext = f.name.contains('.') ? f.name.split('.').last : '';
+              FileConverterSheet.show(
+                ctx,
+                ReceivedFileItem(
+                  name: f.name,
+                  path: f.path,
+                  sizeBytes: f.size,
+                  lastModified: f.modified,
+                  category: ReceivedFilesService.instance.classifyExtension(ext),
+                  extension: ext,
+                ),
+              );
+            }
+          },
         ),
       ),
       _ToolEntry(
@@ -433,7 +696,17 @@ class _PeerLinkToolsLauncherModalState extends State<PeerLinkToolsLauncherModal>
         color: const Color(0xFF6B4F00),
         category: 'utilities',
         categoryBadge: 'UTILITIES',
-        onLaunch: (ctx) => ArchiveStudioSheet.show(ctx, archivePath: 'vault/archive.zip'),
+        onLaunch: (ctx) => _selectAndLaunchTool(
+          ctx,
+          toolTitle: 'Archive Studio',
+          promptSubtitle: 'Select a ZIP, 7Z, TAR, or GZ archive to inspect & extract',
+          extensions: ['zip', 'tar', 'gz', '7z', 'rar', 'bz2'],
+          onExecute: (files) {
+            if (files.isNotEmpty) {
+              ArchiveStudioSheet.show(ctx, archivePath: files.first.path);
+            }
+          },
+        ),
       ),
       _ToolEntry(
         id: 'ilovepdf',
@@ -453,7 +726,16 @@ class _PeerLinkToolsLauncherModalState extends State<PeerLinkToolsLauncherModal>
         color: const Color(0xFF6B4F00),
         category: 'utilities',
         categoryBadge: 'UTILITIES',
-        onLaunch: (ctx) => VisualDiffComparatorSheet.show(ctx),
+        onLaunch: (ctx) => _selectAndLaunchTool(
+          ctx,
+          toolTitle: 'Visual Diff Comparator',
+          promptSubtitle: 'Select a document, code or text file to compare',
+          onExecute: (files) {
+            if (files.isNotEmpty) {
+              DuplicateDiffSheet.show(ctx, leftFile: File(files.first.path), rightFile: File(files.first.path));
+            }
+          },
+        ),
       ),
       _ToolEntry(
         id: 'tagging',
@@ -463,14 +745,15 @@ class _PeerLinkToolsLauncherModalState extends State<PeerLinkToolsLauncherModal>
         color: const Color(0xFF6B4F00),
         category: 'utilities',
         categoryBadge: 'UTILITIES',
-        onLaunch: (ctx) => FileTaggingSheet.show(
+        onLaunch: (ctx) => _selectAndLaunchTool(
           ctx,
-          FileItem(
-            path: '/storage/project_specs.pdf',
-            name: 'project_specs.pdf',
-            size: 1024 * 256,
-            modified: DateTime(2026, 11, 20),
-          ),
+          toolTitle: 'File Tagging',
+          promptSubtitle: 'Select a file to organize with color tags and taxonomy',
+          onExecute: (files) {
+            if (files.isNotEmpty) {
+              FileTaggingSheet.show(ctx, files.first);
+            }
+          },
         ),
       ),
       _ToolEntry(
@@ -558,7 +841,7 @@ class _PeerLinkToolsLauncherModalState extends State<PeerLinkToolsLauncherModal>
                         ),
                       ),
                       Text(
-                        '${_allTools.length} local offline tools & mesh capabilities',
+                        '${_allTools.length} local offline tools • zero cloud exposure',
                         style: const TextStyle(
                           fontFamily: 'InstrumentSans',
                           fontSize: 12,
@@ -569,66 +852,65 @@ class _PeerLinkToolsLauncherModalState extends State<PeerLinkToolsLauncherModal>
                   ),
                 ),
                 IconButton(
-                  icon: const Icon(Icons.close_rounded, color: colorOnSurfaceVariant),
-                  tooltip: 'Close',
+                  icon: const Icon(Icons.close_rounded, size: 22, color: colorOnSurfaceVariant),
                   onPressed: () => Navigator.of(context).pop(),
                 ),
               ],
             ),
           ),
 
-          // Search Input Bar
+          // Instant Search Bar
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 20),
             child: Container(
-              height: 42,
+              height: 44,
               decoration: BoxDecoration(
                 color: colorSurfaceContainerLowest,
-                borderRadius: BorderRadius.circular(9999),
-                border: Border.all(color: colorOutlineVariant),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: colorOutlineVariant, width: 1),
               ),
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: Row(
-                children: [
-                  const Icon(Icons.search_rounded, size: 18, color: colorOnSurfaceVariant),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: TextField(
-                      controller: _searchController,
-                      decoration: const InputDecoration(
-                        hintText: 'Search all tools (e.g., cleaner, torrent, walkie)...',
-                        hintStyle: TextStyle(fontSize: 13, color: Color(0xFF737686)),
-                        border: InputBorder.none,
-                        isDense: true,
-                        contentPadding: EdgeInsets.zero,
-                      ),
-                      style: const TextStyle(fontSize: 13, color: colorOnSurface),
-                      onChanged: (val) {
-                        setState(() {
-                          _searchQuery = val.trim();
-                        });
-                      },
-                    ),
+              child: TextField(
+                controller: _searchController,
+                textAlignVertical: TextAlignVertical.center,
+                onChanged: (val) {
+                  setState(() {
+                    _searchQuery = val.trim();
+                  });
+                },
+                decoration: InputDecoration(
+                  hintText: 'Search tools, commands, or categories...',
+                  hintStyle: const TextStyle(
+                    fontFamily: 'InstrumentSans',
+                    fontSize: 13,
+                    color: Color(0xFF737686),
                   ),
-                  if (_searchQuery.isNotEmpty)
-                    GestureDetector(
-                      onTap: () {
-                        _searchController.clear();
-                        setState(() => _searchQuery = '');
-                      },
-                      child: const Icon(Icons.cancel_rounded, size: 16, color: colorOnSurfaceVariant),
-                    ),
-                ],
+                  prefixIcon: const Icon(Icons.search_rounded, color: colorPrimary, size: 20),
+                  suffixIcon: _searchQuery.isNotEmpty
+                      ? IconButton(
+                          icon: const Icon(Icons.clear_rounded, size: 18, color: colorOnSurfaceVariant),
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() => _searchQuery = '');
+                          },
+                        )
+                      : null,
+                  border: InputBorder.none,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                ),
+                style: const TextStyle(
+                  fontFamily: 'InstrumentSans',
+                  fontSize: 13,
+                  color: colorOnSurface,
+                ),
               ),
             ),
           ),
+          const SizedBox(height: 12),
 
-          const SizedBox(height: 8),
-
-          // Category Filter Chips
+          // Category Chips Bar
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 20),
             child: Row(
               children: [
                 _buildCategoryChip('all', 'All (${_allTools.length})'),
@@ -645,18 +927,16 @@ class _PeerLinkToolsLauncherModalState extends State<PeerLinkToolsLauncherModal>
               ],
             ),
           ),
+          const SizedBox(height: 8),
 
-          const SizedBox(height: 6),
-          const Divider(height: 1, thickness: 1, color: colorOutlineVariant),
-
-          // Scrollable Tools List
-          Flexible(
+          // Tools List Organized by Category Sections
+          Expanded(
             child: filtered.isEmpty
                 ? Center(
                     child: Padding(
-                      padding: const EdgeInsets.all(32),
+                      padding: const EdgeInsets.all(32.0),
                       child: Column(
-                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Icon(Icons.search_off_rounded, size: 48, color: colorOutlineVariant),
                           const SizedBox(height: 12),
@@ -664,15 +944,15 @@ class _PeerLinkToolsLauncherModalState extends State<PeerLinkToolsLauncherModal>
                             'No matching tools found',
                             style: TextStyle(
                               fontFamily: 'WixMadeforDisplay',
-                              fontSize: 15,
+                              fontSize: 16,
                               fontWeight: FontWeight.w700,
                               color: colorOnSurface,
                             ),
                           ),
                           const SizedBox(height: 4),
-                          Text(
+                          const Text(
                             'Try a different keyword or reset the category filter',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
                               color: colorOnSurfaceVariant,
                             ),
@@ -681,21 +961,69 @@ class _PeerLinkToolsLauncherModalState extends State<PeerLinkToolsLauncherModal>
                       ),
                     ),
                   )
-                : ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-                    itemCount: filtered.length,
-                    itemBuilder: (context, index) {
-                      final tool = filtered[index];
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: _buildToolItemCard(context, tool),
-                      );
-                    },
+                : ListView(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                    children: _buildCategorizedToolSections(context, filtered),
                   ),
           ),
         ],
       ),
     );
+  }
+
+  /// Builds grouped category sections with category headers and tool cards.
+  /// Categorizes tools and displays names without category badges beside the titles.
+  List<Widget> _buildCategorizedToolSections(BuildContext context, List<_ToolEntry> filtered) {
+    final List<Widget> widgets = [];
+
+    for (final cat in _categories) {
+      final items = filtered.where((t) => t.category == cat.key).toList();
+      if (items.isEmpty) continue;
+
+      // Category Section Header (shown in All view to categorize tools)
+      if (_selectedCategory == 'all') {
+        widgets.add(
+          Padding(
+            padding: const EdgeInsets.only(top: 14, bottom: 8, left: 2),
+            child: Row(
+              children: [
+                Container(
+                  width: 4,
+                  height: 14,
+                  decoration: BoxDecoration(
+                    color: cat.color,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  '${cat.title.toUpperCase()} (${items.length})',
+                  style: const TextStyle(
+                    fontFamily: 'WixMadeforDisplay',
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.8,
+                    color: Color(0xFF424654),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+
+      // Tool Cards in Category
+      for (final tool in items) {
+        widgets.add(
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: _buildToolItemCard(context, tool),
+          ),
+        );
+      }
+    }
+
+    return widgets;
   }
 
   Widget _buildCategoryChip(String key, String label) {
@@ -729,6 +1057,7 @@ class _PeerLinkToolsLauncherModalState extends State<PeerLinkToolsLauncherModal>
     );
   }
 
+  /// Individual Tool Card: displays clean title without category badge beside the name.
   Widget _buildToolItemCard(BuildContext context, _ToolEntry tool) {
     return Material(
       color: colorSurfaceContainerLowest,
@@ -762,39 +1091,16 @@ class _PeerLinkToolsLauncherModalState extends State<PeerLinkToolsLauncherModal>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            tool.title,
-                            style: const TextStyle(
-                              fontFamily: 'WixMadeforDisplay',
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              color: colorOnSurface,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: tool.color.withOpacity(0.08),
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: Text(
-                            tool.categoryBadge,
-                            style: TextStyle(
-                              fontSize: 9,
-                              fontWeight: FontWeight.w700,
-                              color: tool.color,
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                        ),
-                      ],
+                    Text(
+                      tool.title,
+                      style: const TextStyle(
+                        fontFamily: 'WixMadeforDisplay',
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: colorOnSurface,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 3),
                     Text(

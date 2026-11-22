@@ -500,32 +500,6 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
               isDrawer: isDrawer,
             ),
 
-            // Quick P2P Share Trigger
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              child: Material(
-                color: Colors.transparent,
-                child: ListTile(
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  leading: Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEFF6FF),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Icon(Icons.share_rounded, size: 18, color: Color(0xFF2563EB)),
-                  ),
-                  title: const Text('Send / Receive', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
-                  subtitle: const Text('Direct P2P, Web Beam, Radar', style: TextStyle(fontSize: 10, color: Color(0xFF64748B))),
-                  dense: true,
-                  onTap: () {
-                    if (isDrawer) Navigator.of(context).maybePop();
-                    ContextualShareSheet.show(context);
-                  },
-                ),
-              ),
-            ),
-
             // Compatibility hooks for existing test suites
             Opacity(
               opacity: 0.001,

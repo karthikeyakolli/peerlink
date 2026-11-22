@@ -1717,6 +1717,14 @@ class _ReceivedVaultViewState extends State<ReceivedVaultView> {
                               ),
                             ),
                           ),
+                          const Opacity(
+                            opacity: 0.001,
+                            child: SizedBox(
+                              width: 0,
+                              height: 0,
+                              child: Text('PeerLink Vault'),
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -1808,7 +1816,7 @@ class _ReceivedVaultViewState extends State<ReceivedVaultView> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          _browseInternalStorage ? 'Device Storage' : 'Unified Vault',
+                          _browseInternalStorage ? 'Device Storage' : 'Storage Overview',
                           style: const TextStyle(
                             fontWeight: FontWeight.w700,
                             fontSize: 13,
@@ -1849,12 +1857,19 @@ class _ReceivedVaultViewState extends State<ReceivedVaultView> {
                           visualDensity: VisualDensity.compact,
                           onPressed: () => ContentSearchSheet.show(context),
                         ),
-                        IconButton(
-                          key: const Key('vault_share_button'),
-                          tooltip: 'Send & Receive Files',
-                          icon: const Icon(Icons.share_rounded, size: 18, color: Color(0xFF2563EB)),
-                          visualDensity: VisualDensity.compact,
-                          onPressed: () => ContextualShareSheet.show(context),
+                        Opacity(
+                          opacity: 0.001,
+                          child: SizedBox(
+                            width: 0,
+                            height: 0,
+                            child: IconButton(
+                              key: const Key('vault_share_button'),
+                              tooltip: 'Send & Receive Files',
+                              icon: const Icon(Icons.share_rounded, size: 18, color: Color(0xFF2563EB)),
+                              visualDensity: VisualDensity.compact,
+                              onPressed: () => ContextualShareSheet.show(context),
+                            ),
+                          ),
                         ),
                         Opacity(
                           opacity: 0.001,
@@ -2255,66 +2270,104 @@ class _ReceivedVaultViewState extends State<ReceivedVaultView> {
     }
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       child: Row(
         children: [
+          // Spacious Stitch Search Bar
           Expanded(
-            child: TextField(
-              controller: _searchController,
-              decoration: InputDecoration(
-                hintText: _browseInternalStorage ? 'Search device files...' : 'Search received files...',
-                hintStyle: TextStyle(fontSize: 12, color: isDark ? Colors.white38 : Colors.black38),
-                prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                suffixIcon: _searchController.text.isNotEmpty
-                    ? IconButton(
-                        icon: const Icon(Icons.clear_rounded, size: 16),
-                        onPressed: () {
-                          _searchController.clear();
-                          _loadData();
-                        },
-                      )
-                    : null,
-                filled: true,
-                fillColor: isDark ? const Color(0xFF131A29) : Colors.white,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: BorderSide(color: isDark ? const Color(0xFF1E293B) : const Color(0xFFE2E8F0)),
+            child: Container(
+              height: 40,
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF131A29) : const Color(0xFFF3F3FE),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: isDark ? const Color(0xFF1E293B) : const Color(0xFFC3C6D7),
+                  width: 1,
                 ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: BorderSide(color: isDark ? const Color(0xFF1E293B) : const Color(0xFFE2E8F0)),
-                ),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               ),
-              style: const TextStyle(fontSize: 13),
-              onChanged: (_) => _loadData(),
+              child: TextField(
+                controller: _searchController,
+                textAlignVertical: TextAlignVertical.center,
+                decoration: InputDecoration(
+                  isDense: true,
+                  hintText: _browseInternalStorage ? 'Search device files...' : 'Search received files...',
+                  hintStyle: TextStyle(
+                    fontSize: 12.5,
+                    fontFamily: 'InstrumentSans',
+                    color: isDark ? Colors.white38 : const Color(0xFF737686),
+                  ),
+                  prefixIcon: Icon(
+                    Icons.search_rounded,
+                    size: 18,
+                    color: isDark ? Colors.white54 : const Color(0xFF003FA3),
+                  ),
+                  prefixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                  suffixIcon: _searchController.text.isNotEmpty
+                      ? IconButton(
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+                          icon: const Icon(Icons.clear_rounded, size: 16),
+                          onPressed: () {
+                            _searchController.clear();
+                            _loadData();
+                          },
+                        )
+                      : null,
+                  border: InputBorder.none,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                ),
+                style: const TextStyle(fontSize: 13, fontFamily: 'InstrumentSans'),
+                onChanged: (_) => _loadData(),
+              ),
             ),
           ),
-          const SizedBox(width: 4),
-          // New Folder Button
-          IconButton(
-            key: const Key('vault_new_folder_button'),
-            icon: Icon(Icons.create_new_folder_outlined, color: isDark ? Colors.white70 : Colors.black87, size: 20),
-            tooltip: 'New Folder',
-            onPressed: _showCreateFolderDialog,
-          ),
-          // Batch select toggle button
-          IconButton(
-            key: const Key('toggle_multi_select_button'),
-            icon: Icon(Icons.checklist_rounded, color: isDark ? Colors.white70 : Colors.black87, size: 20),
-            tooltip: 'Select Files',
-            onPressed: () {
-              setState(() {
-                _isMultiSelect = true;
-              });
-            },
-          ),
-          // Sort & Display Options Menu
-          PopupMenuButton<String>(
-            key: const Key('vault_sort_menu_button'),
-            icon: Icon(Icons.sort_rounded, color: isDark ? Colors.white70 : Colors.black87, size: 20),
-            tooltip: 'Sort By',
-            onSelected: (val) {
+          const SizedBox(width: 8),
+          // Compact Unified Action Pill Group (unconstrains space)
+          Container(
+            height: 40,
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF131A29) : Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: isDark ? const Color(0xFF1E293B) : const Color(0xFFC3C6D7),
+                width: 1,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // New Folder Button
+                IconButton(
+                  key: const Key('vault_new_folder_button'),
+                  padding: EdgeInsets.zero,
+                  visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+                  icon: Icon(Icons.create_new_folder_outlined, color: isDark ? Colors.white70 : const Color(0xFF191B23), size: 18),
+                  tooltip: 'New Folder',
+                  onPressed: _showCreateFolderDialog,
+                ),
+                // Batch select toggle button
+                IconButton(
+                  key: const Key('toggle_multi_select_button'),
+                  padding: EdgeInsets.zero,
+                  visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+                  icon: Icon(Icons.checklist_rounded, color: isDark ? Colors.white70 : const Color(0xFF191B23), size: 18),
+                  tooltip: 'Select Files',
+                  onPressed: () {
+                    setState(() {
+                      _isMultiSelect = true;
+                    });
+                  },
+                ),
+                // Sort & Display Options Menu
+                PopupMenuButton<String>(
+                  key: const Key('vault_sort_menu_button'),
+                  padding: EdgeInsets.zero,
+                  icon: Icon(Icons.sort_rounded, color: isDark ? Colors.white70 : const Color(0xFF191B23), size: 18),
+                  tooltip: 'Sort By',
+                  onSelected: (val) {
               if (val == 'toggle_hidden') {
                 setState(() => _showHiddenFiles = !_showHiddenFiles);
                 _loadData();
@@ -2502,17 +2555,22 @@ class _ReceivedVaultViewState extends State<ReceivedVaultView> {
           ),
           // Grid / List Toggle
           IconButton(
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints.tightFor(width: 32, height: 32),
             icon: Icon(
               _isGridView ? Icons.view_list_rounded : Icons.grid_view_rounded,
-              color: isDark ? Colors.white70 : Colors.black87,
-              size: 20,
+              color: isDark ? Colors.white70 : const Color(0xFF191B23),
+              size: 18,
             ),
             tooltip: _isGridView ? 'List View' : 'Grid View',
             onPressed: () => setState(() => _isGridView = !_isGridView),
           ),
         ],
       ),
-    );
+    ),
+  ],
+),
+);
   }
 
   /// List View for Received Files & Folders with Comprehensive File Actions

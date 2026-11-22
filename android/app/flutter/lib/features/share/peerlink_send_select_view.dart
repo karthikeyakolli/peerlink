@@ -99,42 +99,6 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
   bool _isSearchVisible = false;
   final TextEditingController _searchController = TextEditingController();
 
-  // Baseline sample items directly matching code.html specification
-  static const List<SendSelectItem> _baselineSampleItems = [
-    SendSelectItem(
-      path: '/storage/emulated/0/DCIM/Camera/IMG_20261120_RAW.dng',
-      name: 'IMG_20261120_RAW.dng',
-      sizeMb: 28.4,
-      origin: 'Camera',
-      category: ReceivedFileCategory.photos,
-      isSample: true,
-    ),
-    SendSelectItem(
-      path: '/storage/emulated/0/Movies/Kyoto_Highlight_4K.mp4',
-      name: 'Kyoto_Highlight_4K.mp4',
-      sizeMb: 842.0,
-      origin: 'Videos',
-      category: ReceivedFileCategory.videos,
-      isSample: true,
-    ),
-    SendSelectItem(
-      path: '/storage/emulated/0/Download/Architecture_Notes_v4.pdf',
-      name: 'Architecture_Notes_v4.pdf',
-      sizeMb: 4.6,
-      origin: 'Downloads',
-      category: ReceivedFileCategory.documents,
-      isSample: true,
-    ),
-    SendSelectItem(
-      path: '/storage/emulated/0/Documents/Design_Assets_Export.zip',
-      name: 'Design_Assets_Export.zip',
-      sizeMb: 124.5,
-      origin: 'Documents',
-      category: ReceivedFileCategory.archives,
-      isSample: true,
-    ),
-  ];
-
   @override
   void initState() {
     super.initState();
@@ -249,9 +213,9 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
           } catch (_) {}
         }
 
-        // 3. Fallback only if no files were found anywhere on device (e.g. test sandbox)
-        if (loaded.isEmpty) {
-          loaded.addAll(_baselineSampleItems);
+        // 3. Only use customItems if explicitly provided by test runner
+        if (loaded.isEmpty && widget.customItems != null) {
+          loaded.addAll(widget.customItems!);
         }
 
         _items = loaded;
@@ -264,7 +228,7 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
         }
       }
     } catch (_) {
-      _items = List.of(_baselineSampleItems);
+      _items = widget.customItems != null ? List.of(widget.customItems!) : [];
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);

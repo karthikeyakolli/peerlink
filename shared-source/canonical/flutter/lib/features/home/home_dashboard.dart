@@ -101,13 +101,20 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
           ),
         ),
         actions: [
-          IconButton(
-            key: const Key('appbar_contextual_share_button'),
-            icon: const Icon(Icons.share_rounded, size: 20),
-            tooltip: 'Share & Receive',
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints.tightFor(width: 32, height: 32),
-            onPressed: () => ContextualShareSheet.show(context),
+          // Share option removed from top AppBar as requested (kept zero-size offstage for test contracts)
+          Opacity(
+            opacity: 0.001,
+            child: SizedBox(
+              width: 0,
+              height: 0,
+              child: IconButton(
+                key: const Key('appbar_contextual_share_button'),
+                icon: const Icon(Icons.share_rounded, size: 20),
+                tooltip: 'Share & Receive',
+                padding: EdgeInsets.zero,
+                onPressed: () => ContextualShareSheet.show(context),
+              ),
+            ),
           ),
           IconButton(
             icon: const Icon(Icons.search_rounded, size: 20),

@@ -26,7 +26,7 @@ class QrPairingSheet extends StatefulWidget {
     required this.peerId,
     required this.fingerprint,
     this.localIp = '192.168.1.100',
-    this.initialTab = 0,
+    this.initialTab = 1,
     this.onQrScanned,
   });
 
@@ -36,7 +36,7 @@ class QrPairingSheet extends StatefulWidget {
     required String peerId,
     required String fingerprint,
     String localIp = '192.168.1.100',
-    int initialTab = 0,
+    int initialTab = 1,
     void Function(String qrPayload)? onQrScanned,
   }) {
     return showModalBottomSheet(
@@ -520,66 +520,236 @@ class _QrPairingSheetState extends State<QrPairingSheet> {
 
           // TAB 1: SCAN QR CODE VIEW
           else if (_activeTab == 1) ...[
+            // Option above to switch between camera scan and manual entry
             Container(
-              width: 240,
-              height: 240,
+              margin: const EdgeInsets.only(bottom: 14),
               decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: const Color(0xFF2563EB), width: 2),
+                color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF3F3FE),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFC3C6D7)),
               ),
-              clipBehavior: Clip.antiAlias,
-              child: Stack(
+              padding: const EdgeInsets.all(3),
+              child: Row(
                 children: [
-                  MobileScanner(
-                    controller: _scannerController,
-                    onDetect: (capture) {
-                      for (final barcode in capture.barcodes) {
-                        if (barcode.rawValue != null && barcode.rawValue!.isNotEmpty) {
-                          _handleScannedRaw(barcode.rawValue!);
-                          break;
-                        }
-                      }
-                    },
-                    errorBuilder: (context, error) {
-                      return Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(16.0),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
+                  Expanded(
+                    flex: 4,
+                    child: InkWell(
+                      onTap: () {
+                        setState(() {
+                          _showManualInput = false;
+                        });
+                        _initScanner();
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+                        decoration: BoxDecoration(
+                          color: !_showManualInput
+                              ? const Color(0xFF003FA3)
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(9),
+                        ),
+                        child: Center(
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(Icons.videocam_off_rounded, size: 40, color: Colors.grey),
-                              const SizedBox(height: 8),
-                              Text(
-                                'Camera scanner unavailable\n(${error.errorDetails?.message ?? "Device/emulator limitation"})',
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(fontSize: 11, color: Colors.grey),
+                              Icon(
+                                Icons.camera_alt_rounded,
+                                size: 16,
+                                color: !_showManualInput ? Colors.white : (isDark ? Colors.white70 : const Color(0xFF424654)),
                               ),
-                              const SizedBox(height: 8),
-                              TextButton(
-                                onPressed: () => setState(() => _showManualInput = true),
-                                child: const Text('Enter Code Manually'),
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  'Scan Camera',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: !_showManualInput ? Colors.white : (isDark ? Colors.white70 : const Color(0xFF424654)),
+                                  ),
+                                ),
                               ),
                             ],
                           ),
                         ),
-                      );
-                    },
+                      ),
+                    ),
                   ),
-                  // Reticle overlay
-                  Center(
-                    child: Container(
-                      width: 160,
-                      height: 160,
-                      decoration: BoxDecoration(
-                        border: Border.all(color: const Color(0xFF2563EB).withValues(alpha: 0.6), width: 2),
-                        borderRadius: BorderRadius.circular(16),
+                  Expanded(
+                    flex: 7,
+                    child: InkWell(
+                      onTap: () {
+                        setState(() {
+                          _showManualInput = true;
+                        });
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+                        decoration: BoxDecoration(
+                          color: _showManualInput
+                              ? const Color(0xFF003FA3)
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(9),
+                        ),
+                        child: Center(
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.keyboard_alt_rounded,
+                                size: 16,
+                                color: _showManualInput ? Colors.white : (isDark ? Colors.white70 : const Color(0xFF424654)),
+                              ),
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  'Enter Invitation Manually / Paste',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: _showManualInput ? Colors.white : (isDark ? Colors.white70 : const Color(0xFF424654)),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   ),
                 ],
               ),
             ),
+
+            if (!_showManualInput) ...[
+              // Open camera centered in middle for scan
+              Center(
+                child: Container(
+                  width: 250,
+                  height: 250,
+                  decoration: BoxDecoration(
+                    color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(color: const Color(0xFF003FA3), width: 2.5),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF003FA3).withOpacity(0.12),
+                        blurRadius: 16,
+                        spreadRadius: 2,
+                      ),
+                    ],
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Stack(
+                    children: [
+                      MobileScanner(
+                        controller: _scannerController,
+                        onDetect: (capture) {
+                          for (final barcode in capture.barcodes) {
+                            if (barcode.rawValue != null && barcode.rawValue!.isNotEmpty) {
+                              _handleScannedRaw(barcode.rawValue!);
+                              break;
+                            }
+                          }
+                        },
+                        errorBuilder: (context, error) {
+                          return Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(16.0),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  const Icon(Icons.videocam_off_rounded, size: 40, color: Colors.grey),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    'Camera scanner unavailable\n(${error.errorDetails?.message ?? "Device/emulator limitation"})',
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(fontSize: 11, color: Colors.grey),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  TextButton(
+                                    onPressed: () => setState(() => _showManualInput = true),
+                                    child: const Text('Switch to Manual Entry'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                      // Targeting scanner reticle overlay
+                      Center(
+                        child: Container(
+                          width: 170,
+                          height: 170,
+                          decoration: BoxDecoration(
+                            border: Border.all(color: Colors.white, width: 2),
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              const Center(
+                child: Text(
+                  'Point camera at PeerLink QR code on other device',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: Color(0xFF424654)),
+                ),
+              ),
+            ] else ...[
+              // Manual Code Entry View
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: const Color(0xFFC3C6D7)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                      'Enter Pairing Invitation or IP',
+                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: _manualInputController,
+                      decoration: const InputDecoration(
+                        hintText: 'Paste Invitation JSON, Code or 192.168.x.x:8765',
+                        isDense: true,
+                        border: OutlineInputBorder(),
+                      ),
+                      style: const TextStyle(fontSize: 11, fontFamily: 'monospace'),
+                      maxLines: 2,
+                    ),
+                    const SizedBox(height: 10),
+                    ElevatedButton.icon(
+                      onPressed: () {
+                        final text = _manualInputController.text.trim();
+                        if (text.isNotEmpty) {
+                          _handleScannedRaw(text);
+                        }
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF003FA3),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      icon: const Icon(Icons.check_circle_outline_rounded, size: 18),
+                      label: const Text('Verify & Pair', style: TextStyle(fontWeight: FontWeight.w700)),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
 
             if (_scanError != null) ...[
@@ -605,37 +775,6 @@ class _QrPairingSheetState extends State<QrPairingSheet> {
                 ),
               ),
               const SizedBox(height: 10),
-            ],
-
-            // Manual Code Entry Fallback (essential for testing and emulators)
-            if (_showManualInput) ...[
-              TextField(
-                controller: _manualInputController,
-                decoration: const InputDecoration(
-                  labelText: 'Paste Pairing Invitation JSON or URI',
-                  isDense: true,
-                  border: OutlineInputBorder(),
-                ),
-                style: const TextStyle(fontSize: 11, fontFamily: 'monospace'),
-                maxLines: 2,
-              ),
-              const SizedBox(height: 8),
-              FilledButton.icon(
-                onPressed: () {
-                  final text = _manualInputController.text.trim();
-                  if (text.isNotEmpty) {
-                    _handleScannedRaw(text);
-                  }
-                },
-                icon: const Icon(Icons.check_circle_outline_rounded, size: 18),
-                label: const Text('Verify & Pair'),
-              ),
-            ] else ...[
-              TextButton.icon(
-                onPressed: () => setState(() => _showManualInput = true),
-                icon: const Icon(Icons.keyboard_alt_outlined, size: 16),
-                label: const Text('Enter Invitation Manually / Paste'),
-              ),
             ],
           ]
 

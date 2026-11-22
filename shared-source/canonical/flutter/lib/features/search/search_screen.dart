@@ -118,9 +118,6 @@ class _SearchScreenState extends State<SearchScreen> {
 
   List<SearchResultItem> _generateResults(String query) {
     final results = <SearchResultItem>[];
-    if (query.trim().isEmpty) {
-      return results;
-    }
     final q = query.toLowerCase().trim();
 
     // 1. Search configured Sync Spaces
