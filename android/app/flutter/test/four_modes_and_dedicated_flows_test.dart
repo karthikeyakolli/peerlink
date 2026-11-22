@@ -9,7 +9,6 @@ import 'package:peerlink/core/received_files_service.dart';
 import 'package:peerlink/features/files/file_manager_home_screen.dart';
 import 'package:peerlink/features/media/media_hub_flow_view.dart';
 import 'package:peerlink/features/share/share_hub_flow_view.dart';
-import 'package:peerlink/features/converter/file_converter_flow_view.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -185,33 +184,6 @@ void main() {
       // Verify radar bottom sheet appears
       expect(find.text('Waiting to Receive Files'), findsOneWidget);
       expect(find.textContaining('Visible to nearby PeerLink devices'), findsOneWidget);
-    });
-
-    testWidgets('Tapping Mode 3 switches to dedicated File Conversions & Studio Flow', (tester) async {
-      await tester.binding.setSurfaceSize(const Size(800, 1600));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: FileManagerHomeScreen(),
-        ),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
-
-      // Tap Mode 3 (File Conversions & Studio)
-      await tester.tap(find.byKey(const Key('appbar_mode_conversions')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
-
-      // Verify File Converter Studio view is active
-      expect(find.byType(FileConverterFlowView), findsOneWidget);
-      expect(find.text('Disk Space Treemap & Heatmap'), findsOneWidget);
-      expect(find.text('Security, Privacy & Split-APKs'), findsOneWidget);
-      expect(find.text('Offline Format Converter'), findsOneWidget);
-      expect(find.text('In-App Video Trimmer & Audio Extractor'), findsOneWidget);
-      expect(find.text('Checksum & Integrity Verifier'), findsOneWidget);
-      expect(find.text('Storage Junk Scrubber'), findsOneWidget);
     });
   });
 

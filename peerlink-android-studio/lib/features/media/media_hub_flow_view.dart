@@ -28,8 +28,6 @@ import '../../design_system/components/virus_scanner_sheet.dart';
 import '../../design_system/components/contextual_share_sheet.dart';
 import '../../platform/windows_file_dialog.dart';
 import '../../core/file_staging_service.dart';
-import '../../core/document_studio/document_studio.dart';
-import '../document_studio/document_page_organizer_view.dart';
 
 enum MediaHubTab { all, photos, videos, audio, documents }
 enum MediaStorageScope { device, vault, unified }
@@ -91,29 +89,6 @@ class _MediaHubFlowViewState extends State<MediaHubFlowView> {
     PeerLinkActionFeedback.showSuccess(
       context,
       message: count == 1 ? 'Staged 1 file to beam' : 'Staged $count files to beam',
-    );
-  }
-
-  void _compileSelectedPhotosToPdf() {
-    final paths = _selectedMediaPaths.toList();
-    if (paths.isEmpty) return;
-    final proj = DocumentStudioService.instance.createNewProject(title: 'Compiled Album');
-    for (int i = 0; i < paths.length; i++) {
-      proj.addPage(DocumentPage(
-        id: 'media_page_$i',
-        index: i,
-        rawImagePath: paths[i],
-      ));
-    }
-    _clearSelection();
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (ctx) => DocumentPageOrganizerView(
-          project: proj,
-          onSaved: () => _refreshData(),
-        ),
-      ),
     );
   }
 
@@ -959,20 +934,6 @@ class _MediaHubFlowViewState extends State<MediaHubFlowView> {
                     ),
                   ),
                   const Spacer(),
-                  if (allSelectedArePhotos) ...[
-                    FilledButton.tonalIcon(
-                      key: const Key('media_batch_compile_pdf_button'),
-                      onPressed: _compileSelectedPhotosToPdf,
-                      icon: const Icon(Icons.picture_as_pdf_rounded, size: 15),
-                      label: const Text('Compile PDF', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFF10B981).withValues(alpha: 0.15),
-                        foregroundColor: const Color(0xFF059669),
-                        visualDensity: VisualDensity.compact,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                  ],
                   FilledButton.icon(
                     key: const Key('media_batch_beam_button'),
                     onPressed: _beamSelectedMedia,

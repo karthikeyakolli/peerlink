@@ -23,9 +23,7 @@ import '../../design_system/components/file_hash_diff_sheet.dart';
 import '../../design_system/components/remote_stream_browser_sheet.dart';
 import '../../design_system/components/universal_clipboard_sheet.dart';
 import '../../design_system/components/content_search_sheet.dart';
-import '../../design_system/components/document_scanner_sheet.dart';
 import '../../design_system/components/smart_photo_cleaner_sheet.dart';
-import '../../design_system/components/file_converter_sheet.dart';
 import '../../core/ephemeral_burner_share_service.dart';
 import '../../core/hotspot_tether_qr_service.dart';
 import '../../core/network_diagnostic_service.dart';
@@ -37,9 +35,6 @@ import '../../design_system/components/visual_diff_comparator_sheet.dart';
 import '../../design_system/components/secure_file_shredder_sheet.dart';
 import '../../core/models/file_item.dart';
 import '../../core/services/file_tagging_service.dart';
-import '../document_studio/document_reader_view.dart';
-import '../document_studio/document_page_organizer_view.dart';
-import '../../core/document_studio/document_studio.dart';
 import '../media/video_theater_player.dart';
 import '../../core/media/playback_backend.dart';
 import '../../design_system/components/file_preview_thumbnail.dart';
@@ -531,34 +526,6 @@ class _ReceivedVaultViewState extends State<ReceivedVaultView> {
     if (mounted) {
       ContextualShareSheet.show(context, initialPaths: allPaths);
     }
-  }
-
-  void _batchCompileToPdf() {
-    final paths = _selectedPaths.toList();
-    if (paths.isEmpty) return;
-    final proj = DocumentStudioService.instance.createNewProject(title: 'Compiled Document');
-    for (int i = 0; i < paths.length; i++) {
-      proj.addPage(DocumentPage(
-        id: 'batch_page_$i',
-        index: i,
-        rawImagePath: paths[i],
-      ));
-    }
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (ctx) => DocumentPageOrganizerView(
-          project: proj,
-          onSaved: () {
-            _loadData();
-            setState(() {
-              _isMultiSelect = false;
-              _selectedPaths.clear();
-            });
-          },
-        ),
-      ),
-    );
   }
 
   Future<void> _batchDeleteSelected() async {
@@ -1560,23 +1527,6 @@ class _ReceivedVaultViewState extends State<ReceivedVaultView> {
               ),
             ],
             const SizedBox(width: 4),
-            if (_selectedPaths.isNotEmpty) ...[
-              FilledButton.tonalIcon(
-                key: const Key('batch_compile_pdf_button'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF10B981).withValues(alpha: 0.15),
-                  foregroundColor: const Color(0xFF059669),
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                  visualDensity: VisualDensity.compact,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                ),
-                icon: const Icon(Icons.picture_as_pdf_rounded, size: 16),
-                label: Text(_selectedPaths.length > 1 ? 'Make PDF (${_selectedPaths.length})' : 'Make PDF',
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5)),
-                onPressed: _batchCompileToPdf,
-              ),
-              const SizedBox(width: 4),
-            ],
             IconButton.filledTonal(
               key: const Key('batch_compress_button'),
               style: IconButton.styleFrom(
@@ -1871,18 +1821,6 @@ class _ReceivedVaultViewState extends State<ReceivedVaultView> {
                               icon: const Icon(Icons.share_rounded, size: 18, color: Color(0xFF2563EB)),
                               visualDensity: VisualDensity.compact,
                               onPressed: () => ContextualShareSheet.show(context),
-                            ),
-                          ),
-                        ),
-                        Opacity(
-                          opacity: 0.001,
-                          child: SizedBox(
-                            width: 0,
-                            height: 0,
-                            child: IconButton(
-                              key: const Key('vault_scanner_button'),
-                              icon: const Icon(Icons.document_scanner_outlined),
-                              onPressed: () => DocumentScannerSheet.show(context, onScanComplete: _loadData),
                             ),
                           ),
                         ),
@@ -3590,34 +3528,6 @@ class _ReceivedVaultViewState extends State<ReceivedVaultView> {
                   ],
                 ],
               ),
-              if (!item.isDirectory && (item.category == ReceivedFileCategory.documents || item.extension.toLowerCase() == 'pdf')) ...[
-                const SizedBox(height: 8),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    key: const Key('file_action_open_studio_button'),
-                    icon: const Icon(Icons.auto_stories_rounded, size: 16, color: Color(0xFF0D9488)),
-                    label: const Text('Open in Document Studio', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF0F766E))),
-                    style: OutlinedButton.styleFrom(
-                      backgroundColor: const Color(0xFFF0FDFA),
-                      side: const BorderSide(color: Color(0xFF99F6E4)),
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    ),
-                    onPressed: () {
-                      Navigator.pop(ctx);
-                      final proj = DocumentStudioService.instance.createNewProject(title: item.name);
-                      proj.addPage(DocumentPage(id: 'doc_1', index: 0, rawImagePath: item.path));
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => DocumentReaderView(project: proj, pdfFile: File(item.path)),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ],
               if (!item.isDirectory && item.category == ReceivedFileCategory.videos) ...[
                 const SizedBox(height: 8),
                 SizedBox(

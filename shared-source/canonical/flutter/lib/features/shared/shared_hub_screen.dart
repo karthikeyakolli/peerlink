@@ -7,7 +7,6 @@ import '../../design_system/components/resource_origin_badge.dart';
 import '../../design_system/components/contextual_share_sheet.dart';
 import '../../design_system/components/web_beam_modal.dart';
 import '../../design_system/components/hotspot_tether_qr_sheet.dart';
-import '../converter/file_converter_flow_view.dart';
 import '../media/media_hub_flow_view.dart';
 
 /// Permission access scopes for shared resources.

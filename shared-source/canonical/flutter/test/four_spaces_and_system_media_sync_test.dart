@@ -7,7 +7,6 @@ import 'package:peerlink/design_system/components/dedicated_tool_page.dart';
 import 'package:peerlink/features/files/file_manager_home_screen.dart';
 import 'package:peerlink/features/media/media_hub_flow_view.dart';
 import 'package:peerlink/features/share/share_hub_flow_view.dart';
-import 'package:peerlink/features/converter/file_converter_flow_view.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -159,15 +158,6 @@ void main() {
       expect(find.text('P2P Share & Link Space'), findsOneWidget);
       expect(find.text('Decentralized Transfer Engine, WebBeam 2.0 & Wi-Fi Direct'), findsOneWidget);
       expect(find.byType(ShareHubFlowView), findsOneWidget);
-
-      // Tap Mode 3: Conversion Studio Space
-      await tester.tap(find.byKey(const Key('appbar_mode_conversions')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
-
-      expect(find.text('Conversion Studio Space'), findsOneWidget);
-      expect(find.text('iLovePDF 23-Format Power Studio & Mobile Document Scanner'), findsOneWidget);
-      expect(find.byType(FileConverterFlowView), findsOneWidget);
     });
 
     testWidgets('FileManagerHomeScreen bottom navigation bar switches spaces', (tester) async {

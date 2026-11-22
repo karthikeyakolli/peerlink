@@ -25,15 +25,12 @@ import 'web_beam_modal.dart';
 import 'hotspot_tether_qr_sheet.dart';
 import 'lan_benchmark_sheet.dart';
 import 'split_apk_inspector_sheet.dart';
-import 'archive_studio_sheet.dart';
 import 'visual_diff_comparator_sheet.dart';
 import 'file_tagging_sheet.dart';
 import 'universal_clipboard_sheet.dart';
 import 'audio_equalizer_sheet.dart';
 import 'auto_sort_rules_sheet.dart';
 import 'safe_folder_sheet.dart';
-import 'file_converter_sheet.dart';
-import 'ilovepdf_suite_sheet.dart';
 import 'bluetooth_share_modal.dart';
 import 'bluetooth_chat_sheet.dart';
 import 'bluetooth_calling_modal.dart';
@@ -707,67 +704,6 @@ class _PeerLinkToolsLauncherModalState extends State<PeerLinkToolsLauncherModal>
       ),
 
       // 5. File Utilities & Studio
-      _ToolEntry(
-        id: 'format_converter',
-        title: 'Offline Format Converter',
-        subtitle: 'Format transformations for images, documents, audio & archives',
-        icon: Icons.transform_rounded,
-        color: const Color(0xFF6B4F00),
-        category: 'utilities',
-        categoryBadge: 'UTILITIES',
-        onLaunch: (ctx) => _selectAndLaunchTool(
-          ctx,
-          toolTitle: 'Format Converter',
-          promptSubtitle: 'Select an image, document, video or audio file to convert',
-          onExecute: (files) {
-            if (files.isNotEmpty) {
-              final f = files.first;
-              final ext = f.name.contains('.') ? f.name.split('.').last : '';
-              FileConverterSheet.show(
-                ctx,
-                ReceivedFileItem(
-                  name: f.name,
-                  path: f.path,
-                  sizeBytes: f.size,
-                  lastModified: f.modified,
-                  category: ReceivedFilesService.instance.classifyExtension(ext),
-                  extension: ext,
-                ),
-              );
-            }
-          },
-        ),
-      ),
-      _ToolEntry(
-        id: 'archive_studio',
-        title: 'Archive Studio',
-        subtitle: 'ZIP, TAR, GZ, and 7Z archive browser, extractor & compressor',
-        icon: Icons.folder_zip_rounded,
-        color: const Color(0xFF6B4F00),
-        category: 'utilities',
-        categoryBadge: 'UTILITIES',
-        onLaunch: (ctx) => _selectAndLaunchTool(
-          ctx,
-          toolTitle: 'Archive Studio',
-          promptSubtitle: 'Select a ZIP, 7Z, TAR, or GZ archive to inspect & extract',
-          extensions: ['zip', 'tar', 'gz', '7z', 'rar', 'bz2'],
-          onExecute: (files) {
-            if (files.isNotEmpty) {
-              ArchiveStudioSheet.show(ctx, archivePath: files.first.path);
-            }
-          },
-        ),
-      ),
-      _ToolEntry(
-        id: 'ilovepdf',
-        title: 'iLovePDF Power Suite',
-        subtitle: '20+ offline PDF tools: merge, split, compress, watermark, lock',
-        icon: Icons.picture_as_pdf_rounded,
-        color: const Color(0xFF6B4F00),
-        category: 'utilities',
-        categoryBadge: 'UTILITIES',
-        onLaunch: (ctx) => ILovePdfSuiteSheet.show(ctx),
-      ),
       _ToolEntry(
         id: 'visual_diff',
         title: 'Visual Diff Comparator',

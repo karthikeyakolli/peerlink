@@ -1,8 +1,6 @@
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:peerlink/core/remote_presentation_controller_service.dart';
-import 'package:peerlink/core/document_scanner_service.dart';
-import 'package:peerlink/core/file_converter_service.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -53,34 +51,6 @@ void main() {
       expect(parsed, isNotNull);
       expect(parsed!.command, PresentationCommand.mouseMove);
       expect(parsed.dx, 15.5);
-    });
-  });
-
-  group('DocumentScannerService Tests', () {
-    test('processes captured pages and compiles multi-page PDF in Vault', () async {
-      final scanner = DocumentScannerService.instance;
-      final converter = FileConverterService.instance;
-
-      // Create 2 test page image bitmaps
-      final page1File = File('${tempDir.path}/scan_page_1.bmp')
-        ..writeAsBytesSync(converter.createSolidBmp(width: 8, height: 8, red: 255, green: 255, blue: 255));
-      final page2File = File('${tempDir.path}/scan_page_2.bmp')
-        ..writeAsBytesSync(converter.createSolidBmp(width: 8, height: 8, red: 240, green: 240, blue: 240));
-
-      final resultPdf = await scanner.compileScannedPagesToPdf(
-        pageFiles: [page1File, page2File],
-        documentTitle: 'Scanned Meeting Notes',
-        destinationDir: tempDir,
-      );
-
-      expect(resultPdf.existsSync(), isTrue);
-      expect(resultPdf.path.endsWith('.pdf'), isTrue);
-      expect(resultPdf.lengthSync(), greaterThan(100));
-
-      final content = resultPdf.readAsStringSync();
-      expect(content, contains('%PDF-1.4'));
-      expect(content, contains('/Type /Pages'));
-      expect(content, contains('/Type /Catalog'));
     });
   });
 }

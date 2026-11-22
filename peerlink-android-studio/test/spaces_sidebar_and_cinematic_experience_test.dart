@@ -9,7 +9,6 @@ import 'package:peerlink/design_system/tokens/peerlink_tokens.dart';
 import 'package:peerlink/features/files/file_manager_home_screen.dart';
 import 'package:peerlink/features/media/media_hub_flow_view.dart';
 import 'package:peerlink/features/share/share_hub_flow_view.dart';
-import 'package:peerlink/features/converter/file_converter_flow_view.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -158,11 +157,6 @@ void main() {
       await tester.tap(find.byKey(const Key('sidebar_mode_share')));
       await tester.pumpAndSettle();
       expect(find.byType(ShareHubFlowView), findsOneWidget);
-
-      // Switch to Document Studio via Left Sidebar
-      await tester.tap(find.byKey(const Key('sidebar_mode_conversions')));
-      await tester.pumpAndSettle();
-      expect(find.byType(FileConverterFlowView), findsOneWidget);
 
       // Switch back to File Manager via Left Sidebar
       await tester.tap(find.byKey(const Key('sidebar_mode_filemanager')));

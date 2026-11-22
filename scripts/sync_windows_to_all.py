@@ -63,5 +63,33 @@ def sync():
 
     print(f"Sync Complete: {copied} new files copied, {updated} files updated, {identical} already identical.")
 
+    # Remove files in targets that no longer exist in source
+    deleted = 0
+    for tgt in TARGETS:
+        for d in SYNC_DIRS:
+            tgt_base = os.path.join(tgt, d)
+            if not os.path.exists(tgt_base):
+                continue
+            for root, dirs, filenames in os.walk(tgt_base, topdown=False):
+                dirs[:] = [dr for dr in dirs if dr not in EXCLUDES]
+                for fn in filenames:
+                    if fn in EXCLUDES or fn.endswith(".lock"):
+                        continue
+                    tgt_file = os.path.join(root, fn)
+                    rel_path = os.path.relpath(tgt_file, tgt)
+                    src_file = os.path.join(SOURCE, rel_path)
+                    if not os.path.exists(src_file):
+                        os.remove(tgt_file)
+                        deleted += 1
+                # Remove empty directory
+                if os.path.exists(root) and not os.listdir(root):
+                    try:
+                        os.rmdir(root)
+                    except OSError:
+                        pass
+
+    if deleted > 0:
+        print(f"Deleted {deleted} obsolete files across target trees.")
+
 if __name__ == "__main__":
     sync()

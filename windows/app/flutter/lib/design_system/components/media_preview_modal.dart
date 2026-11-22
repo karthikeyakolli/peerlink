@@ -11,16 +11,12 @@ import '../../platform/platform_capabilities.dart';
 import '../colors/peerlink_colors.dart';
 import 'file_hash_diff_sheet.dart';
 import '../../core/video_engine_controller.dart';
-import '../../core/file_converter_service.dart';
-import 'file_converter_sheet.dart';
 import '../../core/file_version_snapshot_service.dart';
 import 'version_history_modal.dart';
 import '../../core/file_stash_tray_service.dart';
 import '../../core/audio_player_service.dart';
 import 'audio_waveform_visualizer.dart';
-import 'archive_studio_sheet.dart';
 import 'apk_inspector_sheet.dart';
-import 'pdf_suite_sheet.dart';
 import 'expiring_beam_link_sheet.dart';
 import 'video_trimmer_sheet.dart';
 import 'floating_video_pip_overlay.dart';
@@ -724,27 +720,6 @@ class _MediaPreviewModalState extends State<MediaPreviewModal> {
                     ),
                     const SizedBox(width: 8),
                     OutlinedButton.icon(
-                      key: const Key('modal_convert_format_button'),
-                      icon: const Icon(Icons.transform_rounded, size: 16),
-                      label: const Text('Convert Format'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFF0F172A),
-                        side: const BorderSide(color: Color(0xFFD1D5DB)),
-                        visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      ),
-                      onPressed: () {
-                        FileConverterSheet.show(
-                          context,
-                          item,
-                          onConversionComplete: () {
-                            if (mounted) setState(() => _loadCurrentItemState());
-                          },
-                        );
-                      },
-                    ),
-                    const SizedBox(width: 8),
-                    OutlinedButton.icon(
                       key: const Key('modal_stash_button'),
                       icon: const Icon(Icons.inventory_2_outlined, size: 16),
                       label: const Text('Stash'),
@@ -774,21 +749,6 @@ class _MediaPreviewModalState extends State<MediaPreviewModal> {
                       ),
                       onPressed: () => ExpiringBeamLinkSheet.show(context, filePath: item.path),
                     ),
-                    if (item.extension.toLowerCase() == '.zip' || item.extension.toLowerCase() == '.tar') ...[
-                      const SizedBox(width: 8),
-                      OutlinedButton.icon(
-                        key: const Key('modal_archive_studio_button'),
-                        icon: const Icon(Icons.folder_zip_outlined, size: 16),
-                        label: const Text('Archive Studio'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: const Color(0xFF0F172A),
-                          side: const BorderSide(color: Color(0xFFD1D5DB)),
-                          visualDensity: VisualDensity.compact,
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                        ),
-                        onPressed: () => ArchiveStudioSheet.show(context, archivePath: item.path),
-                      ),
-                    ],
                     if (item.extension.toLowerCase() == '.apk') ...[
                       const SizedBox(width: 8),
                       OutlinedButton.icon(
@@ -802,21 +762,6 @@ class _MediaPreviewModalState extends State<MediaPreviewModal> {
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                         ),
                         onPressed: () => ApkInspectorSheet.show(context, apkPath: item.path),
-                      ),
-                    ],
-                    if (item.extension.toLowerCase() == '.pdf') ...[
-                      const SizedBox(width: 8),
-                      OutlinedButton.icon(
-                        key: const Key('modal_pdf_suite_button'),
-                        icon: const Icon(Icons.picture_as_pdf_outlined, size: 16),
-                        label: const Text('Watermark PDF'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: const Color(0xFF0F172A),
-                          side: const BorderSide(color: Color(0xFFD1D5DB)),
-                          visualDensity: VisualDensity.compact,
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                        ),
-                        onPressed: () => PdfSuiteSheet.show(context, sourceFilePath: item.path),
                       ),
                     ],
                     if (item.category == ReceivedFileCategory.audio) ...[
@@ -1444,19 +1389,6 @@ class _MediaPreviewModalState extends State<MediaPreviewModal> {
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              OutlinedButton.icon(
-                key: const Key('convert_pdf_button'),
-                onPressed: () => FileConverterSheet.show(context, item),
-                icon: const Icon(Icons.transform_rounded, size: 18),
-                label: const Text('Convert Format'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: const Color(0xFF0F172A),
-                  side: const BorderSide(color: Color(0xFFD1D5DB)),
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                 ),
               ),
             ],

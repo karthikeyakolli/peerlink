@@ -2,7 +2,6 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:peerlink/core/audio_player_service.dart';
-import 'package:peerlink/core/archive_studio_service.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -67,47 +66,6 @@ void main() {
       service.closeMiniPlayer();
       expect(service.currentTrack, isNull);
       expect(service.queue.isEmpty, isTrue);
-    });
-  });
-
-  group('Task 1 — ArchiveStudioService Suite', () {
-    test('creates archive with compression ratio telemetry and inspects in-place', () async {
-      final doc1 = File('${tempDir.path}/report.txt')..writeAsStringSync('Hello PeerLink World! ' * 50);
-      final doc2 = File('${tempDir.path}/data.csv')..writeAsStringSync('id,name,role\n1,Alice,Dev\n2,Bob,Sec\n');
-
-      final zipPath = '${tempDir.path}/output_bundle.zip';
-      final result = await ArchiveStudioService.instance.createArchiveWithTelemetry(
-        [doc1.path, doc2.path],
-        zipPath,
-        password: 'vault-password',
-      );
-
-      expect(File(result.outputPath).existsSync(), isTrue);
-      expect(result.fileCount, 2);
-      expect(result.isEncrypted, isTrue);
-      expect(result.totalOriginalBytes > 0, isTrue);
-
-      final details = await ArchiveStudioService.instance.inspectArchive(zipPath);
-      expect(details.fileCount, 2);
-      expect(details.entries.any((e) => e.name == 'report.txt'), isTrue);
-      expect(details.entries.any((e) => e.name == 'data.csv'), isTrue);
-    });
-
-    test('extracts single entry selectively without extracting entire archive', () async {
-      final fileA = File('${tempDir.path}/fileA.txt')..writeAsStringSync('Content AAAAAAAAAA');
-      final fileB = File('${tempDir.path}/fileB.txt')..writeAsStringSync('Content BBBBBBBBBB');
-
-      final zipPath = '${tempDir.path}/test_archive.zip';
-      await ArchiveStudioService.instance.createArchiveWithTelemetry([fileA.path, fileB.path], zipPath);
-
-      final extractDir = '${tempDir.path}/single_extracted';
-      final extracted = await ArchiveStudioService.instance.extractSingleEntry(zipPath, 'fileB.txt', extractDir);
-
-      expect(extracted, isNotNull);
-      expect(extracted!.existsSync(), isTrue);
-      expect(extracted.readAsStringSync(), 'Content BBBBBBBBBB');
-      // Verify fileA was NOT extracted into single_extracted
-      expect(File('$extractDir/fileA.txt').existsSync(), isFalse);
     });
   });
 }

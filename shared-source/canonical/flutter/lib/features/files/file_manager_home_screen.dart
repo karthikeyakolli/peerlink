@@ -11,7 +11,6 @@ import '../../design_system/components/contextual_share_sheet.dart';
 import '../../design_system/components/floating_audio_mini_player.dart';
 import '../../design_system/components/stash_tray_dock.dart';
 import '../../design_system/components/desktop_dropzone.dart';
-import '../converter/file_converter_flow_view.dart';
 import '../media/media_hub_flow_view.dart';
 import '../share/share_hub_flow_view.dart';
 import '../share/peerlink_send_select_view.dart';
@@ -54,7 +53,7 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
       ReceivedVaultView(key: PageStorageKey('flow_vault')),
       MediaHubFlowView(key: PageStorageKey('flow_media'), showSidebar: false),
       ShareHubFlowView(key: PageStorageKey('flow_share')),
-      FileConverterFlowView(key: PageStorageKey('flow_converter')),
+      SizedBox.shrink(key: PageStorageKey('flow_converter')),
     ];
     _canarySub = RansomwareCanaryGuard.instance.onTrip.listen((event) {
       if (mounted) RansomwareAlertModal.show(context, event);
@@ -767,8 +766,8 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
         subtitle = 'Decentralized Transfer Engine, WebBeam 2.0 & Wi-Fi Direct';
         break;
       case 3:
-        title = 'Document Studio Space';
-        subtitle = 'iLovePDF 23-Format Power Studio & Mobile Document Scanner';
+        title = 'Tools Space';
+        subtitle = 'PeerLink Utilities & Collaboration Tools';
         break;
       case 0:
       default:

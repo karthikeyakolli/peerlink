@@ -28,19 +28,6 @@ class MediaHubRoute extends PeerLinkRoute {
   const MediaHubRoute({this.initialTab = 0, this.initialMediaId});
 }
 
-class DocumentStudioRoute extends PeerLinkRoute {
-  final int initialDestination; // 0: Home, 1: All Tools, 2: Documents
-  final List<String>? initialImagePaths;
-  final String? initialPdfPath;
-  final String? targetToolId;
-  const DocumentStudioRoute({
-    this.initialDestination = 0,
-    this.initialImagePaths,
-    this.initialPdfPath,
-    this.targetToolId,
-  });
-}
-
 class ShareRoute extends PeerLinkRoute {
   final List<String> initialPaths;
   final String? targetPeerId;

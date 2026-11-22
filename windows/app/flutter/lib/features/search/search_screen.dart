@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../../core/ai_gateway_service.dart';
 import '../../core/app_settings_service.dart';
 import '../../core/device_trust_service.dart';
-import '../../core/document_studio/document_studio.dart';
 import '../../core/operation_journal_service.dart';
 import '../../core/received_files_service.dart';
 import '../../core/sync_backup_service.dart';
@@ -11,7 +10,6 @@ import '../../design_system/components/ai_proposal_card.dart';
 import '../../design_system/components/glass_container.dart';
 import '../../design_system/components/interactive_glass_card.dart';
 import '../../core/file_open_dispatcher.dart';
-import '../document_studio/document_reader_view.dart';
 
 enum ResultAvailability {
   localRetrievable,
@@ -423,38 +421,19 @@ class _SearchScreenState extends State<SearchScreen> {
                                   );
                                   return;
                                 }
-                                if (item.path.toLowerCase().endsWith('.pdf')) {
-                                  final proj = DocumentStudioService.instance.createNewProject(
-                                    title: item.filename.replaceAll(RegExp(r'\.pdf$', caseSensitive: false), ''),
-                                  );
-                                  proj.addPage(DocumentPage(
-                                    id: 'search_pg_1',
-                                    index: 0,
-                                    rawImagePath: item.path,
-                                  ));
-                                  Navigator.of(context).push(
-                                    MaterialPageRoute(
-                                      builder: (_) => DocumentReaderView(
-                                        project: proj,
-                                        pdfFile: file,
-                                      ),
-                                    ),
-                                  );
-                                } else {
-                                  final stat = file.statSync();
-                                  final ext = item.path.contains('.')
-                                      ? item.path.split('.').last.toLowerCase()
-                                      : '';
-                                  final receivedItem = ReceivedFileItem(
-                                    path: item.path,
-                                    name: item.filename,
-                                    sizeBytes: stat.size,
-                                    lastModified: stat.modified,
-                                    category: ReceivedFilesService.instance.classifyExtension(ext),
-                                    extension: ext,
-                                  );
-                                  FileOpenDispatcher.open(context, receivedItem);
-                                }
+                                final stat = file.statSync();
+                                final ext = item.path.contains('.')
+                                    ? item.path.split('.').last.toLowerCase()
+                                    : '';
+                                final receivedItem = ReceivedFileItem(
+                                  path: item.path,
+                                  name: item.filename,
+                                  sizeBytes: stat.size,
+                                  lastModified: stat.modified,
+                                  category: ReceivedFilesService.instance.classifyExtension(ext),
+                                  extension: ext,
+                                );
+                                FileOpenDispatcher.open(context, receivedItem);
                               } else if (item.availability == ResultAvailability.remoteRetrievable) {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
