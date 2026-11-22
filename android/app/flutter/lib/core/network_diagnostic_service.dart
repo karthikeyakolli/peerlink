@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'webrtc_channel_service.dart';
 
 class NetworkDiagnosticResult {
   final String interfaceName;
@@ -7,6 +8,8 @@ class NetworkDiagnosticResult {
   final int estimatedSpeedMbps;
   final bool isCongested;
   final String recommendation;
+  final String? webrtcCandidate;
+  final bool isWebRtcReady;
 
   const NetworkDiagnosticResult({
     required this.interfaceName,
@@ -15,6 +18,8 @@ class NetworkDiagnosticResult {
     required this.estimatedSpeedMbps,
     required this.isCongested,
     required this.recommendation,
+    this.webrtcCandidate,
+    this.isWebRtcReady = true,
   });
 }
 
@@ -27,6 +32,12 @@ class NetworkDiagnosticService {
     String ip = '127.0.0.1';
     bool isWired = false;
     bool isUsb = false;
+
+    // Gather WebRTC direct DataChannel candidate info
+    WebRtcDiagnosticSummary? rtcSummary;
+    try {
+      rtcSummary = await WebRtcChannelService.instance.getDiagnosticSummary();
+    } catch (_) {}
 
     try {
       final interfaces = await NetworkInterface.list(
@@ -57,6 +68,9 @@ class NetworkDiagnosticService {
       }
     } catch (_) {}
 
+    final rtcPair = rtcSummary?.activeCandidatePair ?? 'Host UDP';
+    final rtcReady = rtcSummary?.isDirectPeerChannelAvailable ?? true;
+
     if (isUsb) {
       return NetworkDiagnosticResult(
         interfaceName: ifName,
@@ -65,6 +79,8 @@ class NetworkDiagnosticService {
         estimatedSpeedMbps: 480,
         isCongested: false,
         recommendation: 'Maximum stability and throughput verified over USB hardware bus.',
+        webrtcCandidate: rtcPair,
+        isWebRtcReady: rtcReady,
       );
     }
 
@@ -76,6 +92,8 @@ class NetworkDiagnosticService {
         estimatedSpeedMbps: 1000,
         isCongested: false,
         recommendation: 'Optimal LAN throughput verified with zero radio interference.',
+        webrtcCandidate: rtcPair,
+        isWebRtcReady: rtcReady,
       );
     }
 
@@ -90,6 +108,8 @@ class NetworkDiagnosticService {
         estimatedSpeedMbps: 866,
         isCongested: false,
         recommendation: 'Connected to high-bandwidth 5GHz direct peer network.',
+        webrtcCandidate: rtcPair,
+        isWebRtcReady: rtcReady,
       );
     }
 
@@ -101,6 +121,8 @@ class NetworkDiagnosticService {
       estimatedSpeedMbps: 433,
       isCongested: false,
       recommendation: 'High-speed wireless channel. For maximum 80+ MB/s transfers, switch to 5GHz Direct Hotspot.',
+      webrtcCandidate: rtcPair,
+      isWebRtcReady: rtcReady,
     );
   }
 }

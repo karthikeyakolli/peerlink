@@ -17,6 +17,7 @@ import '../../core/file_version_snapshot_service.dart';
 import 'version_history_modal.dart';
 import '../../core/file_stash_tray_service.dart';
 import '../../core/audio_player_service.dart';
+import 'audio_waveform_visualizer.dart';
 import 'archive_studio_sheet.dart';
 import 'apk_inspector_sheet.dart';
 import 'pdf_suite_sheet.dart';
@@ -204,7 +205,7 @@ class _MediaPreviewModalState extends State<MediaPreviewModal> {
         _videoController.loadSubtitleFromFileSync(sub);
       }
     } else if (item.isAudio) {
-      // Ready for inline Android MediaPlayer or Windows default player
+      _loadAudioMetadata();
     } else if (_inspector.isPdf(ext)) {
       _loadPdfDocument();
     } else if (ext == 'xlsx' || ext == 'xls') {
@@ -232,6 +233,19 @@ class _MediaPreviewModalState extends State<MediaPreviewModal> {
       _currentIndex = target;
       _loadCurrentItemState();
     });
+  }
+
+  Future<void> _loadAudioMetadata() async {
+    try {
+      final track = await AudioPlayerService.parseAudioMetadata(_currentItem.path);
+      if (mounted && _currentItem.path == track.filePath) {
+        setState(() {
+          if (_audioDurationMs == 0 && track.duration.inMilliseconds > 0) {
+            _audioDurationMs = track.duration.inMilliseconds;
+          }
+        });
+      }
+    } catch (_) {}
   }
 
   void _loadTextPreview(String ext) {
@@ -2646,8 +2660,21 @@ class _MediaPreviewModalState extends State<MediaPreviewModal> {
             '${item.formattedSize} • Lossless Audio Track',
             style: theme.textTheme.bodySmall?.copyWith(color: const Color(0xFF64748B)),
           ),
+          const SizedBox(height: 14),
+          AudioWaveformVisualizer(
+            currentPositionMs: _audioPositionMs,
+            totalDurationMs: _audioDurationMs > 0 ? _audioDurationMs : 180000,
+            isPlaying: _isAudioPlaying,
+            seed: item.name,
+            onSeek: (pos) async {
+              setState(() => _audioPositionMs = pos);
+              if (PlatformCapabilities.isAndroid) {
+                await AndroidNodeBridge.instance.audioSeek(pos);
+              }
+            },
+          ),
           if (PlatformCapabilities.isAndroid && _audioDurationMs > 0) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
             Slider(
               value: curMs,
               min: 0,
@@ -2667,11 +2694,11 @@ class _MediaPreviewModalState extends State<MediaPreviewModal> {
                 children: [
                   Text(
                     _formatDuration(_audioPositionMs),
-                    style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                    style: const TextStyle(fontSize: 11, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
                   ),
                   Text(
                     _formatDuration(_audioDurationMs),
-                    style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                    style: const TextStyle(fontSize: 11, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
                   ),
                 ],
               ),

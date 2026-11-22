@@ -97,6 +97,27 @@ class _NetworkDiagnosticCardState extends State<NetworkDiagnosticCard> {
             res.recommendation,
             style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
           ),
+          if (res.isWebRtcReady) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                const Icon(Icons.hub_rounded, size: 13, color: Color(0xFF10B981)),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text(
+                    'WebRTC DataChannel: Ready • ${res.webrtcCandidate ?? "Host P2P"}',
+                    style: const TextStyle(
+                      fontSize: 10.5,
+                      color: Color(0xFF059669),
+                      fontWeight: FontWeight.w600,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );

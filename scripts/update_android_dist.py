@@ -3,20 +3,12 @@ import shutil
 import hashlib
 import re
 
-APK_SRC = r"android\app\flutter\build\app\outputs\flutter-apk\app-release.apk"
 DIST_DIR = "dist_share"
-APK_TARGETS = [
-    os.path.join(DIST_DIR, "app-release.apk"),
-    os.path.join(DIST_DIR, "peerlink-android-1.0.0-rc1.apk"),
-    os.path.join(DIST_DIR, "peerlink-android-release.apk"),
-    os.path.join(DIST_DIR, "peerlink-universal-release.apk"),
-]
+UNIVERSAL_SRC = r"android\app\flutter\build\app\outputs\flutter-apk\app-release.apk"
+ARM64_SRC = r"android\app\flutter\build\app\outputs\flutter-apk\app-arm64-v8a-release.apk"
+ARMV7_SRC = r"android\app\flutter\build\app\outputs\flutter-apk\app-armeabi-v7a-release.apk"
+X86_64_SRC = r"android\app\flutter\build\app\outputs\flutter-apk\app-x86_64-release.apk"
 
-if not os.path.exists(APK_SRC):
-    print(f"Error: {APK_SRC} does not exist!")
-    exit(1)
-
-# Calculate SHA256
 def sha256_file(filepath):
     h = hashlib.sha256()
     with open(filepath, 'rb') as f:
@@ -24,37 +16,78 @@ def sha256_file(filepath):
             h.update(chunk)
     return h.hexdigest()
 
-apk_hash = sha256_file(APK_SRC)
-apk_size_bytes = os.path.getsize(APK_SRC)
-apk_size_mb = apk_size_bytes / (1024 * 1024)
+# 1. Process ARM64-v8a APK (Optimized for modern Android devices)
+arm64_info = None
+if os.path.exists(ARM64_SRC):
+    arm64_hash = sha256_file(ARM64_SRC)
+    arm64_bytes = os.path.getsize(ARM64_SRC)
+    arm64_mb = arm64_bytes / (1024 * 1024)
+    arm64_info = {
+        'hash': arm64_hash,
+        'bytes': arm64_bytes,
+        'mb': arm64_mb,
+    }
+    print(f"ARM64-v8a APK Size: {arm64_mb:.1f} MB ({arm64_bytes} bytes)")
+    print(f"ARM64-v8a SHA256: {arm64_hash}")
+    shutil.copy2(ARM64_SRC, os.path.join(DIST_DIR, "app-arm64-v8a-release.apk"))
+    shutil.copy2(ARM64_SRC, os.path.join(DIST_DIR, "peerlink-arm64-v8a-release.apk"))
 
-print(f"APK Size: {apk_size_mb:.1f} MB ({apk_size_bytes} bytes)")
-print(f"APK SHA256: {apk_hash}")
+# 2. Process Universal APK
+universal_info = None
+if os.path.exists(UNIVERSAL_SRC):
+    uni_hash = sha256_file(UNIVERSAL_SRC)
+    uni_bytes = os.path.getsize(UNIVERSAL_SRC)
+    uni_mb = uni_bytes / (1024 * 1024)
+    universal_info = {
+        'hash': uni_hash,
+        'bytes': uni_bytes,
+        'mb': uni_mb,
+    }
+    print(f"Universal APK Size: {uni_mb:.1f} MB ({uni_bytes} bytes)")
+    print(f"Universal SHA256: {uni_hash}")
+    for target_name in ["app-release.apk", "peerlink-android-1.0.0-rc1.apk", "peerlink-android-release.apk", "peerlink-universal-release.apk"]:
+        shutil.copy2(UNIVERSAL_SRC, os.path.join(DIST_DIR, target_name))
 
-for target in APK_TARGETS:
-    shutil.copy2(APK_SRC, target)
-    print(f"Copied to {target}")
-
-# Update dist_share/index.html
+# 3. Update dist_share/index.html with fresh cards
 index_path = os.path.join(DIST_DIR, "index.html")
-if os.path.exists(index_path):
+if os.path.exists(index_path) and (arm64_info or universal_info):
     with open(index_path, "r", encoding="utf-8") as f:
         html = f.read()
 
-    # Update Android card metadata and download link
-    html = re.sub(r'<span class="file-meta">[\d\.]+ MB • APK RELEASE</span>',
-                  f'<span class="file-meta">{apk_size_mb:.1f} MB • APK RELEASE</span>', html)
-    html = re.sub(r'href="/app-release\.apk\?v=[^"]*"',
-                  r'href="/app-release.apk?v=20261122_unified_radar_nodrawer"', html)
-    html = re.sub(r'Download Android APK — Latest Release \([\d\.]+ MB\)',
-                  f'Download Android APK — Latest Release ({apk_size_mb:.1f} MB)', html)
+    if arm64_info:
+        html = re.sub(
+            r'id="arm64-size">[\d\.]+ MB',
+            f'id="arm64-size">{arm64_info["mb"]:.1f} MB',
+            html
+        )
+        html = re.sub(
+            r'id="arm64-btn">Download Android APK — Recommended \(ARM64\) \([\d\.]+ MB\)',
+            f'id="arm64-btn">Download Android APK — Recommended (ARM64) ({arm64_info["mb"]:.1f} MB)',
+            html
+        )
+        html = re.sub(
+            r'id="arm64-hash">([a-f0-9]{64})<',
+            f'id="arm64-hash">{arm64_info["hash"]}<',
+            html
+        )
 
-    # Replace Android card SHA-256 (the first hash in the page)
-    hashes = list(re.finditer(r'SHA-256:\s*<code>([a-f0-9]{64})</code>', html))
-    if len(hashes) >= 1:
-        start, end = hashes[0].span(1)
-        html = html[:start] + apk_hash + html[end:]
+    if universal_info:
+        html = re.sub(
+            r'id="universal-size">[\d\.]+ MB',
+            f'id="universal-size">{universal_info["mb"]:.1f} MB',
+            html
+        )
+        html = re.sub(
+            r'id="universal-btn">Download Universal APK \([\d\.]+ MB\)',
+            f'id="universal-btn">Download Universal APK ({universal_info["mb"]:.1f} MB)',
+            html
+        )
+        html = re.sub(
+            r'id="universal-hash">([a-f0-9]{64})<',
+            f'id="universal-hash">{universal_info["hash"]}<',
+            html
+        )
 
     with open(index_path, "w", encoding="utf-8") as f:
         f.write(html)
-    print("Updated dist_share/index.html with fresh Android APK metadata.")
+    print("Updated dist_share/index.html with fresh split and universal metadata.")
