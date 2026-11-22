@@ -76,10 +76,12 @@ class ReceivedFileItem {
 
   bool get isFolder => isDirectory;
   bool get isImage => category == ReceivedFileCategory.photos;
+  bool get isPhoto => isImage;
   bool get isVideo => category == ReceivedFileCategory.videos;
   bool get isAudio => category == ReceivedFileCategory.audio;
   bool get isDocument => category == ReceivedFileCategory.documents;
   bool get isApp => category == ReceivedFileCategory.apps;
+  bool get isApk => isApp || extension.toLowerCase() == 'apk';
   bool get isArchive => category == ReceivedFileCategory.archives;
 }
 

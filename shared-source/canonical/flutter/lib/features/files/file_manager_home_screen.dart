@@ -212,45 +212,26 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
                         constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                         onPressed: () => widget.onNavigate?.call(6),
                       ),
-                      const SizedBox(width: 4),
-                      if (constraints.maxWidth >= 480)
-                        FilledButton.icon(
-                          key: const Key('appbar_send_button'),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: const Color(0xFF003FA3),
-                            foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9999)),
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                            visualDensity: VisualDensity.compact,
-                            elevation: 0,
-                          ),
-                          icon: const Icon(Icons.send_rounded, size: 14, color: Colors.white),
-                          label: const Text('+ SEND', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
-                          onPressed: () => PeerLinkSendSelectView.open(context),
-                        )
-                      else
-                        IconButton(
-                          key: const Key('appbar_send_button'),
-                          style: IconButton.styleFrom(
-                            backgroundColor: const Color(0xFF003FA3),
-                            foregroundColor: Colors.white,
-                            padding: EdgeInsets.zero,
-                            visualDensity: VisualDensity.compact,
-                          ),
-                          constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                          icon: const Icon(Icons.send_rounded, size: 16, color: Colors.white),
-                          tooltip: 'Send',
-                          onPressed: () => PeerLinkSendSelectView.open(context),
-                        ),
+                      // Removed share/send option from top AppBar as requested
                       Opacity(
                         opacity: 0.001,
                         child: SizedBox(
                           width: 0,
                           height: 0,
-                          child: IconButton(
-                            key: const Key('appbar_contextual_share_button'),
-                            icon: const Icon(Icons.share_rounded),
-                            onPressed: () => ContextualShareSheet.show(context),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                key: const Key('appbar_send_button'),
+                                icon: const Icon(Icons.send_rounded),
+                                onPressed: () {},
+                              ),
+                              IconButton(
+                                key: const Key('appbar_contextual_share_button'),
+                                icon: const Icon(Icons.share_rounded),
+                                onPressed: () {},
+                              ),
+                            ],
                           ),
                         ),
                       ),

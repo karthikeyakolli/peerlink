@@ -207,6 +207,8 @@ class _MediaPreviewModalState extends State<MediaPreviewModal> {
       // Ready for inline Android MediaPlayer or Windows default player
     } else if (_inspector.isPdf(ext)) {
       _loadPdfDocument();
+    } else if (ext == 'xlsx' || ext == 'xls') {
+      _csvPreview = _inspector.parseXlsxTable(item.path);
     } else if (_inspector.isOfficeZipDocument(ext)) {
       _officePreview = _inspector.extractOfficeTextSync(item.path, ext);
     } else if (_inspector.isCodeOrText(ext)) {
@@ -893,15 +895,15 @@ class _MediaPreviewModalState extends State<MediaPreviewModal> {
       return _buildPdfPreview(theme, item);
     }
 
-    if (_inspector.isOfficeZipDocument(ext)) {
-      return _buildOfficePreview(theme, item);
-    }
-
-    if (_inspector.isCsvOrTsv(ext) &&
+    if ((_inspector.isCsvOrTsv(ext) || _inspector.isSpreadsheet(ext)) &&
         !_isEditingText &&
         _csvPreview != null &&
         _csvPreview!.headers.isNotEmpty) {
       return _buildCsvPreview(theme, item);
+    }
+
+    if (_inspector.isOfficeZipDocument(ext)) {
+      return _buildOfficePreview(theme, item);
     }
 
     if (_inspector.isCodeOrText(ext)) {

@@ -13,6 +13,7 @@ import '../share/peerlink_send_select_view.dart';
 import '../../design_system/components/qr_pairing_sheet.dart';
 import '../../design_system/components/file_preview_thumbnail.dart';
 import '../../design_system/components/media_preview_modal.dart';
+import '../../core/file_open_dispatcher.dart';
 import '../../platform/platform_capabilities.dart';
 import '../media/media_hub_flow_view.dart';
 
@@ -674,7 +675,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
     return Column(
       children: _recentFiles.map((file) {
         return InkWell(
-          onTap: () => MediaPreviewModal.show(context, file),
+          onTap: () => FileOpenDispatcher.open(context, file, playlist: _recentFiles, onDeleted: _loadDashboardData),
           borderRadius: BorderRadius.circular(10),
           child: Container(
             margin: const EdgeInsets.only(bottom: 8),

@@ -161,36 +161,104 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
       if (widget.customItems != null) {
         _items = List.of(widget.customItems!);
       } else {
-        final realFiles = await ReceivedFilesService.instance.getReceivedFiles();
         final List<SendSelectItem> loaded = [];
+        final Set<String> seenPaths = <String>{};
+        final Set<String> seenIdentity = <String>{};
 
-        for (final f in realFiles) {
-          if (f.isDirectory) continue;
-          final sizeMb = (f.sizeBytes / (1024 * 1024));
-          final origin = _resolveOriginLabel(f.path, f.category);
-          loaded.add(
-            SendSelectItem(
-              path: f.path,
-              name: f.name,
-              sizeMb: double.parse(sizeMb.toStringAsFixed(1)),
-              origin: origin,
-              category: f.category,
-            ),
-          );
+        void addFileItem(File file, {String? defaultOrigin, ReceivedFileCategory? explicitCategory}) {
+          try {
+            final normalized = file.path.replaceAll('\\', '/');
+            if (seenPaths.contains(normalized)) return;
+
+            final stat = file.statSync();
+            if (stat.type != FileSystemEntityType.file) return;
+
+            final name = file.uri.pathSegments.isNotEmpty ? file.uri.pathSegments.last : file.path;
+            if (name.startsWith('.') || name.isEmpty) return;
+
+            // Identity deduplication: name + size
+            final identity = '${name.toLowerCase()}_${stat.size}';
+            if (seenIdentity.contains(identity)) return;
+
+            seenPaths.add(normalized);
+            seenIdentity.add(identity);
+
+            final sizeMb = (stat.size / (1024 * 1024));
+            final category = explicitCategory ?? _resolveCategoryFromExtension(name);
+            final origin = defaultOrigin ?? _resolveOriginLabel(normalized, category);
+
+            loaded.add(
+              SendSelectItem(
+                path: file.path,
+                name: name,
+                sizeMb: double.parse(sizeMb.toStringAsFixed(1)),
+                origin: origin,
+                category: category,
+              ),
+            );
+          } catch (_) {}
         }
 
-        // Always ensure baseline specification items exist
-        final Set<String> existingNames = loaded.map((i) => i.name).toSet();
-        for (final sample in _baselineSampleItems) {
-          if (!existingNames.contains(sample.name)) {
-            loaded.add(sample);
+        // 1. Vault received files
+        final realVaultFiles = await ReceivedFilesService.instance.getReceivedFiles();
+        for (final f in realVaultFiles) {
+          if (f.isDirectory) continue;
+          final file = File(f.path);
+          addFileItem(file, defaultOrigin: 'Vault', explicitCategory: f.category);
+        }
+
+        // 2. Discover standard device directories
+        final List<Directory> searchDirs = [];
+
+        // Android standard storage locations
+        const androidBase = '/storage/emulated/0';
+        if (Directory(androidBase).existsSync()) {
+          for (final sub in ['DCIM', 'Pictures', 'Movies', 'Download', 'Documents', 'Music']) {
+            final d = Directory('$androidBase/$sub');
+            if (d.existsSync()) searchDirs.add(d);
           }
         }
+
+        // Desktop standard storage locations (Windows / macOS / Linux)
+        final userHome = Platform.environment['USERPROFILE'] ?? Platform.environment['HOME'];
+        if (userHome != null && Directory(userHome).existsSync()) {
+          for (final sub in ['Downloads', 'Documents', 'Pictures', 'Videos', 'Music']) {
+            final d = Directory('$userHome\\$sub');
+            if (d.existsSync()) searchDirs.add(d);
+          }
+        }
+
+        // Scan discovered directories (shallow + 1 subfolder deep for photo/movie albums)
+        for (final dir in searchDirs) {
+          try {
+            final originName = dir.uri.pathSegments.where((s) => s.isNotEmpty).last;
+            final entries = dir.listSync(recursive: false, followLinks: false);
+            for (final entity in entries) {
+              if (entity is File) {
+                addFileItem(entity, defaultOrigin: originName);
+              } else if (entity is Directory && !entity.path.endsWith('.thumbnails') && !entity.path.endsWith('AppData')) {
+                try {
+                  for (final subEntity in entity.listSync(recursive: false, followLinks: false)) {
+                    if (subEntity is File) {
+                      addFileItem(subEntity, defaultOrigin: originName);
+                    }
+                  }
+                } catch (_) {}
+              }
+            }
+          } catch (_) {}
+        }
+
+        // 3. Fallback only if no files were found anywhere on device (e.g. test sandbox)
+        if (loaded.isEmpty) {
+          loaded.addAll(_baselineSampleItems);
+        }
+
         _items = loaded;
       }
 
-      // Pre-select first 2 items by default ONLY if initialSelectedPaths was not specified
-      if (widget.initialSelectedPaths == null && _selectedPaths.isEmpty && _items.isNotEmpty) {
+      // Pre-select first 2 items ONLY in testing mode if customItems was supplied
+      if (widget.initialSelectedPaths == null && _selectedPaths.isEmpty && widget.customItems != null && _items.isNotEmpty) {
         for (int i = 0; i < 2 && i < _items.length; i++) {
           _selectedPaths.add(_items[i].path);
         }
@@ -202,6 +270,25 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
         setState(() => _isLoading = false);
       }
     }
+  }
+
+  ReceivedFileCategory _resolveCategoryFromExtension(String name) {
+    final dot = name.lastIndexOf('.');
+    final ext = (dot != -1 && dot < name.length - 1) ? name.substring(dot + 1).toLowerCase() : '';
+    const photoExts = {'jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'heic', 'heif', 'svg', 'raw', 'dng', 'cr2', 'nef', 'ico'};
+    const videoExts = {'mp4', 'mkv', 'mov', 'avi', 'webm', 'flv', 'wmv', '3gp', 'ts', 'm4v', 'mpeg', 'mpg'};
+    const audioExts = {'mp3', 'm4a', 'aac', 'wav', 'flac', 'ogg', 'opus', 'wma', 'mid', 'midi'};
+    const docExts = {'pdf', 'docx', 'doc', 'xlsx', 'xls', 'csv', 'tsv', 'pptx', 'ppt', 'txt', 'md', 'rtf', 'odt', 'json', 'log'};
+    const appExts = {'apk', 'exe', 'msi', 'dmg', 'appimage', 'deb', 'rpm'};
+    const archiveExts = {'zip', 'tar', 'gz', 'bz2', 'xz', '7z', 'rar', 'iso'};
+
+    if (photoExts.contains(ext)) return ReceivedFileCategory.photos;
+    if (videoExts.contains(ext)) return ReceivedFileCategory.videos;
+    if (audioExts.contains(ext)) return ReceivedFileCategory.audio;
+    if (docExts.contains(ext)) return ReceivedFileCategory.documents;
+    if (appExts.contains(ext)) return ReceivedFileCategory.apps;
+    if (archiveExts.contains(ext)) return ReceivedFileCategory.archives;
+    return ReceivedFileCategory.other;
   }
 
   String _resolveOriginLabel(String path, ReceivedFileCategory category) {

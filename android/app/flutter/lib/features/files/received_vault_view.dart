@@ -45,6 +45,7 @@ import '../../core/media/playback_backend.dart';
 import '../../design_system/components/file_preview_thumbnail.dart';
 import '../../design_system/components/send_receive_hero.dart';
 import '../../design_system/components/qr_pairing_sheet.dart';
+import '../../core/file_open_dispatcher.dart';
 import '../share/peerlink_send_select_view.dart';
 
 class _FolderTabState {
@@ -3058,17 +3059,18 @@ class _ReceivedVaultViewState extends State<ReceivedVaultView> {
     }
   }
 
-  /// Opens MediaPreviewModal with the current folder's non-directory playlist so users
-  /// can swipe or tap Next/Prev seamlessly across photos, videos, audio, and documents.
+  /// Opens files directly via FileOpenDispatcher:
+  /// - Videos: Direct in-app hardware theater playback.
+  /// - Images: Direct in-app full matrix pinch-to-zoom viewer.
+  /// - APKs: Clean install prompt ("Do you want to install [name]?").
+  /// - Documents & Spreadsheets (PDF, XLSX, CSV, DOCX, TXT, etc.): Universal Rich Document Viewer.
   void _openFilePreview(ReceivedFileItem file, {bool openInEditMode = false}) {
     final playlist = _files.where((f) => !f.isDirectory).toList();
-    final idx = playlist.indexWhere((f) => f.path == file.path);
-    MediaPreviewModal.show(
+    FileOpenDispatcher.open(
       context,
       file,
-      onDeleted: _loadData,
       playlist: playlist.length > 1 ? playlist : null,
-      initialIndex: idx >= 0 ? idx : 0,
+      onDeleted: _loadData,
       openInEditMode: openInEditMode,
     );
   }
