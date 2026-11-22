@@ -53,6 +53,8 @@ class ContextualShareSheet extends StatefulWidget {
     final devices = DeviceTrustService.instance.devices;
     if (PlatformCapabilities.isAndroid) {
       AndroidNodeBridge.instance.refreshDiscovery();
+      // Proactively ask for required hardware access when entering receive mode
+      AndroidNodeBridge.instance.requestPermissions(['nearby', 'camera', 'notifications']);
     }
     showModalBottomSheet(
       context: context,
@@ -62,9 +64,9 @@ class ContextualShareSheet extends StatefulWidget {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) => SizedBox(
-        height: MediaQuery.of(ctx).size.height * 0.72,
+        height: MediaQuery.of(ctx).size.height * 0.82,
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12),
+          padding: const EdgeInsets.only(top: 12),
           child: Column(
             children: [
               Container(
@@ -85,7 +87,7 @@ class ContextualShareSheet extends StatefulWidget {
                 ),
               ),
               const Text(
-                'Visible to nearby PeerLink devices on Wi-Fi',
+                'Visible to nearby PeerLink devices • Broadcasting on radar',
                 style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
               ),
               const SizedBox(height: 8),
@@ -119,17 +121,46 @@ class ContextualShareSheet extends StatefulWidget {
                                 ))
                             .toList();
 
+                    final localId = NodeIpcClient.instance.currentState.peerId ?? 'peer_local';
+                    final localFp = DeviceTrustService.instance.getLocalFingerprint(localId);
+
                     return RadarSonarView(
+                      isReceiving: true,
                       localDeviceName: PlatformCapabilities.isAndroid ? 'This Phone' : 'This PC',
                       discoveredPeers: peerInfos,
                       onPeerSelected: (_) {},
-                      onQrScanPressed: () {
+                      onQrScanPressed: () async {
+                        if (PlatformCapabilities.isAndroid) {
+                          await AndroidNodeBridge.instance.requestPermissions(['camera', 'nearby', 'notifications']);
+                        }
+                        if (context.mounted) {
+                          QrPairingSheet.show(
+                            context,
+                            deviceName: PlatformCapabilities.isAndroid ? 'Android Peer' : 'Desktop PC',
+                            peerId: localId,
+                            fingerprint: localFp,
+                            initialTab: 1,
+                          );
+                        }
+                      },
+                      onShowMyQrPressed: () {
                         QrPairingSheet.show(
                           context,
                           deviceName: PlatformCapabilities.isAndroid ? 'Android Peer' : 'Desktop PC',
-                          peerId: NodeIpcClient.instance.currentState.peerId ?? 'peer_local',
-                          fingerprint: DeviceTrustService.instance.getLocalFingerprint('peer_local'),
+                          peerId: localId,
+                          fingerprint: localFp,
+                          initialTab: 0,
                         );
+                      },
+                      onAddManualEndpoint: (ip, port, name) async {
+                        if (PlatformCapabilities.isAndroid) {
+                          await AndroidNodeBridge.instance.addManualPeer(
+                            peerId: 'manual-$ip',
+                            name: name,
+                            host: ip,
+                            port: port,
+                          );
+                        }
                       },
                     );
                   },

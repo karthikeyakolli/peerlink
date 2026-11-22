@@ -23,6 +23,7 @@ import '../../platform/platform_capabilities.dart';
 import '../../design_system/components/media_category_sheet.dart';
 import '../../core/transfer/transfer_progress_model.dart' show TransferProgressModel;
 import '../../core/file_staging_service.dart';
+import '../../design_system/components/contextual_share_sheet.dart';
 import '../../design_system/components/quick_text_share_modal.dart';
 import '../../core/error_message_simplifier.dart';
 import '../../design_system/components/app_sharing_sheet.dart';
@@ -1335,143 +1336,7 @@ class _FilesScreenState extends State<FilesScreen> {
   }
 
   void _showReceiveModal(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final devices = DeviceTrustService.instance.devices;
-    final localFingerprint = DeviceTrustService.instance.getLocalFingerprint(
-      _localAndroidPeerId ?? _client.currentState.peerId ?? 'peer_local',
-    );
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: isDark ? const Color(0xFF0F172A) : Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      builder: (ctx) => SizedBox(
-        height: MediaQuery.of(ctx).size.height * 0.72,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12.0),
-          child: Column(
-            children: [
-              Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: isDark ? Colors.white24 : Colors.black12,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Waiting to Receive',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              Text(
-                'Your device is visible to senders on local network',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Expanded(
-                child: StreamBuilder<List<DiscoveredPeer>>(
-                  stream: AndroidNodeBridge.instance.discoveredPeersStream,
-                  initialData: AndroidNodeBridge.instance.activeDiscoveredPeers,
-                  builder: (context, snapshot) {
-                    final livePeers = snapshot.data ?? [];
-                    final List<RadarPeerInfo> peerInfos;
-                    if (PlatformCapabilities.isAndroid) {
-                      peerInfos = livePeers.map((p) {
-                        final isTrusted = DeviceTrustService.instance.devices
-                            .any((d) => d.id == p.peerId);
-                        return RadarPeerInfo(
-                          id: p.peerId,
-                          name: p.name.isNotEmpty ? p.name : p.peerId,
-                          deviceType: p.technology.contains('WIFI_DIRECT') ? 'phone' : 'desktop',
-                          isTrusted: isTrusted,
-                          ip: p.host,
-                          technology: p.technology,
-                          routeCount: p.routes.isNotEmpty ? p.routes.length : 1,
-                        );
-                      }).toList();
-                    } else {
-                      peerInfos = devices.map((d) => RadarPeerInfo(
-                        id: d.id,
-                        name: d.name,
-                        deviceType: d.deviceType,
-                        isTrusted: d.trustLevel == DeviceTrustLevel.trustedPeer,
-                        ip: '127.0.0.1',
-                        technology: 'Configured',
-                        routeCount: 1,
-                      )).toList();
-                    }
-
-                    return RadarSonarView(
-                      localDeviceName: PlatformCapabilities.isAndroid ? 'Android Peer' : 'Desktop PC',
-                      discoveredPeers: peerInfos,
-                      onAddManualEndpoint: (ip, port, name) async {
-                        final peerId = 'manual_${ip.replaceAll('.', '_')}';
-                        final effectiveName = name.isNotEmpty ? name : 'Manual Endpoint ($ip)';
-                        DeviceTrustService.instance.pairDevice(
-                          PairedDevice(
-                            id: peerId,
-                            name: effectiveName,
-                            deviceType: 'Manual',
-                            fingerprint: DeviceTrustService.instance.getLocalFingerprint(peerId),
-                            trustLevel: DeviceTrustLevel.trustedPeer,
-                            isOnline: true,
-                            lastSeen: 'Direct IP Route ($ip:$port)',
-                          ),
-                        );
-                        if (PlatformCapabilities.isAndroid) {
-                          await AndroidNodeBridge.instance.addManualPeer(
-                            peerId: peerId,
-                            name: effectiveName,
-                            host: ip,
-                            port: port,
-                          );
-                          await AndroidNodeBridge.instance.addTrustedPeer(
-                            peerId: peerId,
-                            fingerprint: DeviceTrustService.instance.getLocalFingerprint(peerId),
-                            name: effectiveName,
-                            host: ip,
-                            port: port,
-                          );
-                        }
-                      },
-                      onPeerSelected: (peer) {
-                        Navigator.pop(ctx);
-                        setState(() {
-                          _targetPeerController.text = peer.id;
-                        });
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text('Connected with ${peer.name}'),
-                            backgroundColor: const Color(0xFF10B981),
-                          ),
-                        );
-                      },
-                      onQrScanPressed: () {
-                        QrPairingSheet.show(
-                          context,
-                          deviceName: PlatformCapabilities.isAndroid ? 'Android Peer' : 'Desktop PC',
-                          peerId: _localAndroidPeerId ?? _client.currentState.peerId ?? 'peer_local',
-                          fingerprint: _localAndroidFingerprint ?? localFingerprint,
-                        );
-                      },
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+    ContextualShareSheet.showReceiveRadar(context);
   }
 
   void _openRadarPicker() {

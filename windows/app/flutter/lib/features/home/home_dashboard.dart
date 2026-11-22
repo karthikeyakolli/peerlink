@@ -161,12 +161,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                         children: [
                           SendReceiveHero(
                             onSendPressed: () => PeerLinkSendSelectView.open(context),
-                            onReceivePressed: () => QrPairingSheet.show(
-                              context,
-                              deviceName: 'PeerLink Node',
-                              peerId: 'peer-node-local',
-                              fingerprint: 'SHA256:LOCAL',
-                            ),
+                            onReceivePressed: () => ContextualShareSheet.showReceiveRadar(context),
                             isNodeOnline: true,
                           ),
                           const SizedBox(height: 16),
@@ -204,12 +199,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                 children: [
                   SendReceiveHero(
                     onSendPressed: () => PeerLinkSendSelectView.open(context),
-                    onReceivePressed: () => QrPairingSheet.show(
-                      context,
-                      deviceName: 'PeerLink Node',
-                      peerId: 'peer-node-local',
-                      fingerprint: 'SHA256:LOCAL',
-                    ),
+                    onReceivePressed: () => ContextualShareSheet.showReceiveRadar(context),
                     isNodeOnline: true,
                   ),
                   const SizedBox(height: 16),
@@ -451,12 +441,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
           icon: Icons.call_received_rounded,
           label: 'Receive',
           color: const Color(0xFF16A34A),
-          onTap: () => QrPairingSheet.show(
-            context,
-            deviceName: 'PeerLink Node',
-            peerId: 'peer-node-local',
-            fingerprint: 'SHA256:LOCAL',
-          ),
+          onTap: () => ContextualShareSheet.showReceiveRadar(context),
         ),
         const SizedBox(width: 10),
         _buildActionTile(

@@ -15,6 +15,7 @@ import '../share/peerlink_send_select_view.dart';
 import '../../design_system/components/transfer_speedometer.dart';
 import '../../design_system/components/radar_sonar_view.dart';
 import '../../design_system/components/qr_pairing_sheet.dart';
+import '../../design_system/components/contextual_share_sheet.dart';
 import '../../design_system/components/quick_text_share_modal.dart';
 import '../../design_system/components/bluetooth_share_modal.dart';
 import '../../design_system/components/desktop_dropzone.dart';
@@ -349,132 +350,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _showReceiveModal(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final devices = DeviceTrustService.instance.devices;
-    final localFingerprint = DeviceTrustService.instance.getLocalFingerprint(
-      NodeIpcClient.instance.currentState.peerId,
-    );
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: isDark ? const Color(0xFF0F172A) : Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      builder: (ctx) => SizedBox(
-        height: MediaQuery.of(ctx).size.height * 0.72,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12.0),
-          child: Column(
-            children: [
-              Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: isDark ? Colors.white24 : Colors.black12,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Waiting to Receive',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              Text(
-                'Your device is visible to paired peers on local network',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Expanded(
-                child: StreamBuilder<List<DiscoveredPeer>>(
-                  stream: AndroidNodeBridge.instance.discoveredPeersStream,
-                  initialData: AndroidNodeBridge.instance.activeDiscoveredPeers,
-                  builder: (context, snapshot) {
-                    final livePeers = snapshot.data ?? [];
-                    final List<RadarPeerInfo> peerInfos;
-                    if (Platform.isAndroid) {
-                      peerInfos = livePeers.map((p) {
-                        final isTrusted = DeviceTrustService.instance.devices
-                            .any((d) => d.id == p.peerId);
-                        return RadarPeerInfo(
-                          id: p.peerId,
-                          name: p.name.isNotEmpty ? p.name : p.peerId,
-                          deviceType: p.technology.contains('WIFI_DIRECT') ? 'phone' : 'desktop',
-                          isTrusted: isTrusted,
-                          ip: p.host,
-                          technology: p.technology,
-                          routeCount: p.routes.isNotEmpty ? p.routes.length : 1,
-                        );
-                      }).toList();
-                    } else {
-                      peerInfos = devices.map((d) => RadarPeerInfo(
-                        id: d.id,
-                        name: d.name,
-                        deviceType: d.deviceType,
-                        isTrusted: d.trustLevel == DeviceTrustLevel.trustedPeer,
-                        ip: '127.0.0.1',
-                        technology: 'Configured',
-                        routeCount: 1,
-                      )).toList();
-                    }
-
-                    return RadarSonarView(
-                      localDeviceName: Platform.isAndroid ? 'Android Peer' : 'Desktop PC',
-                      discoveredPeers: peerInfos,
-                      onAddManualEndpoint: (ip, port, name) async {
-                        final peerId = 'manual_${ip.replaceAll('.', '_')}';
-                        final effectiveName = name.isNotEmpty ? name : 'Manual Endpoint ($ip)';
-                        DeviceTrustService.instance.pairDevice(
-                          PairedDevice(
-                            id: peerId,
-                            name: effectiveName,
-                            deviceType: 'Manual',
-                            fingerprint: DeviceTrustService.instance.getLocalFingerprint(peerId),
-                            trustLevel: DeviceTrustLevel.trustedPeer,
-                            isOnline: true,
-                            lastSeen: 'Direct IP Route ($ip:$port)',
-                          ),
-                        );
-                        await AndroidNodeBridge.instance.addManualPeer(
-                          peerId: peerId,
-                          name: effectiveName,
-                          host: ip,
-                          port: port,
-                        );
-                        await AndroidNodeBridge.instance.addTrustedPeer(
-                          peerId: peerId,
-                          fingerprint: DeviceTrustService.instance.getLocalFingerprint(peerId),
-                          name: effectiveName,
-                          host: ip,
-                          port: port,
-                        );
-                      },
-                      onPeerSelected: (peer) {
-                        _showPeerActionSheet(peer);
-                      },
-                      onQrScanPressed: () {
-                        QrPairingSheet.show(
-                          context,
-                          deviceName: Platform.isAndroid ? 'Android Peer' : 'Desktop PC',
-                          peerId: _effectivePeerId,
-                          fingerprint: _localAndroidFingerprint ?? localFingerprint,
-                        );
-                      },
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+    ContextualShareSheet.showReceiveRadar(context);
   }
 
   @override

@@ -975,12 +975,7 @@ class _ReceivedVaultViewState extends State<ReceivedVaultView> {
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
                   child: SendReceiveHero(
                     onSendPressed: () => PeerLinkSendSelectView.open(context),
-                    onReceivePressed: () => QrPairingSheet.show(
-                      context,
-                      deviceName: 'PeerLink Node',
-                      peerId: 'peer-node-local',
-                      fingerprint: 'SHA256:LOCAL',
-                    ),
+                    onReceivePressed: () => ContextualShareSheet.showReceiveRadar(context),
                     isNodeOnline: true,
                   ),
                 ),
