@@ -48,10 +48,10 @@ void main() {
       expect(shareHub.name, equals('PeerBeam Share'));
       expect(shareHub.primaryColor, equals(const Color(0xFF059669))); // Emerald Green
 
-      final docStudio = PeerLinkTokens.getWorkspacePersonality(3);
-      expect(docStudio.name, equals('Document Studio'));
-      expect(docStudio.primaryColor, equals(const Color(0xFFD97706))); // Amber Ochre
-      expect(docStudio.tagline, equals('Create. Refine. Convert. Keep.'));
+      final toolsSpace = PeerLinkTokens.getWorkspacePersonality(3);
+      expect(toolsSpace.name, equals('Tools & Utilities'));
+      expect(toolsSpace.primaryColor, equals(const Color(0xFFD97706))); // Amber Ochre
+      expect(toolsSpace.tagline, equals('Diagnostics & Network Tools'));
     });
 
     test('Verifies control dimensions and accessibility minimums', () {

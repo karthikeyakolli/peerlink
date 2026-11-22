@@ -161,6 +161,8 @@ class _DualPaneVaultViewState extends State<DualPaneVaultView> {
                 Expanded(
                   child: Text(
                     title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 14,

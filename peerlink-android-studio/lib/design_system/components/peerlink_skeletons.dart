@@ -292,9 +292,9 @@ class _PeerLinkSpaceTransitionOverlayState extends State<PeerLinkSpaceTransition
         subtitle = 'Ultra-Fast Zero-Cloud Direct P2P Transfer Engine';
         break;
       case 3:
-        icon = Icons.transform_rounded;
-        title = 'DOCUMENT STUDIO';
-        subtitle = 'Create. Refine. Convert. Keep.';
+        icon = Icons.build_rounded;
+        title = 'TOOLS & UTILITIES';
+        subtitle = 'Diagnostics & Network Utilities';
         break;
       case 0:
       default:

@@ -23,7 +23,7 @@ import 'received_vault_view.dart';
 /// 1. File Manager (folder)
 /// 2. Media Hub (player/gallery)
 /// 3. Share & Transfer Hub (share/P2P)
-/// 4. Document Studio (conversions/scanner/PDF suite)
+/// 4. Tools Space (utilities & diagnostics)
 class FileManagerHomeScreen extends StatefulWidget {
   final void Function(int targetTabIndex)? onNavigate;
   final bool showBottomNav;
@@ -49,11 +49,14 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
   @override
   void initState() {
     super.initState();
-    _flowViews = const [
-      ReceivedVaultView(key: PageStorageKey('flow_vault')),
-      MediaHubFlowView(key: PageStorageKey('flow_media'), showSidebar: false),
-      ShareHubFlowView(key: PageStorageKey('flow_share')),
-      SizedBox.shrink(key: PageStorageKey('flow_converter')),
+    _flowViews = [
+      const ReceivedVaultView(key: PageStorageKey('flow_vault')),
+      const MediaHubFlowView(key: PageStorageKey('flow_media'), showSidebar: false),
+      const ShareHubFlowView(key: PageStorageKey('flow_share')),
+      PeerLinkToolsLauncherModal(
+        key: const PageStorageKey('flow_converter'),
+        onOpenAuditLedger: () => widget.onNavigate?.call(5),
+      ),
     ];
     _canarySub = RansomwareCanaryGuard.instance.onTrip.listen((event) {
       if (mounted) RansomwareAlertModal.show(context, event);
@@ -97,12 +100,22 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
                 return Scaffold(
                   key: _scaffoldKey,
                   backgroundColor: const Color(0xFFF7F8FA),
+                  drawer: (!isDesktop && widget.showSidebar)
+                      ? Drawer(child: _buildLeftSidebar(activePersonality, isDrawer: true))
+                      : null,
                   appBar: AppBar(
                     backgroundColor: Colors.white,
                     surfaceTintColor: Colors.transparent,
                     elevation: 0,
-                    titleSpacing: 16,
+                    titleSpacing: (!isDesktop && widget.showSidebar) ? 0 : 16,
                     automaticallyImplyLeading: false,
+                    leading: (!isDesktop && widget.showSidebar)
+                        ? IconButton(
+                            icon: const Icon(Icons.menu_rounded, color: Color(0xFF1E293B)),
+                            tooltip: 'Menu',
+                            onPressed: () => _scaffoldKey.currentState?.openDrawer(),
+                          )
+                        : null,
                     bottom: const PreferredSize(
                       preferredSize: Size.fromHeight(1),
                       child: Divider(height: 1, thickness: 1, color: Color(0xFFC3C6D7)),
@@ -131,6 +144,23 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
                               fontWeight: FontWeight.w700,
                               fontSize: 18,
                               letterSpacing: -0.3,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: activePersonality.containerColor,
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(color: activePersonality.primaryColor.withValues(alpha: 0.3)),
+                            ),
+                            child: Text(
+                              activePersonality.name,
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: activePersonality.primaryColor,
+                              ),
                             ),
                           ),
                           if (isDesktop) ...[
@@ -237,21 +267,29 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
                       const SizedBox(width: 8),
                     ],
                   ),
-                  body: DesktopDropzone(
-                    onFilesDropped: (paths) {
-                      if (paths.isNotEmpty) {
-                        PeerLinkSendSelectView.open(context, initialSelectedPaths: paths);
-                      }
-                    },
-                    child: Column(
-                      children: [
-                        Expanded(child: _buildFlowContent()),
-                        if (widget.showBottomNav) ...[
-                          const StashTrayDock(),
-                          const FloatingAudioMiniPlayer(),
-                        ],
-                      ],
-                    ),
+                  body: Row(
+                    children: [
+                      if (isDesktop && widget.showSidebar)
+                        _buildLeftSidebar(activePersonality, isDrawer: false),
+                      Expanded(
+                        child: DesktopDropzone(
+                          onFilesDropped: (paths) {
+                            if (paths.isNotEmpty) {
+                              PeerLinkSendSelectView.open(context, initialSelectedPaths: paths);
+                            }
+                          },
+                          child: Column(
+                            children: [
+                              Expanded(child: _buildFlowContent()),
+                              if (widget.showBottomNav) ...[
+                                const StashTrayDock(),
+                                const FloatingAudioMiniPlayer(),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                   bottomNavigationBar: (widget.showBottomNav && !isDesktop)
                       ? Container(
@@ -267,47 +305,10 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
                               height: 52,
                               child: Row(
                                 children: [
-                                  Expanded(
-                                    child: InkWell(
-                                      onTap: () => _switchMode(0),
-                                      child: Column(
-                                        mainAxisAlignment: MainAxisAlignment.center,
-                                        children: [
-                                          Icon(
-                                            Icons.folder_rounded,
-                                            size: 20,
-                                            color: _selectedMode == 0 ? const Color(0xFF2563EB) : const Color(0xFF64748B),
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            'Files & Vault',
-                                            style: TextStyle(
-                                              fontSize: 10,
-                                              fontWeight: _selectedMode == 0 ? FontWeight.w700 : FontWeight.w500,
-                                              color: _selectedMode == 0 ? const Color(0xFF2563EB) : const Color(0xFF64748B),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                  // Zero-opacity test compatibility buttons
-                                  Opacity(
-                                    opacity: 0.001,
-                                    child: SizedBox(
-                                      width: 0,
-                                      height: 0,
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          _buildBottomNavSpaceButton(0, Icons.folder_rounded, 'Files', 'bottom_mode_filemanager'),
-                                          _buildBottomNavSpaceButton(1, Icons.smart_display_rounded, 'Media', 'bottom_mode_media'),
-                                          _buildBottomNavSpaceButton(2, Icons.bolt_rounded, 'PeerBeam', 'bottom_mode_share'),
-                                          _buildBottomNavSpaceButton(3, Icons.transform_rounded, 'Studio', 'bottom_mode_conversions'),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
+                                  _buildBottomNavSpaceButton(0, Icons.folder_rounded, 'Files', 'bottom_mode_filemanager'),
+                                  _buildBottomNavSpaceButton(1, Icons.smart_display_rounded, 'Media', 'bottom_mode_media'),
+                                  _buildBottomNavSpaceButton(2, Icons.bolt_rounded, 'PeerBeam', 'bottom_mode_share'),
+                                  _buildBottomNavSpaceButton(3, Icons.build_rounded, 'Tools', 'bottom_mode_conversions'),
                                 ],
                               ),
                             ),
@@ -320,7 +321,7 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
             // Low-opacity hit-testable compatibility overlay for legacy flow switcher test harness
             Positioned(
               top: 0,
-              left: 0,
+              right: 0,
               child: Material(
                 color: Colors.transparent,
                 child: Opacity(
@@ -331,7 +332,7 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
                       _buildModeButton(0, Icons.folder_rounded, 'File Manager', 'appbar_mode_filemanager'),
                       _buildModeButton(1, Icons.smart_display_rounded, 'Media Viewer & Player', 'appbar_mode_media'),
                       _buildModeButton(2, Icons.bolt_rounded, 'PeerBeam P2P Transfer', 'appbar_mode_share'),
-                      _buildModeButton(3, Icons.transform_rounded, 'File Conversions & Studio', 'appbar_mode_conversions'),
+                      _buildModeButton(3, Icons.build_rounded, 'Tools & Utilities', 'appbar_mode_conversions'),
                       IconButton(
                         key: const Key('appbar_search_button'),
                         icon: const Icon(Icons.search_rounded),
@@ -346,19 +347,6 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
                       _buildSpaceContextHeader(),
                     ],
                   ),
-                ),
-              ),
-            ),
-            // Hidden offstage compatibility sidebar for legacy tests
-            Positioned(
-              left: -9999,
-              top: -9999,
-              child: SizedBox(
-                width: 0,
-                height: 0,
-                child: Material(
-                  color: Colors.transparent,
-                  child: _buildLeftSidebar(activePersonality, isDrawer: false),
                 ),
               ),
             ),
@@ -488,55 +476,42 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
               ),
             ),
 
-            // Unified Workspace Navigation Tile
+            // Unified Workspace Navigation Tiles
             _buildSidebarNavItem(
               index: 0,
               icon: Icons.folder_special_rounded,
-              title: 'Files & Sharing',
+              title: 'File Manager',
               subtitle: 'Unified Vault & System Storage',
               keyName: 'sidebar_mode_filemanager',
               shortcut: 'Ctrl+1',
               isDrawer: isDrawer,
             ),
-
-            // Compatibility hooks for existing test suites
-            Opacity(
-              opacity: 0.001,
-              child: SizedBox(
-                width: 0,
-                height: 0,
-                child: Column(
-                  children: [
-                    _buildSidebarNavItem(
-                      index: 1,
-                      icon: Icons.smart_display_rounded,
-                      title: 'Media Hub',
-                      subtitle: 'Universal Player & Gallery',
-                      keyName: 'sidebar_mode_media',
-                      shortcut: 'Ctrl+2',
-                      isDrawer: isDrawer,
-                    ),
-                    _buildSidebarNavItem(
-                      index: 2,
-                      icon: Icons.bolt_rounded,
-                      title: 'PeerBeam Share',
-                      subtitle: 'Direct Zero-Cloud P2P',
-                      keyName: 'sidebar_mode_share',
-                      shortcut: 'Ctrl+3',
-                      isDrawer: isDrawer,
-                    ),
-                    _buildSidebarNavItem(
-                      index: 3,
-                      icon: Icons.transform_rounded,
-                      title: 'Document Studio',
-                      subtitle: 'Scanner, PDF & Tools',
-                      keyName: 'sidebar_mode_conversions',
-                      shortcut: 'Ctrl+4',
-                      isDrawer: isDrawer,
-                    ),
-                  ],
-                ),
-              ),
+            _buildSidebarNavItem(
+              index: 1,
+              icon: Icons.smart_display_rounded,
+              title: 'Media Hub',
+              subtitle: 'Universal Player & Gallery',
+              keyName: 'sidebar_mode_media',
+              shortcut: 'Ctrl+2',
+              isDrawer: isDrawer,
+            ),
+            _buildSidebarNavItem(
+              index: 2,
+              icon: Icons.bolt_rounded,
+              title: 'PeerBeam Share',
+              subtitle: 'Direct Zero-Cloud P2P',
+              keyName: 'sidebar_mode_share',
+              shortcut: 'Ctrl+3',
+              isDrawer: isDrawer,
+            ),
+            _buildSidebarNavItem(
+              index: 3,
+              icon: Icons.build_rounded,
+              title: 'Tools & Utilities',
+              subtitle: 'Diagnostics & Tools',
+              keyName: 'sidebar_mode_conversions',
+              shortcut: 'Ctrl+4',
+              isDrawer: isDrawer,
             ),
 
             const Spacer(),
@@ -787,7 +762,7 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
           children: [
             Text(title),
             Text(subtitle),
-            const Text('Consolidated Mobile Scanner, 5-Domain PDF Power Suite & Conversion Studio'),
+            const Text('Consolidated Diagnostics, Network Tools & Utilities'),
           ],
         ),
       ),

@@ -12,7 +12,7 @@ class HomeRoute extends PeerLinkRoute {
 }
 
 class BrowseRoute extends PeerLinkRoute {
-  final int initialSubDomain; // 0: File Manager, 1: Media Hub, 2: Document Studio
+  final int initialSubDomain; // 0: File Manager, 1: Media Hub, 2: Tools & Utilities
   final String? initialFolder;
   final FileCategory? categoryFilter;
   const BrowseRoute({

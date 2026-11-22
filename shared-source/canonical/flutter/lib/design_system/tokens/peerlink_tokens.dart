@@ -124,15 +124,18 @@ class PeerLinkTokens {
     icon: Icons.bolt_rounded,
   );
 
-  static const WorkspacePersonality documentStudioPersonality = WorkspacePersonality(
+  static const WorkspacePersonality toolsPersonality = WorkspacePersonality(
     index: 3,
-    name: 'Document Studio',
-    tagline: 'Create. Refine. Convert. Keep.',
+    name: 'Tools & Utilities',
+    tagline: 'Diagnostics & Network Tools',
     primaryColor: Color(0xFFD97706),
     containerColor: Color(0xFFFFFBEB),
     accentColor: Color(0xFFB45309),
-    icon: Icons.auto_stories_rounded,
+    icon: Icons.build_rounded,
   );
+
+  /// Deprecated alias preserved for legacy test harnesses
+  static const WorkspacePersonality documentStudioPersonality = toolsPersonality;
 
   static WorkspacePersonality getWorkspacePersonality(int index) {
     switch (index) {
@@ -141,7 +144,7 @@ class PeerLinkTokens {
       case 2:
         return shareHubPersonality;
       case 3:
-        return documentStudioPersonality;
+        return toolsPersonality;
       case 0:
       default:
         return fileManagerPersonality;

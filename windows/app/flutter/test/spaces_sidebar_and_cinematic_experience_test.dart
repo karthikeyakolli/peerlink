@@ -102,17 +102,17 @@ void main() {
       expect(dismissed, isTrue);
     });
 
-    testWidgets('PeerLinkSpaceTransitionOverlay supports Document Studio personality', (tester) async {
+    testWidgets('PeerLinkSpaceTransitionOverlay supports Tools & Utilities personality', (tester) async {
       await tester.pumpWidget(wrapWithMaterial(
         PeerLinkSpaceTransitionOverlay(
-          spaceIndex: 3, // Document Studio
+          spaceIndex: 3, // Tools & Utilities
           onDismissed: () {},
         ),
       ));
       await tester.pump();
 
-      expect(find.text('DOCUMENT STUDIO'), findsOneWidget);
-      expect(find.text('Create. Refine. Convert. Keep.'), findsOneWidget);
+      expect(find.text('TOOLS & UTILITIES'), findsOneWidget);
+      expect(find.text('Diagnostics & Network Utilities'), findsOneWidget);
     });
   });
 

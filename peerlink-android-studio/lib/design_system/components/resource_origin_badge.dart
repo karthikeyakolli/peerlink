@@ -59,15 +59,19 @@ class ResourceOriginBadge extends StatelessWidget {
             children: [
               Icon(icon, size: compact ? 11 : 13, color: color),
               const SizedBox(width: 4),
-              Text(
-                peerName != null && origin == ResourceOrigin.remote
-                    ? 'REMOTE: $peerName'
-                    : label,
-                style: TextStyle(
-                  fontSize: compact ? 9.5 : 11,
-                  fontWeight: FontWeight.w700,
-                  color: color,
-                  letterSpacing: 0.3,
+              Flexible(
+                child: Text(
+                  peerName != null && origin == ResourceOrigin.remote
+                      ? 'REMOTE: $peerName'
+                      : label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: compact ? 9.5 : 11,
+                    fontWeight: FontWeight.w700,
+                    color: color,
+                    letterSpacing: 0.3,
+                  ),
                 ),
               ),
             ],

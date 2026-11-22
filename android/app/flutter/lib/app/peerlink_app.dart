@@ -472,13 +472,17 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
           final isCompact = constraints.maxWidth < 650;
           return Row(
             children: [
-              Text(
-                screenTitle,
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  color: Color(0xFF0F172A),
-                  letterSpacing: -0.2,
+              Flexible(
+                child: Text(
+                  screenTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF0F172A),
+                    letterSpacing: -0.2,
+                  ),
                 ),
               ),
               const Spacer(),

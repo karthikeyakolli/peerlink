@@ -769,7 +769,7 @@ class _MediaPreviewModalState extends State<MediaPreviewModal> {
                       OutlinedButton.icon(
                         key: const Key('modal_audio_studio_button'),
                         icon: const Icon(Icons.music_note_rounded, size: 16),
-                        label: const Text('Audio Studio'),
+                        label: const Text('Audio Player'),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: const Color(0xFF0F172A),
                           side: const BorderSide(color: Color(0xFFD1D5DB)),
