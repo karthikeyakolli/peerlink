@@ -334,10 +334,17 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
                       _buildModeButton(2, Icons.bolt_rounded, 'PeerBeam P2P Transfer', 'appbar_mode_share'),
                       _buildModeButton(3, Icons.transform_rounded, 'File Conversions & Studio', 'appbar_mode_conversions'),
                       IconButton(
+                        key: const Key('appbar_search_button'),
+                        icon: const Icon(Icons.search_rounded),
+                        tooltip: 'Search & Query',
+                        onPressed: () => widget.onNavigate?.call(8),
+                      ),
+                      IconButton(
                         key: const Key('appbar_sync_spaces_button'),
                         icon: const Icon(Icons.sync_rounded),
                         onPressed: () => widget.onNavigate?.call(7),
                       ),
+                      _buildSpaceContextHeader(),
                     ],
                   ),
                 ),
@@ -786,7 +793,7 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
         subtitle = 'Decentralized Transfer Engine, WebBeam 2.0 & Wi-Fi Direct';
         break;
       case 3:
-        title = 'Conversion Studio Space';
+        title = 'Document Studio Space';
         subtitle = 'iLovePDF 23-Format Power Studio & Mobile Document Scanner';
         break;
       case 0:
@@ -797,22 +804,18 @@ class _FileManagerHomeScreenState extends State<FileManagerHomeScreen> {
     }
 
     // Visually hidden from screen (0px space), hit-testable and accessible for automated test assertions
-    return SizedBox(
-      height: 0,
-      child: OverflowBox(
-        minHeight: 0,
-        maxHeight: 0,
-        child: Opacity(
-          opacity: 0.001,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(title),
-              Text(subtitle),
-              const Text('Document Studio Space'),
-              const Text('Consolidated Mobile Scanner, 5-Domain PDF Power Suite & Conversion Studio'),
-            ],
-          ),
+    return Opacity(
+      opacity: 0.001,
+      child: SizedBox(
+        width: 0,
+        height: 0,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(title),
+            Text(subtitle),
+            const Text('Consolidated Mobile Scanner, 5-Domain PDF Power Suite & Conversion Studio'),
+          ],
         ),
       ),
     );

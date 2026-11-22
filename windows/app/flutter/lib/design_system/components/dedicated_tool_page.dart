@@ -46,13 +46,13 @@ class DedicatedToolPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F8FA),
+      backgroundColor: const Color(0xFFFAF8FF),
       appBar: AppBar(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFF0F172A), size: 22),
+          icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFF191B23), size: 22),
           tooltip: 'Back',
           onPressed: () {
             HapticFeedback.selectionClick();
@@ -68,11 +68,10 @@ class DedicatedToolPage extends StatelessWidget {
                 height: 32,
                 margin: const EdgeInsets.only(right: 10),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEFF6FF),
+                  color: const Color(0xFF003FA3),
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: const Color(0xFFBFDBFE)),
                 ),
-                child: Icon(icon, size: 18, color: PeerLinkColors.primaryBlue),
+                child: Icon(icon, size: 18, color: Colors.white),
               ),
             ],
             Expanded(
@@ -83,9 +82,10 @@ class DedicatedToolPage extends StatelessWidget {
                   Text(
                     title,
                     style: const TextStyle(
-                      color: Color(0xFF0F172A),
+                      fontFamily: 'WixMadeforDisplay',
+                      color: Color(0xFF191B23),
                       fontWeight: FontWeight.w700,
-                      fontSize: 15,
+                      fontSize: 16,
                       letterSpacing: -0.2,
                     ),
                     maxLines: 1,
@@ -95,7 +95,8 @@ class DedicatedToolPage extends StatelessWidget {
                     Text(
                       subtitle!,
                       style: const TextStyle(
-                        color: Color(0xFF64748B),
+                        fontFamily: 'InstrumentSans',
+                        color: Color(0xFF424654),
                         fontSize: 11,
                       ),
                       maxLines: 1,
@@ -109,7 +110,7 @@ class DedicatedToolPage extends StatelessWidget {
         ),
         bottom: const PreferredSize(
           preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, thickness: 1, color: Color(0xFFE5E7EB)),
+          child: Divider(height: 1, thickness: 1, color: Color(0xFFC3C6D7)),
         ),
         actions: actions,
       ),

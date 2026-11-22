@@ -22,6 +22,7 @@ import '../../core/document_studio/document_studio.dart';
 import '../../core/file_converter_service.dart';
 import '../../core/file_staging_service.dart';
 import '../../design_system/components/contextual_share_sheet.dart';
+import '../../design_system/components/peerlink_tools_launcher_modal.dart';
 import '../../platform/windows_file_dialog.dart';
 import '../document_studio/document_studio_screen.dart';
 import '../document_studio/document_reader_view.dart';
@@ -557,6 +558,67 @@ class _FileConverterFlowViewState extends State<FileConverterFlowView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // Master Tools Hub Quick Launcher (Stitch UI)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFC3C6D7)),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF003FA3),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(Icons.construction_rounded, color: Colors.white, size: 20),
+                ),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'PeerLink Master Tools Hub',
+                        style: TextStyle(
+                          fontFamily: 'WixMadeforDisplay',
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
+                          color: Color(0xFF191B23),
+                        ),
+                      ),
+                      SizedBox(height: 2),
+                      Text(
+                        'Direct access to all 28 local offline tools & mesh utilities',
+                        style: TextStyle(
+                          fontFamily: 'InstrumentSans',
+                          fontSize: 11,
+                          color: Color(0xFF424654),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton.icon(
+                  onPressed: () => PeerLinkToolsLauncherModal.show(context),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF003FA3),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9999)),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  ),
+                  icon: const Icon(Icons.launch_rounded, size: 14),
+                  label: const Text('OPEN ALL', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 11)),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+
           // Document Studio 2.1 Master Gateway Banner
           _buildDocumentStudio21HeaderCard(),
           const SizedBox(height: 18),
@@ -612,12 +674,21 @@ class _FileConverterFlowViewState extends State<FileConverterFlowView> {
         children: [
           Text(
             title,
-            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF0F172A)),
+            style: const TextStyle(
+              fontFamily: 'WixMadeforDisplay',
+              fontWeight: FontWeight.w700,
+              fontSize: 15,
+              color: Color(0xFF191B23),
+            ),
           ),
           const SizedBox(height: 2),
           Text(
             subtitle,
-            style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+            style: const TextStyle(
+              fontFamily: 'InstrumentSans',
+              fontSize: 12,
+              color: Color(0xFF424654),
+            ),
           ),
         ],
       ),
