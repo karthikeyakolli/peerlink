@@ -12,6 +12,7 @@ import '../../platform/android_node_bridge.dart';
 import '../../platform/platform_capabilities.dart';
 import '../../design_system/components/send_receive_hero.dart';
 import '../share/peerlink_send_select_view.dart';
+import '../share/peerlink_receive_radar_view.dart';
 import '../../design_system/components/transfer_speedometer.dart';
 import '../../design_system/components/radar_sonar_view.dart';
 import '../../design_system/components/qr_pairing_sheet.dart';
@@ -350,7 +351,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _showReceiveModal(BuildContext context) {
-    ContextualShareSheet.showReceiveRadar(context);
+    PeerLinkReceiveRadarView.open(context);
   }
 
   @override

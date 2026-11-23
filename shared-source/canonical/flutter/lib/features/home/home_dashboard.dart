@@ -20,6 +20,11 @@ import '../../platform/android_node_bridge.dart';
 import '../media/media_hub_flow_view.dart';
 import '../../design_system/components/web_beam_modal.dart';
 import '../../design_system/components/peer_room_sheet.dart';
+import '../share/peerlink_receive_radar_view.dart';
+import '../../core/bluetooth_service.dart';
+import '../../design_system/components/bluetooth_share_modal.dart';
+import '../../design_system/components/bluetooth_chat_sheet.dart';
+import '../../design_system/components/bluetooth_calling_modal.dart';
 
 /// Primary Home Dashboard Screen for PeerLink Unified File Workspace.
 /// Focuses strictly on media and documents obtained from PeerLink transfers.
@@ -235,7 +240,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                         children: [
                           SendReceiveHero(
                             onSendPressed: () => PeerLinkSendSelectView.open(context),
-                            onReceivePressed: () => ContextualShareSheet.showReceiveRadar(context),
+                            onReceivePressed: () => PeerLinkReceiveRadarView.open(context),
                             isNodeOnline: true,
                           ),
                           const SizedBox(height: 16),
@@ -267,7 +272,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                 children: [
                   SendReceiveHero(
                     onSendPressed: () => PeerLinkSendSelectView.open(context),
-                    onReceivePressed: () => ContextualShareSheet.showReceiveRadar(context),
+                    onReceivePressed: () => PeerLinkReceiveRadarView.open(context),
                     isNodeOnline: true,
                   ),
                   const SizedBox(height: 16),
@@ -542,6 +547,31 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
               ),
             ],
           ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              _buildTransferChannelItem(
+                icon: Icons.bluetooth_searching_rounded,
+                label: 'BT Share',
+                color: const Color(0xFF0284C7),
+                onTap: () => BluetoothShareModal.show(context),
+              ),
+              const SizedBox(width: 8),
+              _buildTransferChannelItem(
+                icon: Icons.chat_bubble_outline_rounded,
+                label: 'BT Chat',
+                color: const Color(0xFF6366F1),
+                onTap: () => _openBluetoothChatPicker(context),
+              ),
+              const SizedBox(width: 8),
+              _buildTransferChannelItem(
+                icon: Icons.phone_in_talk_rounded,
+                label: 'BT Call',
+                color: const Color(0xFF10B981),
+                onTap: () => _openBluetoothCallPicker(context),
+              ),
+            ],
+          ),
         ],
       ),
     );
@@ -617,6 +647,26 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
       peerId: localId,
       fingerprint: localFp,
       initialTab: 1,
+    );
+  }
+
+  Future<void> _openBluetoothChatPicker(BuildContext context) async {
+    final devices = BluetoothService.instance.discoveredDevices;
+    final target = devices.isNotEmpty ? devices.first : null;
+    await BluetoothChatSheet.show(
+      context,
+      peerId: target?.id ?? 'nearby_peer',
+      peerName: target?.name ?? 'Nearby Peer',
+    );
+  }
+
+  Future<void> _openBluetoothCallPicker(BuildContext context) async {
+    final devices = BluetoothService.instance.discoveredDevices;
+    final target = devices.isNotEmpty ? devices.first : null;
+    await BluetoothCallingModal.show(
+      context,
+      peerId: target?.id ?? 'nearby_peer',
+      peerName: target?.name ?? 'Nearby Peer',
     );
   }
 
@@ -924,7 +974,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                       label: const Text('Join Group'),
                       onPressed: () {
                         Navigator.pop(ctx);
-                        ContextualShareSheet.showReceiveRadar(context);
+                        PeerLinkReceiveRadarView.open(context);
                       },
                     ),
                   ),
@@ -1042,7 +1092,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                       label: const Text('New Phone'),
                       onPressed: () {
                         Navigator.pop(ctx);
-                        ContextualShareSheet.showReceiveRadar(context);
+                        PeerLinkReceiveRadarView.open(context);
                       },
                     ),
                   ),
