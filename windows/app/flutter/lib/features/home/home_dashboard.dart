@@ -528,7 +528,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                 icon: Icons.qr_code_scanner_rounded,
                 label: 'Scan QR',
                 color: const Color(0xFF4F46E5),
-                onTap: () => ContextualShareSheet.showReceiveRadar(context),
+                onTap: () => _openQrScanner(context),
               ),
               const SizedBox(width: 8),
               _buildTransferChannelItem(
@@ -603,6 +603,19 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
 
   /// Backward-compatible alias for existing test suites
   Widget _buildQuickActionsRow() => _buildTransferOptionsSection();
+
+  void _openQrScanner(BuildContext context) {
+    HapticFeedback.selectionClick();
+    final localId = NodeIpcClient.instance.currentState.peerId ?? 'peer_local';
+    final localFp = DeviceTrustService.instance.getLocalFingerprint(localId);
+    QrPairingSheet.show(
+      context,
+      deviceName: PlatformCapabilities.isAndroid ? 'Android Peer' : 'Desktop PC',
+      peerId: localId,
+      fingerprint: localFp,
+      initialTab: 1,
+    );
+  }
 
   void _showConnectToPcSheet(BuildContext context) {
     showModalBottomSheet(
