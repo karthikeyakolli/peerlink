@@ -18,6 +18,8 @@ import '../../core/file_open_dispatcher.dart';
 import '../../platform/platform_capabilities.dart';
 import '../../platform/android_node_bridge.dart';
 import '../media/media_hub_flow_view.dart';
+import '../../design_system/components/web_beam_modal.dart';
+import '../../design_system/components/peer_room_sheet.dart';
 
 /// Primary Home Dashboard Screen for PeerLink Unified File Workspace.
 /// Focuses strictly on media and documents obtained from PeerLink transfers.
@@ -503,14 +505,14 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                 icon: Icons.public_rounded,
                 label: 'WebShare',
                 color: const Color(0xFFD97706),
-                onTap: () => _showWebShareSheet(context),
+                onTap: () => WebBeamModal.showLive(context),
               ),
               const SizedBox(width: 8),
               _buildTransferChannelItem(
                 icon: Icons.group_add_rounded,
                 label: 'Group Share',
                 color: const Color(0xFF7C3AED),
-                onTap: () => _showGroupShareSheet(context),
+                onTap: () => PeerRoomSheet.show(context),
               ),
             ],
           ),
@@ -1004,9 +1006,26 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: const Color(0xFFE2E8F0)),
                 ),
-                child: const Text(
-                  'Switching to a new device? Select whether this phone is sending data from an old device, or receiving data onto a new device.',
-                  style: TextStyle(fontSize: 12.5, color: Color(0xFF475569), height: 1.4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Migrate entire device contents over private Wi-Fi Direct with zero cloud leakage:',
+                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF334155)),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        _buildCloneBadge(Icons.android_rounded, 'Installed APKs'),
+                        _buildCloneBadge(Icons.photo_library_rounded, 'Photos (DCIM)'),
+                        _buildCloneBadge(Icons.videocam_rounded, 'Videos'),
+                        _buildCloneBadge(Icons.music_note_rounded, 'Audio Tracks'),
+                        _buildCloneBadge(Icons.description_rounded, 'Documents'),
+                      ],
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: 18),
@@ -1048,6 +1067,28 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildCloneBadge(IconData icon, String label) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF1F5F9),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: const Color(0xFFCBD5E1)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: const Color(0xFF059669)),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF334155)),
+          ),
+        ],
       ),
     );
   }
