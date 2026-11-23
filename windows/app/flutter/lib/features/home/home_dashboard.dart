@@ -240,23 +240,17 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                           ),
                           const SizedBox(height: 16),
                           _buildTransferOptionsSection(),
-                          const SizedBox(height: 16),
-                          _buildStorageScopeSelector(),
-                          const SizedBox(height: 16),
-                          _buildStorageMeterCard(),
-                          const SizedBox(height: 20),
-                          _buildCategoryChips(),
-                          const SizedBox(height: 20),
-                          _buildActiveTransfersBanner(),
                         ],
                       ),
                     ),
-                    const SizedBox(width: 20),
+                    const SizedBox(width: 24),
                     Expanded(
                       flex: 5,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          _buildStorageScopeSelector(),
+                          const SizedBox(height: 14),
                           _buildRecentFilesHeader(),
                           const SizedBox(height: 10),
                           _buildRecentFilesList(),
@@ -280,12 +274,6 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                   _buildTransferOptionsSection(),
                   const SizedBox(height: 16),
                   _buildStorageScopeSelector(),
-                  const SizedBox(height: 16),
-                  _buildStorageMeterCard(),
-                  const SizedBox(height: 20),
-                  _buildCategoryChips(),
-                  const SizedBox(height: 20),
-                  _buildActiveTransfersBanner(),
                   const SizedBox(height: 20),
                   _buildRecentFilesHeader(),
                   const SizedBox(height: 10),
@@ -337,7 +325,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                 ),
                 SizedBox(height: 1),
                 Text(
-                  'Media & Documents obtained from PeerLink transfers',
+                  'Shared with App',
                   style: TextStyle(fontSize: 10.5, color: Color(0xFF64748B)),
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -1238,53 +1226,41 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                       color: Color(0xFF0F172A),
                     ),
                   ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEFF6FF),
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: const Color(0xFFBFDBFE)),
+                  if (_recentFiles.isNotEmpty)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEFF6FF),
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(color: const Color(0xFFBFDBFE)),
+                      ),
+                      child: Text(
+                        '${_recentFiles.length}',
+                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF2563EB)),
+                      ),
                     ),
-                    child: const Text(
-                      'Shared with App',
-                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: Color(0xFF2563EB)),
-                    ),
-                  ),
                 ],
-              ),
-              const SizedBox(height: 2),
-              const Text(
-                'Access files and media received or shared via PeerLink',
-                style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
               ),
             ],
           ),
         ),
-        const SizedBox(width: 8),
-        Flexible(
-          fit: FlexFit.loose,
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: TextButton(
-              onPressed: () => widget.onNavigate?.call(1),
-              style: TextButton.styleFrom(
-                padding: EdgeInsets.zero,
-                minimumSize: Size.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              child: const Text(
-                'See All Files',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFF2563EB),
-                ),
+        if (_recentFiles.isNotEmpty)
+          TextButton(
+            onPressed: () => widget.onNavigate?.call(4),
+            style: TextButton.styleFrom(
+              padding: EdgeInsets.zero,
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: const Text(
+              'History',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFF2563EB),
               ),
             ),
           ),
-        ),
       ],
     );
   }
@@ -1354,35 +1330,37 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
 
     if (filteredFiles.isEmpty) {
       return Container(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 20),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(color: const Color(0xFFE2E8F0)),
         ),
-        child: Row(
-          children: [
-            const Icon(Icons.perm_media_rounded, size: 28, color: Color(0xFF94A3B8)),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    _selectedCategory == 'All Media' || _selectedCategory == 'All Files'
-                        ? 'No media in vault yet'
-                        : 'No $_selectedCategory obtained yet',
-                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
-                  ),
-                  const SizedBox(height: 2),
-                  const Text(
-                    'Media received from nearby peers or transfers will appear here for direct playback.',
-                    style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
-                  ),
-                ],
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 52,
+                height: 52,
+                decoration: const BoxDecoration(
+                  color: Color(0xFFEFF6FF),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.swap_horizontal_circle_outlined, size: 28, color: Color(0xFF2563EB)),
               ),
-            ),
-          ],
+              const SizedBox(height: 12),
+              const Text(
+                'No recent transfers',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Tap SEND or RECEIVE to transfer files with nearby friends.',
+                style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+              ),
+            ],
+          ),
         ),
       );
     }
