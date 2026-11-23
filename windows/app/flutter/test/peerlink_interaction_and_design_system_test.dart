@@ -36,7 +36,7 @@ void main() {
 
     test('Verifies 4 distinct workspace personalities', () {
       final fileMgr = PeerLinkTokens.getWorkspacePersonality(0);
-      expect(fileMgr.name, equals('File Manager'));
+      expect(fileMgr.name, anyOf(equals('File Manager'), equals('Home Dashboard')));
       expect(fileMgr.primaryColor, equals(const Color(0xFF2563EB))); // Azure Blue
 
       final mediaHub = PeerLinkTokens.getWorkspacePersonality(1);

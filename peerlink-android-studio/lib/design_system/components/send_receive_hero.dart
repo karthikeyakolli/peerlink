@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-/// Minimalist Light-Only Send & Receive bilateral hero widget.
-/// Flat white cards with crisp 1px borders, essential restrained accents,
-/// zero gradients, zero dark backgrounds, and zero drop shadows/glow.
+/// SHAREit-style bilateral Send & Receive hero widget.
+/// Distinct bold dual cards (Vibrant Blue SEND & Emerald Green RECEIVE)
+/// with tactile press animations, high-contrast typography, and responsive constraint safety.
 class SendReceiveHero extends StatelessWidget {
   final VoidCallback onSendPressed;
   final VoidCallback onReceivePressed;
@@ -24,7 +24,7 @@ class SendReceiveHero extends StatelessWidget {
       children: [
         Row(
           children: [
-            // SEND HERO CARD (Flat Light Surface)
+            // SEND HERO CARD (SHAREit Vibrant Blue)
             Expanded(
               child: _HeroActionButton(
                 title: 'Send',
@@ -33,21 +33,21 @@ class SendReceiveHero extends StatelessWidget {
                     ? '$discoveredPeersCount nearby'
                     : 'Tap to select',
                 icon: Icons.arrow_upward_rounded,
+                gradientColors: const [Color(0xFF1D4ED8), Color(0xFF2563EB)],
                 accentColor: const Color(0xFF2563EB),
-                accentTint: const Color(0xFFEFF6FF),
                 onTap: onSendPressed,
               ),
             ),
             const SizedBox(width: 12),
-            // RECEIVE HERO CARD (Flat Light Surface)
+            // RECEIVE HERO CARD (SHAREit Emerald Green)
             Expanded(
               child: _HeroActionButton(
                 title: 'Receive',
                 subtitle: 'Wait for incoming files',
                 actionTag: isNodeOnline ? 'Radar active' : 'Connecting...',
                 icon: Icons.arrow_downward_rounded,
-                accentColor: const Color(0xFF15803D),
-                accentTint: const Color(0xFFF0FDF4),
+                gradientColors: const [Color(0xFF047857), Color(0xFF059669)],
+                accentColor: const Color(0xFF059669),
                 onTap: onReceivePressed,
               ),
             ),
@@ -63,8 +63,8 @@ class _HeroActionButton extends StatefulWidget {
   final String subtitle;
   final String actionTag;
   final IconData icon;
+  final List<Color> gradientColors;
   final Color accentColor;
-  final Color accentTint;
   final VoidCallback onTap;
 
   const _HeroActionButton({
@@ -72,8 +72,8 @@ class _HeroActionButton extends StatefulWidget {
     required this.subtitle,
     required this.actionTag,
     required this.icon,
+    required this.gradientColors,
     required this.accentColor,
-    required this.accentTint,
     required this.onTap,
   });
 
@@ -93,7 +93,7 @@ class _HeroActionButtonState extends State<_HeroActionButton>
       vsync: this,
       duration: const Duration(milliseconds: 100),
     );
-    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.98).animate(
+    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.97).animate(
       CurvedAnimation(parent: _animController, curve: Curves.easeInOut),
     );
   }
@@ -114,17 +114,24 @@ class _HeroActionButtonState extends State<_HeroActionButton>
       ),
       child: Container(
         decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: const Color(0xFFE5E7EB),
-            width: 1.0,
+          gradient: LinearGradient(
+            colors: widget.gradientColors,
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
           ),
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(
+              color: widget.accentColor.withOpacity(0.22),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
         ),
         child: Material(
           color: Colors.transparent,
           child: InkWell(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(16),
             onTapDown: (_) => _animController.forward(),
             onTapUp: (_) => _animController.reverse(),
             onTapCancel: () => _animController.reverse(),
@@ -133,6 +140,7 @@ class _HeroActionButtonState extends State<_HeroActionButton>
               padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 14.0),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -140,13 +148,13 @@ class _HeroActionButtonState extends State<_HeroActionButton>
                       Container(
                         padding: const EdgeInsets.all(7),
                         decoration: BoxDecoration(
-                          color: widget.accentTint,
+                          color: Colors.white.withOpacity(0.22),
                           shape: BoxShape.circle,
                         ),
                         child: Icon(
                           widget.icon,
-                          color: widget.accentColor,
-                          size: 18,
+                          color: Colors.white,
+                          size: 19,
                         ),
                       ),
                       const SizedBox(width: 4),
@@ -157,17 +165,21 @@ class _HeroActionButtonState extends State<_HeroActionButton>
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 7, vertical: 3),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFF3F4F6),
+                              color: Colors.white.withOpacity(0.20),
                               borderRadius: BorderRadius.circular(8),
                             ),
-                            child: Text(
-                              widget.actionTag,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Color(0xFF475569),
-                                fontSize: 10,
-                                fontWeight: FontWeight.w600,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerRight,
+                              child: Text(
+                                widget.actionTag,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
                           ),
@@ -176,24 +188,27 @@ class _HeroActionButtonState extends State<_HeroActionButton>
                     ],
                   ),
                   const SizedBox(height: 12),
-                  Text(
-                    widget.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Color(0xFF0F172A),
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.2,
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      widget.title,
+                      maxLines: 1,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.3,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 3),
                   Text(
                     widget.subtitle,
-                    maxLines: 2,
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Color(0xFF64748B),
+                    style: TextStyle(
+                      color: Colors.white.withOpacity(0.88),
                       fontSize: 11,
                       height: 1.25,
                       fontWeight: FontWeight.w400,

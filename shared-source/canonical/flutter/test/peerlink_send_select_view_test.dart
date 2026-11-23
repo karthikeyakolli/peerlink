@@ -71,19 +71,23 @@ void main() {
       expect(find.byKey(const Key('send_select_search_toggle')), findsOneWidget);
     });
 
-    testWidgets('Renders all 4 category tabs: Photos, Videos, Files, Audio', (tester) async {
+    testWidgets('Renders all 6 category tabs: Apps, Photos, Videos, Audio, Documents, Files', (tester) async {
       await tester.pumpWidget(buildTestWidget());
       await tester.pumpAndSettle();
 
+      expect(find.byKey(const Key('send_cat_apps')), findsOneWidget);
       expect(find.byKey(const Key('send_cat_photos')), findsOneWidget);
       expect(find.byKey(const Key('send_cat_videos')), findsOneWidget);
-      expect(find.byKey(const Key('send_cat_files')), findsOneWidget);
       expect(find.byKey(const Key('send_cat_audio')), findsOneWidget);
+      expect(find.byKey(const Key('send_cat_documents')), findsOneWidget);
+      expect(find.byKey(const Key('send_cat_files')), findsOneWidget);
 
+      expect(find.text('Apps'), findsOneWidget);
       expect(find.text('Photos'), findsOneWidget);
       expect(find.text('Videos'), findsOneWidget);
-      expect(find.text('Files'), findsOneWidget);
       expect(find.text('Audio'), findsOneWidget);
+      expect(find.text('Documents'), findsOneWidget);
+      expect(find.text('Files'), findsOneWidget);
     });
 
     testWidgets('Category tabs filter visible items correctly', (tester) async {

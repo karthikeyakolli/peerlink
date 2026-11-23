@@ -224,11 +224,11 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                             isNodeOnline: true,
                           ),
                           const SizedBox(height: 16),
+                          _buildTransferOptionsSection(),
+                          const SizedBox(height: 16),
                           _buildStorageScopeSelector(),
                           const SizedBox(height: 16),
                           _buildStorageMeterCard(),
-                          const SizedBox(height: 16),
-                          _buildQuickActionsRow(),
                           const SizedBox(height: 20),
                           _buildCategoryChips(),
                           const SizedBox(height: 20),
@@ -262,11 +262,11 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                     isNodeOnline: true,
                   ),
                   const SizedBox(height: 16),
+                  _buildTransferOptionsSection(),
+                  const SizedBox(height: 16),
                   _buildStorageScopeSelector(),
                   const SizedBox(height: 16),
                   _buildStorageMeterCard(),
-                  const SizedBox(height: 16),
-                  _buildQuickActionsRow(),
                   const SizedBox(height: 20),
                   _buildCategoryChips(),
                   const SizedBox(height: 20),
@@ -442,82 +442,595 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
     );
   }
 
-  Widget _buildQuickActionsRow() {
-    return Row(
-      children: [
-        _buildActionTile(
-          icon: Icons.send_rounded,
-          label: 'Beam Send',
-          color: const Color(0xFF2563EB),
-          onTap: () => ContextualShareSheet.show(context),
-        ),
-        const SizedBox(width: 10),
-        _buildActionTile(
-          icon: Icons.call_received_rounded,
-          label: 'Receive',
-          color: const Color(0xFF16A34A),
-          onTap: () => ContextualShareSheet.showReceiveRadar(context),
-        ),
-        const SizedBox(width: 10),
-        _buildActionTile(
-          icon: Icons.swap_vert_rounded,
-          label: 'Transfers',
-          color: const Color(0xFF0D9488),
-          onTap: () => widget.onNavigate?.call(4),
-        ),
-        const SizedBox(width: 10),
-        _buildActionTile(
-          icon: Icons.devices_rounded,
-          label: 'Radar',
-          color: const Color(0xFF7C3AED),
-          onTap: () => widget.onNavigate?.call(2),
-        ),
-      ],
+  Widget _buildTransferOptionsSection() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Transfer Options',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEFF6FF),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: const Text(
+                    'Direct P2P · No Data',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF2563EB),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              _buildTransferChannelItem(
+                icon: Icons.laptop_chromebook_rounded,
+                label: 'Connect PC',
+                color: const Color(0xFF2563EB),
+                onTap: () => _showConnectToPcSheet(context),
+              ),
+              const SizedBox(width: 8),
+              _buildTransferChannelItem(
+                icon: Icons.public_rounded,
+                label: 'WebShare',
+                color: const Color(0xFFD97706),
+                onTap: () => _showWebShareSheet(context),
+              ),
+              const SizedBox(width: 8),
+              _buildTransferChannelItem(
+                icon: Icons.group_add_rounded,
+                label: 'Group Share',
+                color: const Color(0xFF7C3AED),
+                onTap: () => _showGroupShareSheet(context),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              _buildTransferChannelItem(
+                icon: Icons.phone_android_rounded,
+                label: 'Phone Clone',
+                color: const Color(0xFF059669),
+                onTap: () => _showPhoneCloneSheet(context),
+              ),
+              const SizedBox(width: 8),
+              _buildTransferChannelItem(
+                icon: Icons.qr_code_scanner_rounded,
+                label: 'Scan QR',
+                color: const Color(0xFF4F46E5),
+                onTap: () => ContextualShareSheet.showReceiveRadar(context),
+              ),
+              const SizedBox(width: 8),
+              _buildTransferChannelItem(
+                icon: Icons.radar_rounded,
+                label: 'Radar',
+                color: const Color(0xFF0D9488),
+                onTap: () => widget.onNavigate?.call(2),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _buildActionTile({
+  Widget _buildTransferChannelItem({
     required IconData icon,
     required String label,
     required Color color,
     required VoidCallback onTap,
   }) {
     return Expanded(
-      child: InkWell(
-        onTap: () {
-          HapticFeedback.selectionClick();
-          onTap();
-        },
-        borderRadius: BorderRadius.circular(10),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () {
+            HapticFeedback.selectionClick();
+            onTap();
+          },
+          borderRadius: BorderRadius.circular(10),
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+            decoration: BoxDecoration(
+              color: color.withOpacity(0.04),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: color.withOpacity(0.14)),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: color.withOpacity(0.12),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Center(
+                    child: Icon(icon, size: 19, color: color),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF1E293B),
+                    ),
+                    maxLines: 1,
+                  ),
+                ),
+              ],
+            ),
           ),
+        ),
+      ),
+    );
+  }
+
+  /// Backward-compatible alias for existing test suites
+  Widget _buildQuickActionsRow() => _buildTransferOptionsSection();
+
+  void _showConnectToPcSheet(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        padding: const EdgeInsets.all(20),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        child: SafeArea(
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: color.withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Center(child: Icon(icon, size: 16, color: color)),
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEFF6FF),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(Icons.laptop_chromebook_rounded, color: Color(0xFF2563EB), size: 24),
+                  ),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Connect to PC / Mac',
+                          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                        ),
+                        SizedBox(height: 2),
+                        Text(
+                          'Direct LAN file transfer without USB cables',
+                          style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 6),
-              Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFF334155),
+              const SizedBox(height: 18),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
                 ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: const [
+                    Text(
+                      'How to connect:',
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                    ),
+                    SizedBox(height: 6),
+                    Text(
+                      '1. Ensure phone & PC are on the same Wi-Fi network.\n'
+                      '2. Open your computer browser and navigate to:\n'
+                      '   http://192.168.1.3:8080\n'
+                      '3. Drag and drop files to send, or download transfers instantly.',
+                      style: TextStyle(fontSize: 12, color: Color(0xFF475569), height: 1.4),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      icon: const Icon(Icons.copy_rounded, size: 18),
+                      label: const Text('Copy PC Link'),
+                      onPressed: () {
+                        Clipboard.setData(const ClipboardData(text: 'http://192.168.1.3:8080'));
+                        Navigator.pop(ctx);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('PC Link copied: http://192.168.1.3:8080')),
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF2563EB),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      icon: const Icon(Icons.send_rounded, size: 18),
+                      label: const Text('Send to PC'),
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        PeerLinkSendSelectView.open(context);
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showWebShareSheet(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        padding: const EdgeInsets.all(20),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        child: SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEF3C7),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(Icons.public_rounded, color: Color(0xFFD97706), size: 24),
+                  ),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'WebShare (Browser Portal)',
+                          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                        ),
+                        SizedBox(height: 2),
+                        Text(
+                          'Zero-app sharing across iOS, Android, Mac & Windows',
+                          style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: const [
+                    Text(
+                      'No app needed on receiver device!',
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                    ),
+                    SizedBox(height: 6),
+                    Text(
+                      'Friends on iOS, Linux, or PC simply visit:\n'
+                      'http://192.168.1.3:8080/portal.html\n\n'
+                      'High-speed streaming over local Wi-Fi with zero data consumption.',
+                      style: TextStyle(fontSize: 12, color: Color(0xFF475569), height: 1.4),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      icon: const Icon(Icons.copy_rounded, size: 18),
+                      label: const Text('Copy Portal URL'),
+                      onPressed: () {
+                        Clipboard.setData(const ClipboardData(text: 'http://192.168.1.3:8080/portal.html'));
+                        Navigator.pop(ctx);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Portal URL copied: http://192.168.1.3:8080/portal.html')),
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFFD97706),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      icon: const Icon(Icons.share_rounded, size: 18),
+                      label: const Text('Select Files'),
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        PeerLinkSendSelectView.open(context);
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showGroupShareSheet(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        padding: const EdgeInsets.all(20),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        child: SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF5F3FF),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(Icons.group_add_rounded, color: Color(0xFF7C3AED), size: 24),
+                  ),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Group Share Room',
+                          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                        ),
+                        SizedBox(height: 2),
+                        Text(
+                          'Simultaneous multi-device P2P transfer room',
+                          style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: const Text(
+                  'Create a local group hotspot room or join an existing session. Up to 8 peers can receive files in parallel over Wi-Fi Direct.',
+                  style: TextStyle(fontSize: 12.5, color: Color(0xFF475569), height: 1.4),
+                ),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      icon: const Icon(Icons.login_rounded, size: 18),
+                      label: const Text('Join Group'),
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        ContextualShareSheet.showReceiveRadar(context);
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF7C3AED),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      icon: const Icon(Icons.add_box_rounded, size: 18),
+                      label: const Text('Create Room'),
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        PeerLinkSendSelectView.open(context);
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showPhoneCloneSheet(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        padding: const EdgeInsets.all(20),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        child: SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFECFDF5),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(Icons.phone_android_rounded, color: Color(0xFF059669), size: 24),
+                  ),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Phone Clone (Data Migration)',
+                          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                        ),
+                        SizedBox(height: 2),
+                        Text(
+                          '1-Click batch migration of media, apps & documents',
+                          style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: const Text(
+                  'Switching to a new device? Select whether this phone is sending data from an old device, or receiving data onto a new device.',
+                  style: TextStyle(fontSize: 12.5, color: Color(0xFF475569), height: 1.4),
+                ),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      icon: const Icon(Icons.download_rounded, size: 18),
+                      label: const Text('New Phone'),
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        ContextualShareSheet.showReceiveRadar(context);
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF059669),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      icon: const Icon(Icons.upload_rounded, size: 18),
+                      label: const Text('Old Phone'),
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        PeerLinkSendSelectView.open(context);
+                      },
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

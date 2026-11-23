@@ -192,6 +192,12 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
           }
         }
 
+        // Also discover release packages and APKs in dist_share
+        final distShareDir = Directory('dist_share');
+        if (distShareDir.existsSync()) {
+          searchDirs.add(distShareDir);
+        }
+
         // Scan discovered directories (shallow + 1 subfolder deep for photo/movie albums)
         for (final dir in searchDirs) {
           try {
@@ -279,6 +285,9 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
   List<SendSelectItem> get _filteredItems {
     return _items.where((item) {
       // Category filter
+      if (_selectedCategoryTab == 'apps' && item.category != ReceivedFileCategory.apps) {
+        return false;
+      }
       if (_selectedCategoryTab == 'photos' && item.category != ReceivedFileCategory.photos) {
         return false;
       }
@@ -286,6 +295,9 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
         return false;
       }
       if (_selectedCategoryTab == 'audio' && item.category != ReceivedFileCategory.audio) {
+        return false;
+      }
+      if (_selectedCategoryTab == 'documents' && item.category != ReceivedFileCategory.documents) {
         return false;
       }
       if (_selectedCategoryTab == 'files' &&
@@ -619,27 +631,45 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
                 child: Row(
                   children: [
                     _buildCategoryTab(
+                      keyName: 'send_cat_apps',
+                      id: 'apps',
+                      label: 'Apps',
+                      icon: Icons.apps_rounded,
+                    ),
+                    const SizedBox(width: 8),
+                    _buildCategoryTab(
                       keyName: 'send_cat_photos',
                       id: 'photos',
                       label: 'Photos',
+                      icon: Icons.photo_library_rounded,
                     ),
                     const SizedBox(width: 8),
                     _buildCategoryTab(
                       keyName: 'send_cat_videos',
                       id: 'videos',
                       label: 'Videos',
-                    ),
-                    const SizedBox(width: 8),
-                    _buildCategoryTab(
-                      keyName: 'send_cat_files',
-                      id: 'files',
-                      label: 'Files',
+                      icon: Icons.videocam_rounded,
                     ),
                     const SizedBox(width: 8),
                     _buildCategoryTab(
                       keyName: 'send_cat_audio',
                       id: 'audio',
                       label: 'Audio',
+                      icon: Icons.music_note_rounded,
+                    ),
+                    const SizedBox(width: 8),
+                    _buildCategoryTab(
+                      keyName: 'send_cat_documents',
+                      id: 'documents',
+                      label: 'Documents',
+                      icon: Icons.description_rounded,
+                    ),
+                    const SizedBox(width: 8),
+                    _buildCategoryTab(
+                      keyName: 'send_cat_files',
+                      id: 'files',
+                      label: 'Files',
+                      icon: Icons.folder_rounded,
                     ),
                   ],
                 ),
@@ -950,14 +980,18 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
 
   String _resolveScopeLabel() {
     switch (_selectedCategoryTab) {
+      case 'apps':
+        return 'Apps';
       case 'photos':
         return 'Photos';
       case 'videos':
         return 'Videos';
-      case 'files':
-        return 'Files';
       case 'audio':
         return 'Audio';
+      case 'documents':
+        return 'Documents';
+      case 'files':
+        return 'Files';
       default:
         return 'Recent';
     }
@@ -967,6 +1001,7 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
     required String keyName,
     required String id,
     required String label,
+    IconData? icon,
   }) {
     final isSelected = _selectedCategoryTab == id;
 
@@ -982,20 +1017,33 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 150),
           height: 40,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: isSelected ? colorPrimary : colorSurfaceContainerLow,
             borderRadius: BorderRadius.circular(9999),
             border: isSelected ? null : Border.all(color: colorOutlineVariant, width: 1.0),
           ),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: isSelected ? Colors.white : colorOnSurfaceVariant,
-            ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(
+                  icon,
+                  size: 16,
+                  color: isSelected ? Colors.white : colorOnSurfaceVariant,
+                ),
+                const SizedBox(width: 6),
+              ],
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: isSelected ? Colors.white : colorOnSurfaceVariant,
+                ),
+              ),
+            ],
           ),
         ),
       ),
