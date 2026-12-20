@@ -1,8 +1,22 @@
-# PeerLink v1.1.0 — Debugging & Security Audit Report
+# PeerLink v1.1.1 — Debugging & Security Audit Report
 
 **Audit Date:** 2026-12-20  
 **Target Branch:** `feature/unified-mobile-shell`  
-**Scope:** Flutter UI & services (`windows/app/flutter/lib`), `android/app/flutter/android/app/src/main/AndroidManifest.xml`, key test suites, live Android 17 emulator verification (`emulator-5554`), and static security pattern scan.
+**Scope:** Flutter UI & services (`windows/app/flutter/lib`), `AndroidBluetoothBridge.kt`, `MainActivity.kt`, `AndroidPigeonBridge.kt`, `AndroidManifest.xml`, key test suites, and static security pattern scan.
+
+---
+
+## 0. v1.1.1 Security & Verification Delta
+
+- **Hardened `SEC-BT-01` (Fixed):** `AndroidBluetoothBridge.kt` now immediately rejects unknown `frameType` values (accepting only `FRAME_JSON` and `FRAME_PCM`) and breaks out of the RFCOMM read loop on out-of-bounds lengths (`<= 0 || > 640 KB`) before allocating buffers.
+- **Broadcast Receiver Safety:** `RECEIVER_EXPORTED` is used strictly for OS-originated `BluetoothDevice.ACTION_FOUND` / `ACTION_DISCOVERY_FINISHED` broadcasts and gated by `hasConnectPermission()`.
+- **Secrets / Unsafe API Scan (new files):** `0` hardcoded secrets, `0` private keys, `0` `badCertificateCallback` bypasses, `0` `Process.run` / `Runtime.getRuntime` calls in `AndroidBluetoothBridge.kt`, `bluetooth_service.dart`, `bluetooth_voice_call_service.dart`, and `permission_preflight.dart`.
+- **Android Manifest Permissions Verified:** `RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS`, `BLUETOOTH` (`maxSdkVersion="30"`), `BLUETOOTH_ADMIN` (`maxSdkVersion="30"`), `BLUETOOTH_SCAN` (`neverForLocation`), `BLUETOOTH_CONNECT`, `BLUETOOTH_ADVERTISE` synced across both `android/app/flutter` and `peerlink-android-studio`.
+- **Build & Test Verification:**
+  - `check_cross_platform_parity.py`: **100.0%** (`340/340`).
+  - `flutter analyze --no-pub` (12 changed Dart files): **No issues found!**
+  - `flutter test test/permission_preflight_test.dart test/widget_test.dart test/bluetooth_calling_and_chat_test.dart`: **+9 passed**.
+  - Android release APKs (`releases/v1.1.1/`): **all 4 built cleanly** (Kotlin verified).
 
 ---
 

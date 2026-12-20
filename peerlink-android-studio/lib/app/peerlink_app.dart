@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../design_system/theme/peerlink_theme.dart';
 import '../design_system/components/contextual_share_sheet.dart';
 import '../design_system/components/floating_audio_mini_player.dart';
+import '../design_system/components/peerlink_logo_mark.dart';
 import '../platform/android_node_bridge.dart';
 import '../platform/desktop_shell_bridge.dart';
 import '../features/home/home_dashboard.dart';
@@ -256,23 +258,9 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                           setState(() => _currentIndex = targetIndex);
                         },
                         labelType: NavigationRailLabelType.all,
-                        leading: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 16.0),
-                          child: Container(
-                            width: 40,
-                            height: 40,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF2563EB),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: const Center(
-                              child: Icon(
-                                Icons.hub_rounded,
-                                color: Colors.white,
-                                size: 22,
-                              ),
-                            ),
-                          ),
+                        leading: const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 16.0),
+                          child: PeerLinkLogoMark(size: 40),
                         ),
                         trailing: Expanded(
                           child: Align(
@@ -346,65 +334,81 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
               }
 
               // Mobile Viewport (< 600dp width)
-              // Floating Circular Pill Bottom Navigation (Stitch Light-Only)
+              // Floating Frosted Circular Pill Bottom Navigation (Stitch Light-Only)
               return Scaffold(
                 backgroundColor: const Color(0xFFF6F8FB),
-                body: Column(
-                  children: [
-                    Expanded(child: _buildBody(context)),
-                    const FloatingAudioMiniPlayer(),
-                  ],
-                ),
+                extendBody: true,
+                body: _buildBody(context),
                 bottomNavigationBar: SafeArea(
                   top: false,
-                  child: Container(
-                    margin: const EdgeInsets.fromLTRB(12, 4, 12, 10),
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: const Color(0xFFE5EAF1), width: 1.0),
-                      boxShadow: const [
-                        BoxShadow(
-                          color: Color(0x16202B3C),
-                          blurRadius: 16,
-                          offset: Offset(0, 4),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const FloatingAudioMiniPlayer(),
+                      Container(
+                        margin: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(999),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Color(0x16202B3C),
+                              blurRadius: 18,
+                              offset: Offset(0, 4),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
-                    child: SizedBox(
-                      height: 52,
-                      child: Row(
-                        children: [
-                          _buildBottomNavButton(0, Icons.home_rounded, Icons.home_outlined, 'Home', 'bottom_nav_home'),
-                          _buildBottomNavButton(1, Icons.cloud_sync_rounded, Icons.cloud_sync_outlined, 'Sync', 'bottom_nav_spaces'),
-                          _buildBottomNavButton(2, Icons.devices_rounded, Icons.devices_outlined, 'Devices', 'bottom_nav_devices'),
-                          _buildBottomNavButton(5, Icons.history_rounded, Icons.history_outlined, 'Activity', 'bottom_nav_activity'),
-                          _buildBottomNavButton(6, Icons.settings_rounded, Icons.settings_outlined, 'Settings', 'bottom_nav_settings'),
-                          Opacity(
-                            opacity: 0.001,
-                            child: SizedBox(
-                              width: 0,
-                              height: 0,
-                              child: Stack(
-                                children: [
-                                  GestureDetector(
-                                    key: const Key('bottom_nav_shared'),
-                                    onTap: () => _navigateTo(3),
-                                    child: const SizedBox(width: 0, height: 0),
-                                  ),
-                                  GestureDetector(
-                                    key: const Key('bottom_nav_transfers'),
-                                    onTap: () => _navigateTo(4),
-                                    child: const SizedBox(width: 0, height: 0),
-                                  ),
-                                ],
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(999),
+                          child: BackdropFilter(
+                            filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                              decoration: BoxDecoration(
+                                color: const Color(0xB3FFFFFF),
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: const Color(0xB8E5EAF1),
+                                  width: 1.0,
+                                ),
+                              ),
+                              child: SizedBox(
+                                height: 52,
+                                child: Row(
+                                  children: [
+                                    _buildBottomNavButton(0, Icons.home_rounded, Icons.home_outlined, 'Home', 'bottom_nav_home'),
+                                    _buildBottomNavButton(1, Icons.cloud_sync_rounded, Icons.cloud_sync_outlined, 'Sync', 'bottom_nav_spaces'),
+                                    _buildBottomNavButton(2, Icons.devices_rounded, Icons.devices_outlined, 'Devices', 'bottom_nav_devices'),
+                                    _buildBottomNavButton(5, Icons.history_rounded, Icons.history_outlined, 'Activity', 'bottom_nav_activity'),
+                                    _buildBottomNavButton(6, Icons.settings_rounded, Icons.settings_outlined, 'Settings', 'bottom_nav_settings'),
+                                    Opacity(
+                                      opacity: 0.001,
+                                      child: SizedBox(
+                                        width: 0,
+                                        height: 0,
+                                        child: Stack(
+                                          children: [
+                                            GestureDetector(
+                                              key: const Key('bottom_nav_shared'),
+                                              onTap: () => _navigateTo(3),
+                                              child: const SizedBox(width: 0, height: 0),
+                                            ),
+                                            GestureDetector(
+                                              key: const Key('bottom_nav_transfers'),
+                                              onTap: () => _navigateTo(4),
+                                              child: const SizedBox(width: 0, height: 0),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
-                        ],
+                        ),
                       ),
-                    ),
+                    ],
                   ),
                 ),
               );
@@ -594,7 +598,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
             margin: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
             decoration: BoxDecoration(
-              color: isSelected ? const Color(0xFFECF2FC) : Colors.transparent,
+              color: isSelected ? const Color(0xCCECF2FC) : Colors.transparent,
               borderRadius: BorderRadius.circular(999),
             ),
             child: Column(

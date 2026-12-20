@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/received_files_service.dart';
@@ -8,6 +9,7 @@ import '../../core/device_trust_service.dart';
 import '../../core/operation_journal_service.dart';
 import '../../design_system/components/resource_origin_badge.dart';
 import '../../design_system/components/contextual_share_sheet.dart';
+import '../../design_system/components/peerlink_logo_mark.dart';
 import '../../design_system/components/send_receive_hero.dart';
 import '../share/peerlink_send_select_view.dart';
 import '../../design_system/components/qr_pairing_sheet.dart';
@@ -21,10 +23,14 @@ import '../media/media_hub_flow_view.dart';
 import '../../design_system/components/web_beam_modal.dart';
 import '../../design_system/components/peer_room_sheet.dart';
 import '../share/peerlink_receive_radar_view.dart';
+import '../../core/app_constants.dart';
+import '../../core/app_settings_service.dart';
 import '../../core/bluetooth_service.dart';
+import '../../core/permission_preflight.dart';
 import '../../design_system/components/bluetooth_share_modal.dart';
 import '../../design_system/components/bluetooth_chat_sheet.dart';
 import '../../design_system/components/bluetooth_calling_modal.dart';
+import '../../design_system/components/bluetooth_device_picker_sheet.dart';
 
 /// Primary Home Dashboard Screen for PeerLink Unified File Workspace.
 /// Focuses strictly on media and documents obtained from PeerLink transfers.
@@ -133,8 +139,11 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final topInset = MediaQuery.of(context).padding.top;
+    final bottomInset = MediaQuery.of(context).padding.bottom;
     return Scaffold(
       backgroundColor: const Color(0xFFF6F8FB),
+      extendBodyBehindAppBar: true,
       appBar: PreferredSize(
         preferredSize: const Size.fromHeight(72),
         child: SafeArea(
@@ -142,129 +151,124 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
           child: Container(
             height: 56,
             margin: const EdgeInsets.fromLTRB(12, 10, 12, 6),
-            padding: const EdgeInsets.only(left: 10, right: 6),
             decoration: BoxDecoration(
-              color: Colors.white,
               borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: const Color(0xFFE5EAF1), width: 1.0),
               boxShadow: const [
                 BoxShadow(
                   color: Color(0x14202B3C),
-                  blurRadius: 14,
+                  blurRadius: 16,
                   offset: Offset(0, 4),
                 ),
               ],
             ),
-            child: Row(
-              children: [
-                Flexible(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 34,
-                          height: 34,
-                          decoration: const BoxDecoration(
-                            color: Color(0xFF2B66BD),
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Center(
-                            child: Icon(Icons.link_rounded, color: Colors.white, size: 18),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        const Text(
-                          'PeerLink',
-                          style: TextStyle(
-                            color: Color(0xFF202B3C),
-                            fontWeight: FontWeight.w600,
-                            fontSize: 16,
-                            letterSpacing: -0.1,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFECF2FC),
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: const Text(
-                            'v1.1.0',
-                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: Color(0xFF18478F)),
-                          ),
-                        ),
-                      ],
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(999),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                child: Container(
+                  padding: const EdgeInsets.only(left: 10, right: 6),
+                  decoration: BoxDecoration(
+                    color: const Color(0xB3FFFFFF),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: const Color(0xB8E5EAF1),
+                      width: 1.0,
                     ),
                   ),
-                ),
-                const Spacer(),
-                IconButton(
-                  key: const Key('appbar_contextual_share_button'),
-                  icon: const Icon(Icons.share_rounded, size: 18, color: Color(0xFF55647A)),
-                  tooltip: 'Share & Receive',
-                  padding: EdgeInsets.zero,
-                  style: IconButton.styleFrom(
-                    backgroundColor: const Color(0xFFF6F8FB),
-                    shape: const CircleBorder(),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const PeerLinkLogoMark(size: 36),
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xCCECF2FC),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: const Text(
+                                  'v${AppConstants.appVersion}',
+                                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: Color(0xFF18478F)),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const Spacer(),
+                      IconButton(
+                        key: const Key('appbar_contextual_share_button'),
+                        icon: const Icon(Icons.share_rounded, size: 18, color: Color(0xFF55647A)),
+                        tooltip: 'Share & Receive',
+                        padding: EdgeInsets.zero,
+                        style: IconButton.styleFrom(
+                          backgroundColor: const Color(0x99F6F8FB),
+                          shape: const CircleBorder(),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+                        onPressed: () => ContextualShareSheet.show(context),
+                      ),
+                      const SizedBox(width: 4),
+                      IconButton(
+                        icon: const Icon(Icons.search_rounded, size: 18, color: Color(0xFF55647A)),
+                        tooltip: 'Search & Query',
+                        padding: EdgeInsets.zero,
+                        style: IconButton.styleFrom(
+                          backgroundColor: const Color(0x99F6F8FB),
+                          shape: const CircleBorder(),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+                        onPressed: () => widget.onNavigate?.call(8),
+                      ),
+                      const SizedBox(width: 4),
+                      IconButton(
+                        key: const Key('appbar_sync_spaces_button'),
+                        icon: const Icon(Icons.sync_rounded, size: 18, color: Color(0xFF55647A)),
+                        tooltip: 'Folder Sync & Backup',
+                        padding: EdgeInsets.zero,
+                        style: IconButton.styleFrom(
+                          backgroundColor: const Color(0x99F6F8FB),
+                          shape: const CircleBorder(),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+                        onPressed: () => widget.onNavigate?.call(7),
+                      ),
+                      const SizedBox(width: 4),
+                      IconButton(
+                        icon: const Icon(Icons.settings_outlined, size: 18, color: Color(0xFF55647A)),
+                        tooltip: 'Settings & Security',
+                        padding: EdgeInsets.zero,
+                        style: IconButton.styleFrom(
+                          backgroundColor: const Color(0x99F6F8FB),
+                          shape: const CircleBorder(),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+                        onPressed: () => widget.onNavigate?.call(6),
+                      ),
+                    ],
                   ),
-                  constraints: const BoxConstraints.tightFor(width: 34, height: 34),
-                  onPressed: () => ContextualShareSheet.show(context),
                 ),
-                const SizedBox(width: 4),
-                IconButton(
-                  icon: const Icon(Icons.search_rounded, size: 18, color: Color(0xFF55647A)),
-                  tooltip: 'Search & Query',
-                  padding: EdgeInsets.zero,
-                  style: IconButton.styleFrom(
-                    backgroundColor: const Color(0xFFF6F8FB),
-                    shape: const CircleBorder(),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  constraints: const BoxConstraints.tightFor(width: 34, height: 34),
-                  onPressed: () => widget.onNavigate?.call(8),
-                ),
-                const SizedBox(width: 4),
-                IconButton(
-                  key: const Key('appbar_sync_spaces_button'),
-                  icon: const Icon(Icons.sync_rounded, size: 18, color: Color(0xFF55647A)),
-                  tooltip: 'Folder Sync & Backup',
-                  padding: EdgeInsets.zero,
-                  style: IconButton.styleFrom(
-                    backgroundColor: const Color(0xFFF6F8FB),
-                    shape: const CircleBorder(),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  constraints: const BoxConstraints.tightFor(width: 34, height: 34),
-                  onPressed: () => widget.onNavigate?.call(7),
-                ),
-                const SizedBox(width: 4),
-                IconButton(
-                  icon: const Icon(Icons.settings_outlined, size: 18, color: Color(0xFF55647A)),
-                  tooltip: 'Settings & Security',
-                  padding: EdgeInsets.zero,
-                  style: IconButton.styleFrom(
-                    backgroundColor: const Color(0xFFF6F8FB),
-                    shape: const CircleBorder(),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  constraints: const BoxConstraints.tightFor(width: 34, height: 34),
-                  onPressed: () => widget.onNavigate?.call(6),
-                ),
-              ],
+              ),
             ),
           ),
         ),
       ),
       body: RefreshIndicator(
+        edgeOffset: topInset + 72,
         onRefresh: _loadDashboardData,
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(16.0),
+          padding: EdgeInsets.fromLTRB(16.0, topInset + 78.0, 16.0, bottomInset + 104.0),
           child: LayoutBuilder(
             builder: (context, constraints) {
               final isDesktopWide = constraints.maxWidth >= 900;
@@ -279,8 +283,16 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           SendReceiveHero(
-                            onSendPressed: () => PeerLinkSendSelectView.open(context),
-                            onReceivePressed: () => PeerLinkReceiveRadarView.open(context),
+                            onSendPressed: () async {
+                              if (await PermissionPreflight.ensureForSharing(context) && context.mounted) {
+                                PeerLinkSendSelectView.open(context);
+                              }
+                            },
+                            onReceivePressed: () async {
+                              if (await PermissionPreflight.ensureForSharing(context) && context.mounted) {
+                                PeerLinkReceiveRadarView.open(context);
+                              }
+                            },
                             isNodeOnline: true,
                           ),
                           const SizedBox(height: 16),
@@ -311,8 +323,16 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   SendReceiveHero(
-                    onSendPressed: () => PeerLinkSendSelectView.open(context),
-                    onReceivePressed: () => PeerLinkReceiveRadarView.open(context),
+                    onSendPressed: () async {
+                      if (await PermissionPreflight.ensureForSharing(context) && context.mounted) {
+                        PeerLinkSendSelectView.open(context);
+                      }
+                    },
+                    onReceivePressed: () async {
+                      if (await PermissionPreflight.ensureForSharing(context) && context.mounted) {
+                        PeerLinkReceiveRadarView.open(context);
+                      }
+                    },
                     isNodeOnline: true,
                   ),
                   const SizedBox(height: 16),
@@ -592,7 +612,11 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                   icon: Icons.bluetooth_searching_rounded,
                   title: 'BT Share',
                   subtitle: 'Send small files over Bluetooth',
-                  onTap: () => BluetoothShareModal.show(context),
+                  onTap: () async {
+                    if (await PermissionPreflight.ensureForBluetoothChat(context) && context.mounted) {
+                      BluetoothShareModal.show(context);
+                    }
+                  },
                 ),
                 _DivisionSheetAction(
                   icon: Icons.chat_bubble_outline_rounded,
@@ -746,13 +770,16 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
   /// Backward-compatible alias for existing test suites
   Widget _buildQuickActionsRow() => _buildTransferOptionsSection();
 
-  void _openQrScanner(BuildContext context) {
+  Future<void> _openQrScanner(BuildContext context) async {
     HapticFeedback.selectionClick();
+    if (!await PermissionPreflight.ensureForCamera(context) || !context.mounted) return;
     final localId = NodeIpcClient.instance.currentState.peerId ?? 'peer_local';
     final localFp = DeviceTrustService.instance.getLocalFingerprint(localId);
+    final localName = await AppSettingsService.instance.resolveDeviceName();
+    if (!context.mounted) return;
     QrPairingSheet.show(
       context,
-      deviceName: PlatformCapabilities.isAndroid ? 'Android Peer' : 'Desktop PC',
+      deviceName: localName,
       peerId: localId,
       fingerprint: localFp,
       initialTab: 1,
@@ -760,22 +787,32 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
   }
 
   Future<void> _openBluetoothChatPicker(BuildContext context) async {
-    final devices = BluetoothService.instance.discoveredDevices;
-    final target = devices.isNotEmpty ? devices.first : null;
+    if (!await PermissionPreflight.ensureForBluetoothChat(context) || !context.mounted) return;
+    final target = await BluetoothDevicePickerSheet.show(
+      context,
+      title: 'Choose Bluetooth Peer',
+      actionLabel: 'Chat',
+    );
+    if (target == null || !context.mounted) return;
     await BluetoothChatSheet.show(
       context,
-      peerId: target?.id ?? 'nearby_peer',
-      peerName: target?.name ?? 'Nearby Peer',
+      peerId: target.id,
+      peerName: target.name,
     );
   }
 
   Future<void> _openBluetoothCallPicker(BuildContext context) async {
-    final devices = BluetoothService.instance.discoveredDevices;
-    final target = devices.isNotEmpty ? devices.first : null;
+    if (!await PermissionPreflight.ensureForBluetoothCall(context) || !context.mounted) return;
+    final target = await BluetoothDevicePickerSheet.show(
+      context,
+      title: 'Call Bluetooth Peer',
+      actionLabel: 'Call',
+    );
+    if (target == null || !context.mounted) return;
     await BluetoothCallingModal.show(
       context,
-      peerId: target?.id ?? 'nearby_peer',
-      peerName: target?.name ?? 'Nearby Peer',
+      peerId: target.id,
+      peerName: target.name,
     );
   }
 

@@ -232,13 +232,21 @@ class AndroidPigeonBridge(
                 } else {
                     true
                 }
+                val isMicGranted = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+                    try {
+                        context?.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                    } catch (_: Exception) { true }
+                } else {
+                    true
+                }
                 result.success(mapOf(
                     "storage" to ctx.isStoragePermissionGranted,
                     "notifications" to ctx.isNotificationPermissionGranted,
                     "nearbyDevices" to ctx.isNearbyDevicesPermissionGranted,
                     "localNetwork" to ctx.isLocalNetworkPermissionGranted,
                     "camera" to ctx.isCameraPermissionGranted,
-                    "bluetooth" to isBtGranted
+                    "bluetooth" to isBtGranted,
+                    "microphone" to isMicGranted
                 ))
             }
             "checkHardwareStates" -> {

@@ -39,7 +39,7 @@ class BluetoothShareModal extends StatefulWidget {
       builder: (ctx) => AlertDialog(
         title: Row(
           children: [
-            const Icon(Icons.bluetooth_connected_rounded, color: Color(0xFF0284C7)),
+            const Icon(Icons.bluetooth_connected_rounded, color: Color(0xFF2B66BD)),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
@@ -235,10 +235,10 @@ class _BluetoothShareModalState extends State<BluetoothShareModal> {
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF0F172A) : Colors.white,
+        color: Colors.white,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
         border: Border.all(
-          color: theme.colorScheme.outlineVariant,
+          color: const Color(0xFFE5EAF1),
         ),
       ),
       child: SingleChildScrollView(

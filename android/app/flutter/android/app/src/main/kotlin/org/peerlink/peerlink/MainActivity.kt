@@ -7,6 +7,7 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import org.peerlink.app.PeerLinkApplication
+import org.peerlink.app.bluetooth.AndroidBluetoothBridge
 import org.peerlink.app.bridge.AndroidPigeonBridge
 
 class MainActivity : FlutterActivity() {
@@ -18,6 +19,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private var pigeonBridge: AndroidPigeonBridge? = null
+    private var bluetoothBridge: AndroidBluetoothBridge? = null
     private var pendingPickResult: MethodChannel.Result? = null
     private var pendingDirectoryPickResult: MethodChannel.Result? = null
     private var pendingPermissionResult: MethodChannel.Result? = null
@@ -55,6 +57,7 @@ class MainActivity : FlutterActivity() {
             pigeonBridge?.register(flutterEngine)
             org.peerlink.app.share.DirectShareManager.updateShareTargetsFromTrustStore(this, nodeFacade.trustStore)
         }
+        bluetoothBridge = AndroidBluetoothBridge(this).also { it.register(flutterEngine) }
         handleShareIntent(intent)
         handleIncomingTransferIntent(intent)
     }
@@ -213,6 +216,11 @@ class MainActivity : FlutterActivity() {
                         permsToRequest.add(android.Manifest.permission.CAMERA)
                     }
                 }
+                "microphone" -> {
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+                        permsToRequest.add(android.Manifest.permission.RECORD_AUDIO)
+                    }
+                }
                 "bluetooth" -> {
                     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
                         permsToRequest.add(android.Manifest.permission.BLUETOOTH_SCAN)
@@ -364,5 +372,11 @@ class MainActivity : FlutterActivity() {
                     .invokeMethod("onFilesSharedViaIntent", payload)
             }
         }
+    }
+
+    override fun onDestroy() {
+        bluetoothBridge?.dispose()
+        bluetoothBridge = null
+        super.onDestroy()
     }
 }

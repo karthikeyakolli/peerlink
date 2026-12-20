@@ -73,7 +73,7 @@ void main() {
       await tester.pump();
       expect(find.text('MacBook Air M2'), findsOneWidget);
       expect(find.text('End Call'), findsOneWidget);
-      expect(find.text('P2P Bluetooth Voice Intercom • End-to-End'), findsOneWidget);
+      expect(find.text('Bluetooth RFCOMM Voice • Offline P2P'), findsOneWidget);
 
       // Tap End Call
       await tester.tap(find.text('End Call'));
@@ -99,7 +99,7 @@ void main() {
 
       await tester.pump();
       expect(find.text('Surface Laptop 5'), findsOneWidget);
-      expect(find.text('Bluetooth BLE Online • Offline P2P'), findsOneWidget);
+      expect(find.text('Waiting for Bluetooth RFCOMM link'), findsOneWidget);
 
       // Simulate incoming message
       BluetoothService.instance.simulateIncomingPayload(

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import '../platform/platform_capabilities.dart';
+import 'bluetooth_service.dart';
 import 'file_staging_service.dart';
 
 /// Authoritative service managing user-configurable settings, storage directories,
@@ -14,6 +15,7 @@ class AppSettingsService {
 
   String? _customSaveLocation;
   String? _customDeviceName;
+  String? _resolvedHardwareDeviceName;
   bool _autoAcceptFromTrusted = true;
   bool _soundNotifications = true;
   bool _startOnBoot = false;
@@ -86,18 +88,38 @@ class AppSettingsService {
     if (_customDeviceName != null && _customDeviceName!.isNotEmpty) {
       return _customDeviceName!;
     }
+    if (_resolvedHardwareDeviceName != null &&
+        _resolvedHardwareDeviceName!.isNotEmpty) {
+      return _resolvedHardwareDeviceName!;
+    }
     try {
-      if (PlatformCapabilities.isAndroid) {
-        return 'Android Peer';
-      } else if (PlatformCapabilities.isWindows) {
+      if (PlatformCapabilities.isWindows) {
         final computerName = Platform.environment['COMPUTERNAME'];
         if (computerName != null && computerName.isNotEmpty) {
           return computerName;
         }
-        return 'Windows PC';
+      }
+      final host = Platform.localHostname;
+      if (host.trim().isNotEmpty && host.trim().toLowerCase() != 'localhost') {
+        return host.trim();
       }
     } catch (_) {}
-    return 'PeerLink Device';
+    return PlatformCapabilities.isAndroid ? 'Android Device' : 'Windows PC';
+  }
+
+  /// Fetches the real device name from Android/Windows hardware and caches it.
+  Future<String> resolveDeviceName() async {
+    if (_customDeviceName != null && _customDeviceName!.isNotEmpty) {
+      return _customDeviceName!;
+    }
+    final live = await BluetoothService.instance.getLocalDeviceName();
+    if (live != null && live.trim().isNotEmpty) {
+      final changed = _resolvedHardwareDeviceName != live.trim();
+      _resolvedHardwareDeviceName = live.trim();
+      if (changed) _notify();
+      return _resolvedHardwareDeviceName!;
+    }
+    return deviceName;
   }
 
   set deviceName(String name) {

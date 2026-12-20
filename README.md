@@ -4,11 +4,17 @@
 
 PeerLink transfers files directly over local Wi-Fi, Hotspot, WebShare, QR pairing, and Bluetooth — **no cloud storage, no accounts, no ads, and strictly light-mode UI.**
 
-> **Version:** `1.1.0+2` · **Cross-Platform Parity:** `100.0%` (`334/334` identical source files across all 4 Flutter trees) · **Branch:** `feature/unified-mobile-shell`
+> **Version:** `1.1.1+3` · **Cross-Platform Parity:** `100.0%` (`340/340` identical source files across all 4 Flutter trees) · **Branch:** `feature/unified-mobile-shell`
 
 ---
 
-## Highlights (v1.1.0)
+## Highlights (v1.1.1)
+
+- **Geometric Brand Mark & Frosted Circular Nav Bars** — New vector `PeerLinkLogoMark` (replacing the link icon + `"PeerLink"` text on `Home`) with frosted-glass translucent circular top (`Home`) and bottom navigation bars so scrolled content shows softly behind them.
+- **Real-Time Android Bluetooth RFCOMM Suite** — Native `AndroidBluetoothBridge.kt` for bonded + live discovery, offline text/small-file chat (`BT Chat`), call signaling, and live `16 kHz` PCM voice streaming (`BT Call`), with honest `BluetoothDevicePickerSheet` (zero hardcoded fake peers).
+- **On-Demand Permission & Connectivity Verification** — Centralized `PermissionPreflight` + `PermissionReadinessSheet` verifying `storage`, `wifi`, `hotspot`, `bluetooth`, `camera`, `microphone`, and `anyTransport` right before invoking actions.
+- **Real Hardware Device Names** — Android reads `Settings.Global.DEVICE_NAME` → `bluetoothAdapter.name` → `Manufacturer Model`; Windows reads `COMPUTERNAME` / `localHostname`.
+- **Single-Source Version Badge** — `Home` version pill reads `AppConstants.appVersion` (`1.1.1`).
 
 - **Light-Only Stitch Design System** — Crisp `#F6F8FB` canvas, pure `#FFFFFF` hairline cards (`#E5EAF1`), restrained cobalt blue (`#2B66BD`), semantic green/amber/red status pills, full-pill (`StadiumBorder`) buttons, and zero dark mode.
 - **Focused Navigation & Zero Button Clutter**
@@ -51,24 +57,23 @@ peerlink-master/
 ├── scripts/                      # sync_windows_to_all.py, check_cross_platform_parity.py, etc.
 ├── docs/                         # Architecture & audit documentation
 │   └── DEBUGGING_AND_SECURITY_AUDIT.md
-└── releases/v1.1.0/              # Consolidated release artifacts + SHA256SUMS.txt + RELEASE_NOTES.md
+└── releases/v1.1.1/              # Consolidated release artifacts + SHA256SUMS.txt + RELEASE_NOTES.md
 ```
 
 ---
 
 ## Releases & Downloads
 
-All compiled release binaries are consolidated locally in [`releases/v1.1.0/`](releases/v1.1.0/) (git-ignored binary outputs):
+All compiled Android release binaries for `v1.1.1+3` are consolidated in [`releases/v1.1.1/`](releases/v1.1.1/) (git-ignored binary outputs) and published automatically on GitHub Releases via `.github/workflows/release.yml`:
 
 | Artifact | Platform | Size |
 | :--- | :--- | :---: |
-| `app-arm64-v8a-release.apk` | Android 64-bit ARM (recommended) | `42.6 MB` |
+| `app-arm64-v8a-release.apk` | Android 64-bit ARM (recommended) | `42.7 MB` |
 | `app-armeabi-v7a-release.apk` | Android 32-bit ARM | `38.2 MB` |
 | `app-x86_64-release.apk` | Android x86_64 / Emulator | `48.4 MB` |
-| `app-release.apk` | Android Universal (all ABIs) | `116.5 MB` |
-| `peerlink-windows-x64-release.zip` | Windows x64 Desktop | `32.0 MB` |
+| `app-release.apk` | Android Universal (all ABIs) | `116.7 MB` |
 
-See [`releases/v1.1.0/RELEASE_NOTES.md`](releases/v1.1.0/RELEASE_NOTES.md) and [`releases/v1.1.0/SHA256SUMS.txt`](releases/v1.1.0/SHA256SUMS.txt) for checksums and details.
+See [`releases/v1.1.1/RELEASE_NOTES.md`](releases/v1.1.1/RELEASE_NOTES.md) and [`releases/v1.1.1/SHA256SUMS.txt`](releases/v1.1.1/SHA256SUMS.txt) for checksums and details.
 
 ---
 

@@ -24,7 +24,6 @@
   - **Sort pill** (`Newest` → `Name` → `Size`, `Key('send_select_sort_button')`).
   - Contextual photo-location privacy notice shown only on the `Photos` tab.
   - Singular/plural item count fixes (`1 item` vs `2 items`).
-- Added a **`Browse files`** pill (`Key('home_browse_all_files_button')`) inside `Home → Unified Vault` for quick access to device and received files.
 - Fixed **`Choose recipient peer`** (`PeerLinkSendRadarView`) header wrapping and locked bottom pills (`QR Pair`, `Web Beam`, `Hotspot`) to single-line equal height.
 - Wired direct **Play** buttons in `Videos` and `Audio` tabs to `VideoTheaterPlayer` (`media_kit` / `libmpv`).
 - Added a dedicated **Stitch light Now Playing card** and light top/bottom chrome for audio-only tracks (`.mp3`, `.wav`, `.m4a`, `.aac`, `.flac`, `.ogg`, `.opus`, `.wma`), plus restored `FloatingAudioMiniPlayer` (shown *only* while audio is actively playing).
@@ -43,10 +42,10 @@
 
 | File | Platform | Size | SHA-256 |
 | :--- | :--- | :---: | :--- |
-| `app-arm64-v8a-release.apk` | Android ARM64 (recommended) | `42.6 MB` | `c9bbfea93c2cfa3dd59a044edd1742930aad064a2ed766f6137af6085f3aa0a3` |
-| `app-armeabi-v7a-release.apk` | Android ARMv7 | `38.2 MB` | `4780209f9dc4c4584a95e77b2241acb689de051be1fc9c809b5939e0a2d2e65e` |
-| `app-x86_64-release.apk` | Android x86_64 / Emulator | `48.4 MB` | `eb46ea1d69cf8773a154f5ab70ade4f58170e26ace3402b0f5abd426c26a8df2` |
-| `app-release.apk` | Android Universal | `116.5 MB` | `857ad898291d65631719c5c0135994219ed5f4c33c2626b5206c391d4b11ee05` |
+| `app-arm64-v8a-release.apk` | Android ARM64 (recommended) | `42.6 MB` | `3259f4a59c36965370dc554e6cf0da946d6b6c94a90ec367c23166a9bf2df6da` |
+| `app-armeabi-v7a-release.apk` | Android ARMv7 | `38.2 MB` | `855d5306822cc87272940423c72ce3058e3c6f9ed7f63dcf77be089a46057a6a` |
+| `app-x86_64-release.apk` | Android x86_64 / Emulator | `48.4 MB` | `2a235e844ec28dc287d86f7676988973c4b036094d61e021411ed627cf1762df` |
+| `app-release.apk` | Android Universal | `116.5 MB` | `64be8c50f328144009c489132d742166ae560347eb9b94d210f378a2a58fc924` |
 | `peerlink-windows-x64-release.zip` | Windows x64 Desktop | `32.0 MB` | `b5ebea749bfee587205e76f56dab7693301dd1746fcf0d5bac0936cfa48517a7` |
 
 *(Checksums verified in `releases/v1.1.0/SHA256SUMS.txt`.)*

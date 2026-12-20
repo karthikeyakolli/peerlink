@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:peerlink/design_system/components/peerlink_logo_mark.dart';
 import 'package:peerlink/main.dart';
 
 void main() {
@@ -8,7 +9,7 @@ void main() {
     await tester.pumpWidget(const PeerLinkApp());
     await tester.pumpAndSettle();
 
-    expect(find.text('PeerLink'), findsOneWidget);
+    expect(find.byType(PeerLinkLogoMark), findsNWidgets(2));
     expect(find.text('Home'), findsWidgets);
     expect(find.text('Devices'), findsOneWidget);
     expect(find.text('Activity'), findsOneWidget);
@@ -39,7 +40,7 @@ void main() {
     await tester.pumpWidget(const PeerLinkApp());
     await tester.pumpAndSettle();
 
-    expect(find.text('PeerLink'), findsOneWidget);
+    expect(find.byType(PeerLinkLogoMark), findsOneWidget);
     expect(find.text('Home'), findsWidgets);
     expect(find.text('Sync'), findsOneWidget);
     expect(find.text('Devices'), findsOneWidget);
@@ -62,6 +63,6 @@ void main() {
     expect(find.byTooltip('Back to Home'), findsOneWidget);
     await tester.tap(find.byTooltip('Back to Home'));
     await tester.pumpAndSettle();
-    expect(find.text('PeerLink'), findsOneWidget);
+    expect(find.byType(PeerLinkLogoMark), findsOneWidget);
   });
 }
