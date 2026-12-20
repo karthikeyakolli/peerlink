@@ -22,7 +22,7 @@ void main() {
       expect(find.byKey(const Key('send_radar_title')), findsOneWidget);
       expect(find.text('Choose recipient peer'), findsOneWidget);
       expect(find.byKey(const Key('send_radar_subtitle')), findsOneWidget);
-      expect(find.text('1 items · 25.0 MB'), findsOneWidget);
+      expect(find.text('1 item · 25.0 MB'), findsOneWidget);
     });
 
     testWidgets('Renders radar sonar scanning section and discovered peers', (tester) async {

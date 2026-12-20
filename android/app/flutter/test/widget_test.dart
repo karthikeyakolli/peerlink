@@ -12,7 +12,7 @@ void main() {
     expect(find.text('Home'), findsWidgets);
     expect(find.text('Devices'), findsOneWidget);
     expect(find.text('Activity'), findsOneWidget);
-    expect(find.text('Spaces'), findsOneWidget);
+    expect(find.text('Sync'), findsOneWidget);
     expect(find.text('Search'), findsOneWidget);
     expect(find.text('Settings'), findsOneWidget);
 
@@ -41,7 +41,7 @@ void main() {
 
     expect(find.text('PeerLink'), findsOneWidget);
     expect(find.text('Home'), findsWidgets);
-    expect(find.text('Spaces'), findsOneWidget);
+    expect(find.text('Sync'), findsOneWidget);
     expect(find.text('Devices'), findsOneWidget);
     expect(find.text('Activity'), findsOneWidget);
     expect(find.text('Settings'), findsOneWidget);

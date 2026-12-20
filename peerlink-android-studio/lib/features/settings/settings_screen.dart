@@ -351,7 +351,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Settings & Zero-Trust Safety', overflow: TextOverflow.ellipsis),
+        title: const Text('Settings', overflow: TextOverflow.ellipsis),
         leading: widget.onNavigate != null
             ? IconButton(
                 icon: const Icon(Icons.arrow_back),
@@ -368,13 +368,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
           final isConnected = _isAndroid
               ? _androidLifecycle.isOperational
               : (ipc.status == IpcConnectionStatus.connected);
-          final statusSubtitle = _isAndroid
-              ? (isConnected
-                  ? 'EMBEDDED RUNTIME ACTIVE (${_androidLifecycle.name.toUpperCase()})'
-                  : 'EMBEDDED NODE STOPPED')
-              : (isConnected ? 'AUTHORITATIVE RUNTIME ACTIVE' : 'DAEMON OFFLINE');
+          final statusSubtitle = isConnected
+              ? 'Ready to send and receive files'
+              : 'Offline — reconnect to transfer';
           final portText =
-              _isAndroid ? 'IN-PROCESS' : (isConnected ? '50051 TLS' : 'N/A');
+              _isAndroid ? 'Local' : (isConnected ? '50051 TLS' : 'Offline');
           final versionText =
               _isAndroid ? '1.0.0-android' : (ipc.nodeVersion ?? '1.0.0');
           final heartbeatsText = _isAndroid
@@ -408,7 +406,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            'Zero-Trust Invariant Enforcement',
+                            'Privacy & Device Safety',
                             style: theme.textTheme.titleSmall?.copyWith(
                               fontWeight: FontWeight.bold,
                             ),
@@ -419,10 +417,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'All cryptographic keys and transfer payloads remain strictly on your device. Autonomous self-healing and zero-touch background sync active.',
+                      'Your files and device keys stay on your device. Nothing is uploaded to the cloud.',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: isDark ? Colors.white60 : Colors.black54,
-                        fontSize: 10,
+                        fontSize: 11,
                       ),
                     ),
                   ],
@@ -448,7 +446,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
                           ),
                           Text(
-                            '${DeviceTrustService.instance.devices.length} authoritative peer identity keys stored locally.',
+                            '${DeviceTrustService.instance.devices.length} paired device${DeviceTrustService.instance.devices.length == 1 ? '' : 's'} saved locally.',
                             style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant),
                           ),
                         ],
@@ -497,9 +495,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    _isAndroid
-                                        ? 'Local Node Daemon Status (Embedded)'
-                                        : 'Local Node Daemon Status',
+                                    'Connection Status',
                                     style: theme.textTheme.titleSmall
                                         ?.copyWith(fontWeight: FontWeight.bold),
                                     overflow: TextOverflow.ellipsis,
@@ -556,44 +552,64 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         );
                       },
                     ),
-                    const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.08),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: LayoutBuilder(
-                        builder: (context, constraints) {
-                          if (constraints.maxWidth < 360) {
-                            return Column(
-                              children: [
-                                Row(
-                                  children: [
-                                    Expanded(child: _buildMetricColumn('PORT', portText, theme)),
-                                    Expanded(child: _buildMetricColumn('VERSION', versionText, theme)),
-                                  ],
-                                ),
-                                const SizedBox(height: 8),
-                                Row(
-                                  children: [
-                                    Expanded(child: _buildMetricColumn('HEARTBEATS', heartbeatsText, theme)),
-                                    Expanded(child: _buildMetricColumn('TRUST STORE', '${DeviceTrustService.instance.devices.length} Peers', theme)),
-                                  ],
-                                ),
-                              ],
-                            );
-                          }
-                          return Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceAround,
-                            children: [
-                              _buildMetricColumn('PORT', portText, theme),
-                              _buildMetricColumn('VERSION', versionText, theme),
-                              _buildMetricColumn('HEARTBEATS', heartbeatsText, theme),
-                              _buildMetricColumn('TRUST STORE', '${DeviceTrustService.instance.devices.length} Peers', theme),
-                            ],
-                          );
-                        },
+                    const SizedBox(height: 8),
+                    Material(
+                      color: Colors.transparent,
+                      child: Theme(
+                        data: theme.copyWith(dividerColor: Colors.transparent),
+                        child: ExpansionTile(
+                          tilePadding: EdgeInsets.zero,
+                          childrenPadding: const EdgeInsets.only(top: 6),
+                          title: const Text(
+                            'Advanced / Diagnostics',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF55647A),
+                            ),
+                          ),
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFEFF3F9),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: LayoutBuilder(
+                                builder: (context, constraints) {
+                                  if (constraints.maxWidth < 360) {
+                                    return Column(
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Expanded(child: _buildMetricColumn('PORT', portText, theme)),
+                                            Expanded(child: _buildMetricColumn('VERSION', versionText, theme)),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 8),
+                                        Row(
+                                          children: [
+                                            Expanded(child: _buildMetricColumn('HEARTBEATS', heartbeatsText, theme)),
+                                            Expanded(child: _buildMetricColumn('TRUST STORE', '${DeviceTrustService.instance.devices.length} Peers', theme)),
+                                          ],
+                                        ),
+                                      ],
+                                    );
+                                  }
+                                  return Row(
+                                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                                    children: [
+                                      _buildMetricColumn('PORT', portText, theme),
+                                      _buildMetricColumn('VERSION', versionText, theme),
+                                      _buildMetricColumn('HEARTBEATS', heartbeatsText, theme),
+                                      _buildMetricColumn('TRUST STORE', '${DeviceTrustService.instance.devices.length} Peers', theme),
+                                    ],
+                                  );
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ],

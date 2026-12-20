@@ -181,18 +181,16 @@ class _ActivityScreenState extends State<ActivityScreen> {
                 ),
                 const SizedBox(height: 18),
                 Text(
-                  'No In-Flight Operations',
+                  'No Transfers Yet',
                   style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 8),
                 Text(
                   isConnected
-                      ? (isAndroid
-                          ? 'Embedded Native Node runtime is operational and ready for transfers.'
-                          : 'Local Node Core daemon is operational and waiting for incoming or outgoing transfer requests.')
-                      : 'Local Node Core daemon is disconnected. Transfers will stage locally until daemon connects.',
+                      ? 'You are ready to send or receive files over local Wi-Fi.'
+                      : 'Offline right now. Transfers will queue until reconnected.',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.grey, fontSize: 12),
+                  style: const TextStyle(color: Colors.grey, fontSize: 12.5),
                 ),
                 const SizedBox(height: 18),
                 Wrap(
@@ -201,13 +199,11 @@ class _ActivityScreenState extends State<ActivityScreen> {
                   alignment: WrapAlignment.center,
                   children: [
                     _buildHealthTag(
-                      isAndroid
-                          ? 'NODE: EMBEDDED'
-                          : (isConnected ? 'NODE: CONNECTED' : 'NODE: DISCONNECTED'),
-                      isConnected ? const Color(0xFF10B981) : Colors.grey,
+                      isConnected ? 'STATUS: READY' : 'STATUS: OFFLINE',
+                      isConnected ? const Color(0xFF197A55) : Colors.grey,
                     ),
-                    _buildHealthTag('AUDIT LOG: MONITORED', const Color(0xFF2563EB)),
-                    _buildHealthTag('ZERO-TRUST: ACTIVE', const Color(0xFF8B5CF6)),
+                    _buildHealthTag('LOCAL ONLY', const Color(0xFF2B66BD)),
+                    _buildHealthTag('PRIVATE', const Color(0xFF4B5F83)),
                   ],
                 ),
               ],

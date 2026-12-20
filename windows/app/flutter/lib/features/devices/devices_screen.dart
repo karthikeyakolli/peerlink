@@ -466,99 +466,65 @@ class _DevicesScreenState extends State<DevicesScreen> {
           return ListView(
             padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
             children: [
-              // Quick Connectivity & Productivity Strip (Compact 2-Row Grid)
-              Container(
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: const Color(0xFFE5E7EB)),
-                ),
-                padding: const EdgeInsets.all(10),
-                child: Column(
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _buildQuickActionButton(
-                            keyName: 'devices_direct_ip_button',
-                            label: 'Direct IP',
-                            icon: Icons.lan_outlined,
-                            color: const Color(0xFF2563EB),
-                            onTap: _showDirectIpConnectDialog,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _buildQuickActionButton(
-                            keyName: 'devices_universal_clipboard_button',
-                            label: 'Clipboard Sync',
-                            icon: Icons.content_paste_go_rounded,
-                            color: const Color(0xFF7C3AED),
-                            onTap: () => UniversalClipboardSheet.show(context),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _buildQuickActionButton(
-                            keyName: 'devices_stream_folder_button',
-                            label: 'Stream Folder',
-                            icon: Icons.cast_connected_rounded,
-                            color: const Color(0xFF059669),
-                            onTap: () => RemoteStreamBrowserSheet.show(context),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _buildQuickActionButton(
-                            keyName: 'devices_webdav_mount_button',
-                            label: 'WebDAV Drive',
-                            icon: Icons.storage_rounded,
-                            color: const Color(0xFF2563EB),
-                            onTap: () => WebDavStatusSheet.show(context),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _buildQuickActionButton(
-                            keyName: 'devices_peerroom_button',
-                            label: 'PeerRoom Drop',
-                            icon: Icons.groups_rounded,
-                            color: const Color(0xFFD97706),
-                            onTap: () => PeerRoomSheet.show(context),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _buildQuickActionButton(
-                            keyName: 'devices_remote_controller_button',
-                            label: 'Remote Deck',
-                            icon: Icons.cast_for_education_rounded,
-                            color: const Color(0xFF4F46E5),
-                            onTap: () => RemotePresentationSheet.show(context),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _buildQuickActionButton(
-                            keyName: 'devices_lan_benchmark_button',
-                            label: 'Speed Test',
-                            icon: Icons.speed_rounded,
-                            color: const Color(0xFF0284C7),
-                            onTap: () => LanBenchmarkSheet.show(context),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        const Expanded(child: SizedBox.shrink()),
-                      ],
-                    ),
-                  ],
+              // Clean Stitch Primary Pairing Action + Direct IP & More Tools
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: _showPairDeviceDialog,
+                  icon: const Icon(Icons.add_link_rounded, size: 20),
+                  label: const Text('Add device'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 48),
+                    backgroundColor: const Color(0xFF2B66BD),
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: const StadiumBorder(),
+                  ),
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      key: const Key('devices_direct_ip_button'),
+                      onPressed: _showDirectIpConnectDialog,
+                      icon: const Icon(Icons.lan_outlined, size: 18),
+                      label: const FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text('Direct IP', maxLines: 1),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 46),
+                        backgroundColor: Colors.white,
+                        foregroundColor: const Color(0xFF202B3C),
+                        side: const BorderSide(color: Color(0xFFE5EAF1)),
+                        shape: const StadiumBorder(),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      key: const Key('devices_more_tools_button'),
+                      onPressed: () => _showDeviceToolsSheet(context),
+                      icon: const Icon(Icons.tune_rounded, size: 18),
+                      label: const FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text('Device tools', maxLines: 1),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 46),
+                        backgroundColor: Colors.white,
+                        foregroundColor: const Color(0xFF202B3C),
+                        side: const BorderSide(color: Color(0xFFE5EAF1)),
+                        shape: const StadiumBorder(),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
 
               // Paired Devices Header
               Wrap(
@@ -569,13 +535,10 @@ class _DevicesScreenState extends State<DevicesScreen> {
                 children: [
                   Text(
                     'Paired Devices (${devices.length})',
-                    style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-                  ),
-                  FilledButton.tonalIcon(
-                    onPressed: _showPairDeviceDialog,
-                    icon: const Icon(Icons.add_rounded, size: 16),
-                    label: const Text('Pair Device'),
-                    style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: const Color(0xFF202B3C),
+                    ),
                   ),
                 ],
               ),
@@ -826,6 +789,161 @@ class _DevicesScreenState extends State<DevicesScreen> {
               style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  void _showDeviceToolsSheet(BuildContext context) {
+    final items = <({String keyName, IconData icon, String title, String subtitle, VoidCallback onTap})>[
+      (
+        keyName: 'devices_universal_clipboard_button',
+        icon: Icons.content_paste_go_rounded,
+        title: 'Clipboard Sync',
+        subtitle: 'Share text snippets across trusted devices',
+        onTap: () => UniversalClipboardSheet.show(context),
+      ),
+      (
+        keyName: 'devices_stream_folder_button',
+        icon: Icons.cast_connected_rounded,
+        title: 'Stream Folder',
+        subtitle: 'Browse and stream media from a peer',
+        onTap: () => RemoteStreamBrowserSheet.show(context),
+      ),
+      (
+        keyName: 'devices_webdav_mount_button',
+        icon: Icons.storage_rounded,
+        title: 'WebDAV Drive',
+        subtitle: 'Mount shared folders as a local drive',
+        onTap: () => WebDavStatusSheet.show(context),
+      ),
+      (
+        keyName: 'devices_peerroom_button',
+        icon: Icons.groups_rounded,
+        title: 'PeerRoom Drop',
+        subtitle: 'Broadcast files to a local peer group',
+        onTap: () => PeerRoomSheet.show(context),
+      ),
+      (
+        keyName: 'devices_remote_controller_button',
+        icon: Icons.cast_for_education_rounded,
+        title: 'Remote Deck',
+        subtitle: 'Control slides on a connected computer',
+        onTap: () => RemotePresentationSheet.show(context),
+      ),
+      (
+        keyName: 'devices_lan_benchmark_button',
+        icon: Icons.speed_rounded,
+        title: 'Speed Test',
+        subtitle: 'Measure local Wi-Fi transfer throughput',
+        onTap: () => LanBenchmarkSheet.show(context),
+      ),
+    ];
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetCtx) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 14),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE5EAF1),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ),
+              const Text(
+                'Device tools & utilities',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF202B3C),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: const Color(0xFFE5EAF1)),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (int i = 0; i < items.length; i++) ...[
+                      if (i > 0)
+                        const Divider(height: 1, thickness: 1, color: Color(0xFFE5EAF1)),
+                      InkWell(
+                        key: Key(items[i].keyName),
+                        onTap: () {
+                          Navigator.pop(sheetCtx);
+                          items[i].onTap();
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 40,
+                                height: 40,
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFEFF3F9),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Icon(items[i].icon, size: 20, color: const Color(0xFF2B66BD)),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      items[i].title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
+                                        color: Color(0xFF202B3C),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      items[i].subtitle,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        color: Color(0xFF55647A),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const Icon(Icons.chevron_right_rounded, size: 20, color: Color(0xFF55647A)),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

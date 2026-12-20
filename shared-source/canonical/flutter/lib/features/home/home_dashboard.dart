@@ -134,91 +134,131 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        titleSpacing: 8,
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, thickness: 1, color: Color(0xFFE2E8F0)),
-        ),
-        title: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 28,
-                height: 28,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF2563EB),
-                  borderRadius: BorderRadius.circular(8),
+      backgroundColor: const Color(0xFFF6F8FB),
+      appBar: PreferredSize(
+        preferredSize: const Size.fromHeight(72),
+        child: SafeArea(
+          bottom: false,
+          child: Container(
+            height: 56,
+            margin: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+            padding: const EdgeInsets.only(left: 10, right: 6),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: const Color(0xFFE5EAF1), width: 1.0),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x14202B3C),
+                  blurRadius: 14,
+                  offset: Offset(0, 4),
                 ),
-                child: const Center(
-                  child: Icon(Icons.hub_rounded, color: Colors.white, size: 16),
+              ],
+            ),
+            child: Row(
+              children: [
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 34,
+                          height: 34,
+                          decoration: const BoxDecoration(
+                            color: Color(0xFF2B66BD),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Center(
+                            child: Icon(Icons.link_rounded, color: Colors.white, size: 18),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        const Text(
+                          'PeerLink',
+                          style: TextStyle(
+                            color: Color(0xFF202B3C),
+                            fontWeight: FontWeight.w600,
+                            fontSize: 16,
+                            letterSpacing: -0.1,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFECF2FC),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: const Text(
+                            'v1.1.0',
+                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: Color(0xFF18478F)),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              const Text(
-                'PeerLink',
-                style: TextStyle(
-                  color: Color(0xFF0F172A),
-                  fontWeight: FontWeight.w700,
-                  fontSize: 15,
-                  letterSpacing: -0.3,
+                const Spacer(),
+                IconButton(
+                  key: const Key('appbar_contextual_share_button'),
+                  icon: const Icon(Icons.share_rounded, size: 18, color: Color(0xFF55647A)),
+                  tooltip: 'Share & Receive',
+                  padding: EdgeInsets.zero,
+                  style: IconButton.styleFrom(
+                    backgroundColor: const Color(0xFFF6F8FB),
+                    shape: const CircleBorder(),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+                  onPressed: () => ContextualShareSheet.show(context),
                 ),
-              ),
-              const SizedBox(width: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEFF6FF),
-                  borderRadius: BorderRadius.circular(4),
-                  border: Border.all(color: const Color(0xFFBFDBFE)),
+                const SizedBox(width: 4),
+                IconButton(
+                  icon: const Icon(Icons.search_rounded, size: 18, color: Color(0xFF55647A)),
+                  tooltip: 'Search & Query',
+                  padding: EdgeInsets.zero,
+                  style: IconButton.styleFrom(
+                    backgroundColor: const Color(0xFFF6F8FB),
+                    shape: const CircleBorder(),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+                  onPressed: () => widget.onNavigate?.call(8),
                 ),
-                child: const Text(
-                  'v1.1.0',
-                  style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: Color(0xFF1D4ED8)),
+                const SizedBox(width: 4),
+                IconButton(
+                  key: const Key('appbar_sync_spaces_button'),
+                  icon: const Icon(Icons.sync_rounded, size: 18, color: Color(0xFF55647A)),
+                  tooltip: 'Folder Sync & Backup',
+                  padding: EdgeInsets.zero,
+                  style: IconButton.styleFrom(
+                    backgroundColor: const Color(0xFFF6F8FB),
+                    shape: const CircleBorder(),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+                  onPressed: () => widget.onNavigate?.call(7),
                 ),
-              ),
-            ],
+                const SizedBox(width: 4),
+                IconButton(
+                  icon: const Icon(Icons.settings_outlined, size: 18, color: Color(0xFF55647A)),
+                  tooltip: 'Settings & Security',
+                  padding: EdgeInsets.zero,
+                  style: IconButton.styleFrom(
+                    backgroundColor: const Color(0xFFF6F8FB),
+                    shape: const CircleBorder(),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+                  onPressed: () => widget.onNavigate?.call(6),
+                ),
+              ],
+            ),
           ),
         ),
-        actions: [
-          IconButton(
-            key: const Key('appbar_contextual_share_button'),
-            icon: const Icon(Icons.share_rounded, size: 20),
-            tooltip: 'Share & Receive',
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints.tightFor(width: 32, height: 32),
-            onPressed: () => ContextualShareSheet.show(context),
-          ),
-          IconButton(
-            icon: const Icon(Icons.search_rounded, size: 20),
-            tooltip: 'Search & Query',
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints.tightFor(width: 32, height: 32),
-            onPressed: () => widget.onNavigate?.call(8),
-          ),
-          IconButton(
-            key: const Key('appbar_sync_spaces_button'),
-            icon: const Icon(Icons.sync_rounded, size: 20),
-            tooltip: 'Folder Sync & Backup',
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints.tightFor(width: 32, height: 32),
-            onPressed: () => widget.onNavigate?.call(7),
-          ),
-          IconButton(
-            icon: const Icon(Icons.settings_outlined, size: 20),
-            tooltip: 'Settings & Security',
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints.tightFor(width: 32, height: 32),
-            onPressed: () => widget.onNavigate?.call(6),
-          ),
-          const SizedBox(width: 4),
-        ],
       ),
       body: RefreshIndicator(
         onRefresh: _loadDashboardData,
@@ -452,182 +492,229 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
 
   Widget _buildTransferOptionsSection() {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE5EAF1)),
       ),
+      clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  'Transfer Options',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF0F172A),
-                  ),
+          _buildDivisionRow(
+            icon: Icons.public_rounded,
+            title: 'WebShare & Connect PC',
+            subtitle: 'Browser link and desktop LAN pairing',
+            onTap: () => _showChannelDivisionSheet(
+              title: 'WebShare & Connect PC',
+              items: [
+                _DivisionSheetAction(
+                  icon: Icons.laptop_chromebook_rounded,
+                  title: 'Connect PC',
+                  subtitle: 'Pair with PeerLink on Windows over Wi-Fi',
+                  onTap: () => _showConnectToPcSheet(context),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFEFF6FF),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: const Text(
-                    'Direct P2P · No Data',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFF2563EB),
-                    ),
-                  ),
+                _DivisionSheetAction(
+                  icon: Icons.public_rounded,
+                  title: 'WebShare',
+                  subtitle: 'Share files via any local web browser',
+                  onTap: () => WebBeamModal.showLive(context),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              _buildTransferChannelItem(
-                icon: Icons.laptop_chromebook_rounded,
-                label: 'Connect PC',
-                color: const Color(0xFF2563EB),
-                onTap: () => _showConnectToPcSheet(context),
-              ),
-              const SizedBox(width: 8),
-              _buildTransferChannelItem(
-                icon: Icons.public_rounded,
-                label: 'WebShare',
-                color: const Color(0xFFD97706),
-                onTap: () => WebBeamModal.showLive(context),
-              ),
-              const SizedBox(width: 8),
-              _buildTransferChannelItem(
-                icon: Icons.group_add_rounded,
-                label: 'Group Share',
-                color: const Color(0xFF7C3AED),
-                onTap: () => PeerRoomSheet.show(context),
-              ),
-            ],
+          const Divider(height: 1, thickness: 1, color: Color(0xFFE5EAF1)),
+          _buildDivisionRow(
+            icon: Icons.group_outlined,
+            title: 'Group Share & Phone Clone',
+            subtitle: 'Multi-device drops and full migration',
+            onTap: () => _showChannelDivisionSheet(
+              title: 'Group Share & Phone Clone',
+              items: [
+                _DivisionSheetAction(
+                  icon: Icons.group_add_rounded,
+                  title: 'Group Share',
+                  subtitle: 'Drop files into a shared PeerRoom',
+                  onTap: () => PeerRoomSheet.show(context),
+                ),
+                _DivisionSheetAction(
+                  icon: Icons.phone_android_rounded,
+                  title: 'Phone Clone',
+                  subtitle: 'Migrate files from another phone',
+                  onTap: () => _showPhoneCloneSheet(context),
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              _buildTransferChannelItem(
-                icon: Icons.phone_android_rounded,
-                label: 'Phone Clone',
-                color: const Color(0xFF059669),
-                onTap: () => _showPhoneCloneSheet(context),
-              ),
-              const SizedBox(width: 8),
-              _buildTransferChannelItem(
-                icon: Icons.qr_code_scanner_rounded,
-                label: 'Scan QR',
-                color: const Color(0xFF4F46E5),
-                onTap: () => _openQrScanner(context),
-              ),
-              const SizedBox(width: 8),
-              _buildTransferChannelItem(
-                icon: Icons.radar_rounded,
-                label: 'Radar',
-                color: const Color(0xFF0D9488),
-                onTap: () => widget.onNavigate?.call(2),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              _buildTransferChannelItem(
-                icon: Icons.bluetooth_searching_rounded,
-                label: 'BT Share',
-                color: const Color(0xFF0284C7),
-                onTap: () => BluetoothShareModal.show(context),
-              ),
-              const SizedBox(width: 8),
-              _buildTransferChannelItem(
-                icon: Icons.chat_bubble_outline_rounded,
-                label: 'BT Chat',
-                color: const Color(0xFF6366F1),
-                onTap: () => _openBluetoothChatPicker(context),
-              ),
-              const SizedBox(width: 8),
-              _buildTransferChannelItem(
-                icon: Icons.phone_in_talk_rounded,
-                label: 'BT Call',
-                color: const Color(0xFF10B981),
-                onTap: () => _openBluetoothCallPicker(context),
-              ),
-            ],
+          const Divider(height: 1, thickness: 1, color: Color(0xFFE5EAF1)),
+          _buildDivisionRow(
+            icon: Icons.bluetooth_rounded,
+            title: 'Offline Bluetooth & QR',
+            subtitle: 'Direct radio sharing, chat, call & pairing',
+            onTap: () => _showChannelDivisionSheet(
+              title: 'Offline Bluetooth & QR',
+              items: [
+                _DivisionSheetAction(
+                  icon: Icons.qr_code_scanner_rounded,
+                  title: 'Scan QR',
+                  subtitle: 'Pair or receive using camera scanner',
+                  onTap: () => _openQrScanner(context),
+                ),
+                _DivisionSheetAction(
+                  icon: Icons.radar_rounded,
+                  title: 'Nearby Radar',
+                  subtitle: 'View and trust discovered devices',
+                  onTap: () => widget.onNavigate?.call(2),
+                ),
+                _DivisionSheetAction(
+                  icon: Icons.bluetooth_searching_rounded,
+                  title: 'BT Share',
+                  subtitle: 'Send small files over Bluetooth',
+                  onTap: () => BluetoothShareModal.show(context),
+                ),
+                _DivisionSheetAction(
+                  icon: Icons.chat_bubble_outline_rounded,
+                  title: 'BT Chat',
+                  subtitle: 'Offline peer-to-peer text messages',
+                  onTap: () => _openBluetoothChatPicker(context),
+                ),
+                _DivisionSheetAction(
+                  icon: Icons.phone_in_talk_rounded,
+                  title: 'BT Call',
+                  subtitle: 'Offline local voice intercom',
+                  onTap: () => _openBluetoothCallPicker(context),
+                ),
+              ],
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildTransferChannelItem({
+  Widget _buildDivisionRow({
     required IconData icon,
-    required String label,
-    required Color color,
+    required String title,
+    required String subtitle,
     required VoidCallback onTap,
   }) {
-    return Expanded(
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: () {
-            HapticFeedback.selectionClick();
-            onTap();
-          },
-          borderRadius: BorderRadius.circular(10),
-          child: Container(
-            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
-            decoration: BoxDecoration(
-              color: color.withOpacity(0.04),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: color.withOpacity(0.14)),
+    return InkWell(
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: const Color(0xFFEFF3F9),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(icon, size: 20, color: const Color(0xFF2B66BD)),
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: color.withOpacity(0.12),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Center(
-                    child: Icon(icon, size: 19, color: color),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    label,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFF1E293B),
-                    ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
                     maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF202B3C),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: Color(0xFF55647A),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right_rounded, size: 20, color: Color(0xFF55647A)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showChannelDivisionSheet({
+    required String title,
+    required List<_DivisionSheetAction> items,
+  }) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetCtx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 14),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE5EAF1),
+                    borderRadius: BorderRadius.circular(999),
                   ),
                 ),
-              ],
-            ),
+              ),
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF202B3C),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: const Color(0xFFE5EAF1)),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (int i = 0; i < items.length; i++) ...[
+                      if (i > 0)
+                        const Divider(height: 1, thickness: 1, color: Color(0xFFE5EAF1)),
+                      _buildDivisionRow(
+                        icon: items[i].icon,
+                        title: items[i].title,
+                        subtitle: items[i].subtitle,
+                        onTap: () {
+                          Navigator.pop(sheetCtx);
+                          items[i].onTap();
+                        },
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -1549,4 +1636,18 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
   static String _formatDate(DateTime dt) {
     return '${dt.day}/${dt.month}/${dt.year}';
   }
+}
+
+class _DivisionSheetAction {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  const _DivisionSheetAction({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
 }

@@ -907,26 +907,25 @@ class _SpacesScreenState extends State<SpacesScreen> {
         return ListView(
           padding: const EdgeInsets.all(16.0),
           children: [
-            // Compact Flat Light Info Banner
+            // Clean Stitch Light Info Banner
             Container(
               padding: const EdgeInsets.all(14.0),
               decoration: BoxDecoration(
                 color: Colors.white,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: const Color(0xFFE5E7EB)),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFE5EAF1)),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Container(
-                    width: 38,
-                    height: 38,
+                    width: 40,
+                    height: 40,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFEFF6FF),
-                      borderRadius: BorderRadius.circular(11),
-                      border: Border.all(color: const Color(0xFFDBEAFE)),
+                      color: const Color(0xFFECF2FC),
+                      borderRadius: BorderRadius.circular(12),
                     ),
-                    child: const Icon(Icons.sync_alt_rounded, color: Color(0xFF2563EB), size: 20),
+                    child: const Icon(Icons.sync_alt_rounded, color: Color(0xFF2B66BD), size: 20),
                   ),
                   const SizedBox(width: 12),
                   const Expanded(
@@ -934,17 +933,17 @@ class _SpacesScreenState extends State<SpacesScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Content-Hash Folder Sync',
+                          'Automatic Folder Sync',
                           style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFF0F172A),
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF202B3C),
                           ),
                         ),
                         SizedBox(height: 3),
                         Text(
-                          'Reconciles real SHA-256 content changes across trusted Android & Windows devices with automatic mass-deletion safety holds.',
-                          style: TextStyle(fontSize: 12, color: Color(0xFF64748B), height: 1.35),
+                          'Keep folders matched between your phone and PC over local Wi-Fi, with safety pauses before large deletions.',
+                          style: TextStyle(fontSize: 12.5, color: Color(0xFF55647A), height: 1.38),
                         ),
                       ],
                     ),
@@ -978,16 +977,19 @@ class _SpacesScreenState extends State<SpacesScreen> {
                     _showAddSpaceDialog();
                   },
                   icon: const Icon(Icons.add_rounded, size: 16),
-                  label: const Text('New Sync Space', style: TextStyle(fontSize: 12)),
+                  label: const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('New Sync Space', maxLines: 1, style: TextStyle(fontSize: 12)),
+                  ),
                   style: FilledButton.styleFrom(
                     visualDensity: VisualDensity.compact,
-                    backgroundColor: const Color(0xFF2563EB),
+                    backgroundColor: const Color(0xFF2B66BD),
                     foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    shape: const StadiumBorder(),
                   ),
                 );
-                if (constraints.maxWidth < 360) {
+                if (constraints.maxWidth < 420) {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -1199,9 +1201,15 @@ class _SpacesScreenState extends State<SpacesScreen> {
             ),
             child: Column(
               children: [
-                _buildSpaceMetaRow(Icons.folder_outlined, space.localPath),
+                _buildSpaceMetaRow(
+                  Icons.folder_outlined,
+                  _friendlyFolderLabel(space.localPath, space.name),
+                ),
                 const SizedBox(height: 5),
-                _buildSpaceMetaRow(Icons.devices_rounded, 'Target Peer: ${space.remotePeerId}'),
+                _buildSpaceMetaRow(
+                  Icons.devices_rounded,
+                  _friendlyPeerLabel(space.remotePeerId),
+                ),
                 const SizedBox(height: 5),
                 _buildSpaceMetaRow(Icons.schedule_rounded, '${space.fileCount} files • ${space.lastSyncTime}'),
               ],
@@ -1243,12 +1251,12 @@ class _SpacesScreenState extends State<SpacesScreen> {
                     _showDryRunPreview(space);
                   },
                   icon: const Icon(Icons.difference_outlined, size: 16),
-                  label: const Text('Preview Dry-Run', style: TextStyle(fontSize: 12)),
+                  label: const Text('Check changes', style: TextStyle(fontSize: 12)),
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFF334155),
-                    side: const BorderSide(color: Color(0xFFE5E7EB)),
+                    foregroundColor: const Color(0xFF202B3C),
+                    side: const BorderSide(color: Color(0xFFE5EAF1)),
                     visualDensity: VisualDensity.compact,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    shape: const StadiumBorder(),
                   ),
                 ),
                 FilledButton.icon(
@@ -1259,9 +1267,9 @@ class _SpacesScreenState extends State<SpacesScreen> {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: Text(ok
-                              ? 'Space "${space.name}" synchronized successfully.'
-                              : 'Sync hold active on "${space.name}".'),
-                          backgroundColor: ok ? const Color(0xFF15803D) : const Color(0xFFD97706),
+                              ? 'Synced "${space.name}" successfully.'
+                              : 'Sync paused for safety on "${space.name}".'),
+                          backgroundColor: ok ? const Color(0xFF197A55) : const Color(0xFFA66A14),
                         ),
                       );
                     }
@@ -1269,10 +1277,10 @@ class _SpacesScreenState extends State<SpacesScreen> {
                   icon: const Icon(Icons.sync_rounded, size: 16),
                   label: const Text('Sync Now', style: TextStyle(fontSize: 12)),
                   style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF2563EB),
+                    backgroundColor: const Color(0xFF2B66BD),
                     foregroundColor: Colors.white,
                     visualDensity: VisualDensity.compact,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    shape: const StadiumBorder(),
                   ),
                 ),
               ],
@@ -1291,18 +1299,43 @@ class _SpacesScreenState extends State<SpacesScreen> {
   Widget _buildSpaceMetaRow(IconData icon, String text) {
     return Row(
       children: [
-        Icon(icon, size: 14, color: const Color(0xFF64748B)),
+        Icon(icon, size: 14, color: const Color(0xFF55647A)),
         const SizedBox(width: 7),
         Expanded(
           child: Text(
             text,
-            style: const TextStyle(fontSize: 11.5, color: Color(0xFF475569)),
+            style: const TextStyle(fontSize: 12, color: Color(0xFF55647A)),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
         ),
       ],
     );
+  }
+
+  String _friendlyFolderLabel(String rawPath, String spaceName) {
+    final normalized = rawPath.replaceAll('\\', '/').replaceAll(RegExp(r'/+$'), '');
+    if (normalized.isEmpty) return 'PeerLink / $spaceName';
+    final parts = normalized.split('/');
+    final base = parts.last;
+    if (base.isEmpty || RegExp(r'^space_\d+$').hasMatch(base)) {
+      return 'PeerLink / $spaceName';
+    }
+    if (parts.length >= 2 && normalized.contains('/files/PeerLink/')) {
+      return 'PeerLink / $base';
+    }
+    return base;
+  }
+
+  String _friendlyPeerLabel(String peerId) {
+    if (peerId.isEmpty || peerId == 'peer_local_network') {
+      return 'Device: Any paired device';
+    }
+    final match = DeviceTrustService.instance.devices.where((d) => d.id == peerId);
+    if (match.isNotEmpty) {
+      return 'Device: ${match.first.name}';
+    }
+    return 'Device: $peerId';
   }
 
   void _confirmRemoveSpace(SyncSpace space) {
@@ -1366,17 +1399,17 @@ class _SpacesScreenState extends State<SpacesScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Immutable Merkle Preservation',
+                          'Safe Backup Snapshots',
                           style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFF0F172A),
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF202B3C),
                           ),
                         ),
                         SizedBox(height: 3),
                         Text(
-                          'Point-in-time snapshots verified by SHA-256 Merkle roots. Restoring always writes to a safe copy without overwriting history.',
-                          style: TextStyle(fontSize: 12, color: Color(0xFF64748B), height: 1.35),
+                          'Save point-in-time copies of your folders. Restoring always creates a safe copy so nothing is overwritten.',
+                          style: TextStyle(fontSize: 12.5, color: Color(0xFF55647A), height: 1.38),
                         ),
                       ],
                     ),

@@ -1,52 +1,125 @@
-# PeerLink — Project Documentation Baseline
+# PeerLink
 
-**Status:** Architecture and product scope frozen for implementation, subject only to evidence-driven changes.
+**Privacy-first, direct peer-to-peer file sharing, device pairing, folder sync, and local media playback for Android and Windows.**
 
-## Purpose
+PeerLink transfers files directly over local Wi-Fi, Hotspot, WebShare, QR pairing, and Bluetooth — **no cloud storage, no accounts, no ads, and strictly light-mode UI.**
 
-PeerLink is a privacy-first distributed personal data platform connecting trusted devices directly. It is **not** a cloud drive and **not** a web application. Its product intents are:
+> **Version:** `1.1.0+2` · **Cross-Platform Parity:** `100.0%` (`334/334` identical source files across all 4 Flutter trees) · **Branch:** `feature/unified-mobile-shell`
 
-1. **SEND** — copy data once.
-2. **ACCESS** — use authorized remote data on demand.
-3. **SYNC** — keep replicas convergent.
-4. **BACKUP** — preserve recoverable historical copies.
+---
 
-`CONNECT` is the trusted-device relationship underneath those intents.
+## Highlights (v1.1.0)
 
-## Current target platforms
+- **Light-Only Stitch Design System** — Crisp `#F6F8FB` canvas, pure `#FFFFFF` hairline cards (`#E5EAF1`), restrained cobalt blue (`#2B66BD`), semantic green/amber/red status pills, full-pill (`StadiumBorder`) buttons, and zero dark mode.
+- **Focused Navigation & Zero Button Clutter**
+  - **Mobile (Android):** Floating circular pill top bar on `Home` + floating circular pill 5-tab bottom bar (`Home`, `Sync`, `Devices`, `Activity`, `Settings`) with smooth `#ECF2FC` active indicator.
+  - **Desktop (Windows):** Docked `NavigationRail` with all 6 destinations (`Home`, `Sync`, `Devices`, `Activity`, `Search`, `Settings`).
+  - Secondary tools are grouped cleanly into divided rows and focused bottom sheets instead of cluttered icon grids.
+- **Curved-Square File Selector (`Select files`)**
+  - 6 category tabs: `Apps`, `Photos`, `Videos`, `Audio`, `Documents`, `Files`.
+  - Toggle between **Grid (column)** and **Row (list)** layouts using curved-square cards (`16px` radius) displaying **file name**, **size**, and **date**.
+  - One-tap sort pill cycling **`Newest` → `Name` → `Size`**.
+  - Contextual photo-location privacy notice shown only on the `Photos` tab.
+- **Built-in Native Media Player (`media_kit` / `libmpv`)**
+  - Direct **Play** buttons inside the `Videos` and `Audio` tabs (supports MP4, MKV, WebM, MOV, AVI, MP3, WAV, M4A, AAC, FLAC, OGG, Opus).
+  - Dedicated light-mode **Now Playing** card and light top/bottom chrome for audio-only tracks.
+  - Compact `FloatingAudioMiniPlayer` bar (rendered *only* while audio is actively playing).
+- **Transfer Channels & Offline Tools**
+  - Direct Send & Receive radars (clean 2-row header, equal-height `QR Pair`, `Web Beam`, and `Hotspot` pills).
+  - **WebShare & Connect PC**, **Group Share (`PeerRoom`)**, **Phone Clone**, **Direct IP**.
+  - Offline **Bluetooth Suite**: `BT Share`, `BT Chat`, `BT Call` (Android 12–17 `BLUETOOTH_*` permissions declared).
+  - **Device Tools**: Clipboard Sync, Stream Folder, WebDAV Drive, Remote Deck, Speed Test.
+- **Sync & Backup (`Sync`)**
+  - Renamed from `Spaces` to **`Sync`** with plain user-facing language (`Automatic Folder Sync`, `Check changes`, `Sync Now`, `Safe Backup Snapshots`).
+  - Friendly folder & device labels (`PeerLink / My Space`, `Device: Any paired device`).
+  - Non-destructive `Keep Both` conflict resolution and mass-deletion safety holds.
 
-- **V1 implementation priority:** Windows desktop + Android.
-- **Architecture-compatible:** Linux + macOS.
-- **Future-compatible protocol:** iOS/iPadOS and other clients.
+---
 
-## Core architectural rule
+## Architecture
 
-> **PeerLink is protocol-first and platform-aware, not source-code-first.**
+```text
+peerlink-master/
+├── windows/app/flutter/          # Source-of-truth Flutter app (Windows + shared UI/services)
+├── android/app/flutter/          # Android Flutter project + AndroidManifest.xml / native bridge
+├── peerlink-android-studio/      # Android Studio reference Flutter tree (100% synced)
+├── shared-source/canonical/      # Canonical Flutter snapshot (100% synced)
+├── core/                         # Shared Java core runtime
+├── desktop-node/                 # Windows local Java node/runtime
+├── protocol/peerlink/v1/         # 17 shared gRPC / Protobuf contracts
+├── relay/                        # Optional signaling layer
+├── scripts/                      # sync_windows_to_all.py, check_cross_platform_parity.py, etc.
+├── docs/                         # Architecture & audit documentation
+│   └── DEBUGGING_AND_SECURITY_AUDIT.md
+└── releases/v1.1.0/              # Consolidated release artifacts + SHA256SUMS.txt + RELEASE_NOTES.md
+```
 
-Flutter provides the cross-platform application/UI surface. Java is the primary desktop/local-node implementation language and the shared JVM core language where Android compatibility permits. Kotlin/native APIs handle Android and other OS-specific capabilities.
+---
 
-## Read order
+## Releases & Downloads
 
-1. `docs/architecture/FINAL-ARCHITECTURE.md`
-2. `docs/architecture/FROZEN-DECISIONS.md`
-3. `docs/architecture/CONTRADICTIONS-AND-CONSTRAINTS.md`
-4. `docs/architecture/TECH-STACK.md`
-5. `docs/platforms/CROSS-PLATFORM-DESIGN.md`
-6. `docs/protocol/PROTOCOL-AND-CONTRACTS.md`
-7. `docs/development/DEVELOPMENT-ENVIRONMENT.md`
-8. `docs/development/PHASE-WISE-PLAN.md`
-9. `docs/testing/VERIFICATION-PLAN.md`
-10. `docs/development/AI-AGENT-WORKFLOW.md`
-11. `docs/security/SECURITY-SCANNING.md`
+All compiled release binaries are consolidated locally in [`releases/v1.1.0/`](releases/v1.1.0/) (git-ignored binary outputs):
 
-## Change policy
+| Artifact | Platform | Size |
+| :--- | :--- | :---: |
+| `app-arm64-v8a-release.apk` | Android 64-bit ARM (recommended) | `42.6 MB` |
+| `app-armeabi-v7a-release.apk` | Android 32-bit ARM | `38.2 MB` |
+| `app-x86_64-release.apk` | Android x86_64 / Emulator | `48.4 MB` |
+| `app-release.apk` | Android Universal (all ABIs) | `116.5 MB` |
+| `peerlink-windows-x64-release.zip` | Windows x64 Desktop | `32.0 MB` |
 
-Do not silently change architecture. A proposed change must first be categorized as one of:
+See [`releases/v1.1.0/RELEASE_NOTES.md`](releases/v1.1.0/RELEASE_NOTES.md) and [`releases/v1.1.0/SHA256SUMS.txt`](releases/v1.1.0/SHA256SUMS.txt) for checksums and details.
 
-- security defect
-- correctness/data-loss risk
-- genuine architectural contradiction
-- external platform requirement
-- measured scalability/performance requirement
+---
 
-Then create or update an ADR before implementation.
+## Development & Verification
+
+### 1. Run Tests & Parity Check
+```powershell
+# Check cross-platform parity across all 4 Flutter trees
+python scripts/check_cross_platform_parity.py
+
+# Sync changes from windows/app/flutter to all other trees
+python scripts/sync_windows_to_all.py
+
+# Run key Flutter widget & responsive test suites
+cd windows/app/flutter
+flutter test test/widget_test.dart test/p2p_ux_components_test.dart test/peerlink_send_select_view_test.dart test/peerlink_send_radar_view_test.dart test/spaces_real_sync_backup_test.dart test/responsive_viewport_constraints_test.dart
+```
+
+### 2. Build Android APKs
+```powershell
+cd android/app/flutter
+flutter build apk --split-per-abi
+flutter build apk
+```
+
+### 3. Build Windows Desktop Release
+```powershell
+cd windows/app/flutter
+flutter build windows --release
+```
+
+---
+
+## Verification Status & Known Gaps
+
+- **Verified:**
+  - `flutter analyze`: **0 errors** (115 warnings, 118 infos — see [`docs/DEBUGGING_AND_SECURITY_AUDIT.md`](docs/DEBUGGING_AND_SECURITY_AUDIT.md)).
+  - **128/128** tests passed across 9 feature suites prior to the final polish; **93/93** (`widget_test`, `peerlink_send_select_view_test`, `responsive_viewport_constraints_test`) and **6/6** (`widget_test`, `spaces_real_sync_backup_test`) passed after the final edits.
+  - **100.0%** source parity across all 4 Flutter trees (`334/334` identical).
+  - Live Android 17 emulator (`Medium_Phone_2`, `x86_64`) verification: launch, all 5 tabs, floating pill nav, curved-square file grid, `media_kit` playback of `mdn_cc0_flower.mp4` (`960×540`) and `peerlink_test_tone.wav`, **0 crashes** in `logcat`.
+- **Pending Real-Hardware Verification:**
+  - 2-device physical transfers (Android ↔ Windows over Wi-Fi, Hotspot, Direct IP, WebShare, PeerRoom, Phone Clone).
+  - Physical Bluetooth radio testing (`BT Share`, `BT Chat`, `BT Call`).
+  - Visual GPU frame output check on a physical ARM64 phone (emulator enforces `media_kit` S/W rendering).
+  - Interactive visual testing of the freshly built `peerlink.exe` on Windows.
+
+---
+
+## License & Privacy Principles
+
+- Normal user file content is never placed in cloud databases.
+- Device discovery is never treated as trust — pairing requires explicit verification.
+- Destructive operations require confirmation or safety-hold review.
+- Received files are never auto-executed.

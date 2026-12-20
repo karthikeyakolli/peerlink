@@ -63,9 +63,9 @@ void main() {
 
       expect(find.byKey(const Key('send_select_back_button')), findsOneWidget);
       expect(find.byKey(const Key('send_select_title')), findsOneWidget);
-      expect(find.text('Select items to send'), findsOneWidget);
+      expect(find.text('Select files'), findsOneWidget);
       expect(find.byKey(const Key('send_select_subtitle')), findsOneWidget);
-      expect(find.text('Operation: SEND (copy once)'), findsOneWidget);
+      expect(find.text('Choose files to share'), findsOneWidget);
       expect(find.byKey(const Key('send_select_all_toggle')), findsOneWidget);
       expect(find.byKey(const Key('send_select_browse_button')), findsOneWidget);
       expect(find.byKey(const Key('send_select_search_toggle')), findsOneWidget);

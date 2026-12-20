@@ -319,13 +319,18 @@ class _VideoTheaterPlayerState extends State<VideoTheaterPlayer> {
                 Positioned(
                   bottom: 30,
                   left: 24,
-                  child: FloatingActionButton.small(
-                    backgroundColor: Colors.white24,
-                    onPressed: () {
-                      _controller.toggleScreenLock();
-                      _resetChromeTimer();
-                    },
-                    child: const Icon(Icons.lock_open_rounded, color: Colors.white),
+                  child: Container(
+                    decoration: const BoxDecoration(
+                      color: Colors.white24,
+                      shape: BoxShape.circle,
+                    ),
+                    child: IconButton(
+                      icon: const Icon(Icons.lock_open_rounded, color: Colors.white),
+                      onPressed: () {
+                        _controller.toggleScreenLock();
+                        _resetChromeTimer();
+                      },
+                    ),
                   ),
                 ),
 
@@ -347,17 +352,26 @@ class _VideoTheaterPlayerState extends State<VideoTheaterPlayer> {
                           left: 16,
                           right: 16,
                         ),
-                        decoration: const BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [Color(0xDD000000), Colors.transparent],
-                          ),
+                        decoration: BoxDecoration(
+                          color: _isAudioOnly ? Colors.white : null,
+                          border: _isAudioOnly
+                              ? const Border(bottom: BorderSide(color: Color(0xFFE5EAF1)))
+                              : null,
+                          gradient: _isAudioOnly
+                              ? null
+                              : const LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [Color(0xDD000000), Colors.transparent],
+                                ),
                         ),
                         child: Row(
                           children: [
                             IconButton(
-                              icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+                              icon: Icon(
+                                Icons.arrow_back_rounded,
+                                color: _isAudioOnly ? const Color(0xFF202B3C) : Colors.white,
+                              ),
                               onPressed: () {
                                 if (widget.onBack != null) {
                                   widget.onBack!();
@@ -376,15 +390,18 @@ class _VideoTheaterPlayerState extends State<VideoTheaterPlayer> {
                                     widget.source.title,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: Colors.white,
+                                    style: TextStyle(
+                                      color: _isAudioOnly ? const Color(0xFF202B3C) : Colors.white,
                                       fontSize: 14,
                                       fontWeight: FontWeight.w600,
                                     ),
                                   ),
                                   Text(
                                     _getSubtitleBadge(),
-                                    style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+                                    style: TextStyle(
+                                      color: _isAudioOnly ? const Color(0xFF55647A) : const Color(0xFF94A3B8),
+                                      fontSize: 11,
+                                    ),
                                   ),
                                 ],
                               ),
@@ -392,7 +409,10 @@ class _VideoTheaterPlayerState extends State<VideoTheaterPlayer> {
                             // Aspect Ratio
                             IconButton(
                               tooltip: 'Aspect Ratio: ${_controller.aspectRatioMode.name}',
-                              icon: const Icon(Icons.aspect_ratio_rounded, color: Colors.white70),
+                              icon: Icon(
+                                Icons.aspect_ratio_rounded,
+                                color: _isAudioOnly ? const Color(0xFF55647A) : Colors.white70,
+                              ),
                               onPressed: () {
                                 _controller.toggleAspectRatio();
                                 _controller.setGestureHud('Aspect: ${_controller.aspectRatioMode.name.toUpperCase()}');
@@ -402,7 +422,10 @@ class _VideoTheaterPlayerState extends State<VideoTheaterPlayer> {
                             // Screen Lock
                             IconButton(
                               tooltip: 'Lock Screen Controls',
-                              icon: const Icon(Icons.lock_outline_rounded, color: Colors.white70),
+                              icon: Icon(
+                                Icons.lock_outline_rounded,
+                                color: _isAudioOnly ? const Color(0xFF55647A) : Colors.white70,
+                              ),
                               onPressed: () {
                                 _controller.toggleScreenLock();
                                 _resetChromeTimer();
@@ -411,7 +434,10 @@ class _VideoTheaterPlayerState extends State<VideoTheaterPlayer> {
                             // Audio / Subtitles modal
                             IconButton(
                               tooltip: 'Audio & Subtitle Tracks',
-                              icon: const Icon(Icons.tune_rounded, color: Colors.white70),
+                              icon: Icon(
+                                Icons.tune_rounded,
+                                color: _isAudioOnly ? const Color(0xFF55647A) : Colors.white70,
+                              ),
                               onPressed: _openTrackSelectorModal,
                             ),
                           ],
@@ -439,12 +465,18 @@ class _VideoTheaterPlayerState extends State<VideoTheaterPlayer> {
                           left: 20,
                           right: 20,
                         ),
-                        decoration: const BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.bottomCenter,
-                            end: Alignment.topCenter,
-                            colors: [Color(0xEE000000), Colors.transparent],
-                          ),
+                        decoration: BoxDecoration(
+                          color: _isAudioOnly ? Colors.white : null,
+                          border: _isAudioOnly
+                              ? const Border(top: BorderSide(color: Color(0xFFE5EAF1)))
+                              : null,
+                          gradient: _isAudioOnly
+                              ? null
+                              : const LinearGradient(
+                                  begin: Alignment.bottomCenter,
+                                  end: Alignment.topCenter,
+                                  colors: [Color(0xEE000000), Colors.transparent],
+                                ),
                         ),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
@@ -454,7 +486,11 @@ class _VideoTheaterPlayerState extends State<VideoTheaterPlayer> {
                               children: [
                                 Text(
                                   VideoEngineController.formatDuration(_controller.currentPosition),
-                                  style: const TextStyle(color: Colors.white70, fontSize: 11, fontFamily: 'monospace'),
+                                  style: TextStyle(
+                                    color: _isAudioOnly ? const Color(0xFF55647A) : Colors.white70,
+                                    fontSize: 11,
+                                    fontFamily: 'monospace',
+                                  ),
                                 ),
                                 const SizedBox(width: 10),
                                 Expanded(
@@ -462,9 +498,9 @@ class _VideoTheaterPlayerState extends State<VideoTheaterPlayer> {
                                     data: SliderTheme.of(context).copyWith(
                                       thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
                                       overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
-                                      activeTrackColor: const Color(0xFF38BDF8),
-                                      inactiveTrackColor: Colors.white24,
-                                      thumbColor: Colors.white,
+                                      activeTrackColor: const Color(0xFF2B66BD),
+                                      inactiveTrackColor: _isAudioOnly ? const Color(0xFFE5EAF1) : Colors.white24,
+                                      thumbColor: _isAudioOnly ? const Color(0xFF2B66BD) : Colors.white,
                                     ),
                                     child: Slider(
                                       value: _controller.currentPosition.inMilliseconds.toDouble().clamp(
@@ -486,7 +522,11 @@ class _VideoTheaterPlayerState extends State<VideoTheaterPlayer> {
                                 const SizedBox(width: 10),
                                 Text(
                                   VideoEngineController.formatDuration(_controller.duration),
-                                  style: const TextStyle(color: Colors.white70, fontSize: 11, fontFamily: 'monospace'),
+                                  style: TextStyle(
+                                    color: _isAudioOnly ? const Color(0xFF55647A) : Colors.white70,
+                                    fontSize: 11,
+                                    fontFamily: 'monospace',
+                                  ),
                                 ),
                               ],
                             ),
@@ -503,7 +543,7 @@ class _VideoTheaterPlayerState extends State<VideoTheaterPlayer> {
                                         _controller.isPlaying
                                             ? Icons.pause_circle_filled_rounded
                                             : Icons.play_circle_filled_rounded,
-                                        color: const Color(0xFF38BDF8),
+                                        color: const Color(0xFF2B66BD),
                                       ),
                                       onPressed: () {
                                         _controller.togglePlayPause();
@@ -512,7 +552,10 @@ class _VideoTheaterPlayerState extends State<VideoTheaterPlayer> {
                                     ),
                                     // Skip back 10s
                                     IconButton(
-                                      icon: const Icon(Icons.replay_10_rounded, color: Colors.white),
+                                      icon: Icon(
+                                        Icons.replay_10_rounded,
+                                        color: _isAudioOnly ? const Color(0xFF202B3C) : Colors.white,
+                                      ),
                                       onPressed: () {
                                         _controller.seekRelative(const Duration(seconds: -10));
                                         _resetChromeTimer();
@@ -520,7 +563,10 @@ class _VideoTheaterPlayerState extends State<VideoTheaterPlayer> {
                                     ),
                                     // Skip forward 10s
                                     IconButton(
-                                      icon: const Icon(Icons.forward_10_rounded, color: Colors.white),
+                                      icon: Icon(
+                                        Icons.forward_10_rounded,
+                                        color: _isAudioOnly ? const Color(0xFF202B3C) : Colors.white,
+                                      ),
                                       onPressed: () {
                                         _controller.seekRelative(const Duration(seconds: 10));
                                         _resetChromeTimer();
@@ -534,7 +580,9 @@ class _VideoTheaterPlayerState extends State<VideoTheaterPlayer> {
                                             ? 'A-B'
                                             : (_loopPointB == null ? 'Set B' : 'Clear A-B'),
                                         style: TextStyle(
-                                          color: _loopPointA != null ? const Color(0xFF38BDF8) : Colors.white70,
+                                          color: _loopPointA != null
+                                              ? const Color(0xFF2B66BD)
+                                              : (_isAudioOnly ? const Color(0xFF55647A) : Colors.white70),
                                           fontSize: 11,
                                           fontWeight: FontWeight.bold,
                                         ),
@@ -552,14 +600,16 @@ class _VideoTheaterPlayerState extends State<VideoTheaterPlayer> {
                                         _controller.setPlaybackSpeed(spd);
                                         _resetChromeTimer();
                                       },
-                                      color: const Color(0xFF1E293B),
+                                      color: _isAudioOnly ? Colors.white : const Color(0xFF1E293B),
                                       itemBuilder: (context) => [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0].map((s) {
                                         return PopupMenuItem(
                                           value: s,
                                           child: Text(
                                             '${s}x',
                                             style: TextStyle(
-                                              color: s == _controller.playbackSpeed ? const Color(0xFF38BDF8) : Colors.white,
+                                              color: s == _controller.playbackSpeed
+                                                  ? const Color(0xFF2B66BD)
+                                                  : (_isAudioOnly ? const Color(0xFF202B3C) : Colors.white),
                                               fontWeight: s == _controller.playbackSpeed ? FontWeight.bold : FontWeight.normal,
                                             ),
                                           ),
@@ -568,12 +618,16 @@ class _VideoTheaterPlayerState extends State<VideoTheaterPlayer> {
                                       child: Container(
                                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                                         decoration: BoxDecoration(
-                                          color: Colors.white12,
+                                          color: _isAudioOnly ? const Color(0xFFEFF3F9) : Colors.white12,
                                           borderRadius: BorderRadius.circular(12),
                                         ),
                                         child: Text(
                                           '${_controller.playbackSpeed}x',
-                                          style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                                          style: TextStyle(
+                                            color: _isAudioOnly ? const Color(0xFF202B3C) : Colors.white,
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold,
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -584,7 +638,7 @@ class _VideoTheaterPlayerState extends State<VideoTheaterPlayer> {
                                         _controller.isMuted || _controller.volume == 0
                                             ? Icons.volume_off_rounded
                                             : Icons.volume_up_rounded,
-                                        color: Colors.white70,
+                                        color: _isAudioOnly ? const Color(0xFF55647A) : Colors.white70,
                                       ),
                                       onPressed: () {
                                         _controller.toggleMute();
@@ -595,7 +649,7 @@ class _VideoTheaterPlayerState extends State<VideoTheaterPlayer> {
                                     IconButton(
                                       icon: Icon(
                                         _isFullscreen ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
-                                        color: Colors.white70,
+                                        color: _isAudioOnly ? const Color(0xFF55647A) : Colors.white70,
                                       ),
                                       onPressed: () {
                                         setState(() => _isFullscreen = !_isFullscreen);
@@ -619,7 +673,85 @@ class _VideoTheaterPlayerState extends State<VideoTheaterPlayer> {
     );
   }
 
+  bool get _isAudioOnly {
+    final lower = widget.source.uriOrPath.toLowerCase();
+    return lower.endsWith('.mp3') ||
+        lower.endsWith('.wav') ||
+        lower.endsWith('.m4a') ||
+        lower.endsWith('.aac') ||
+        lower.endsWith('.flac') ||
+        lower.endsWith('.ogg') ||
+        lower.endsWith('.opus') ||
+        lower.endsWith('.wma');
+  }
+
   Widget _buildVideoViewport(dynamic nativeCtrl) {
+    if (_isAudioOnly) {
+      final ext = widget.source.uriOrPath.contains('.')
+          ? widget.source.uriOrPath.split('.').last.toUpperCase()
+          : 'AUDIO';
+      return Container(
+        color: const Color(0xFFF6F8FB),
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 340),
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: const Color(0xFFE5EAF1)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 88,
+                height: 88,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFECF2FC),
+                  borderRadius: BorderRadius.circular(24),
+                ),
+                child: const Icon(
+                  Icons.music_note_rounded,
+                  size: 44,
+                  color: Color(0xFF2B66BD),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                widget.source.title,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Color(0xFF202B3C),
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFECF2FC),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  '$ext · Audio Playback',
+                  style: const TextStyle(
+                    color: Color(0xFF18478F),
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     if (nativeCtrl != null && nativeCtrl is mkv.VideoController) {
       return mkv.Video(
         controller: nativeCtrl,
@@ -635,7 +767,7 @@ class _VideoTheaterPlayerState extends State<VideoTheaterPlayer> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const CircularProgressIndicator(color: Color(0xFF38BDF8)),
+            const CircularProgressIndicator(color: Color(0xFF2B66BD)),
             const SizedBox(height: 16),
             Text(
               widget.source.title,
@@ -703,7 +835,10 @@ class _VideoTheaterPlayerState extends State<VideoTheaterPlayer> {
     if (_controller.subtitles.isNotEmpty) {
       return 'Subtitles: ${_controller.subtitles.length} cues loaded';
     }
-    return 'Direct Hardware Decode';
+    final ext = widget.source.uriOrPath.contains('.')
+        ? widget.source.uriOrPath.split('.').last.toUpperCase()
+        : '';
+    return ext.isNotEmpty ? '$ext · Playing locally' : 'Playing locally';
   }
 
   void _openTrackSelectorModal() {

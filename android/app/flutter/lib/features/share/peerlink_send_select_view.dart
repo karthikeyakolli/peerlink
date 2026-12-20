@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/received_files_service.dart';
 import '../../core/file_staging_service.dart';
+import '../../core/media/playback_backend.dart';
 import '../../platform/platform_capabilities.dart';
 import '../../platform/android_node_bridge.dart';
 import '../../platform/windows_file_dialog.dart';
+import '../media/video_theater_player.dart';
 import 'peerlink_send_radar_view.dart';
 
 /// Item representation for the Send Selection screen.
@@ -16,6 +18,7 @@ class SendSelectItem {
   final String origin;
   final ReceivedFileCategory category;
   final bool isSample;
+  final DateTime? modifiedAt;
 
   const SendSelectItem({
     required this.path,
@@ -24,6 +27,7 @@ class SendSelectItem {
     required this.origin,
     required this.category,
     this.isSample = false,
+    this.modifiedAt,
   });
 
   String get formattedSize {
@@ -31,6 +35,18 @@ class SendSelectItem {
       return '${(sizeMb / 1024).toStringAsFixed(1)} GB';
     }
     return '${sizeMb.toStringAsFixed(1)} MB';
+  }
+
+  String get formattedDate {
+    final dt = modifiedAt;
+    if (dt == null) return '';
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return '${dt.day} ${months[dt.month - 1]} ${dt.year}';
+  }
+
+  String get sizeAndDate {
+    final date = formattedDate;
+    return date.isEmpty ? formattedSize : '$formattedSize · $date';
   }
 }
 
@@ -50,12 +66,14 @@ class SendSelectItem {
 class PeerLinkSendSelectView extends StatefulWidget {
   final List<String>? initialSelectedPaths;
   final List<SendSelectItem>? customItems;
+  final String? initialCategoryTab;
   final void Function(List<String> selectedPaths)? onPeerSelectCompleted;
 
   const PeerLinkSendSelectView({
     super.key,
     this.initialSelectedPaths,
     this.customItems,
+    this.initialCategoryTab,
     this.onPeerSelectCompleted,
   });
 
@@ -63,6 +81,7 @@ class PeerLinkSendSelectView extends StatefulWidget {
     BuildContext context, {
     List<String>? initialSelectedPaths,
     List<SendSelectItem>? customItems,
+    String? initialCategoryTab,
     void Function(List<String> selectedPaths)? onPeerSelectCompleted,
   }) {
     return Navigator.of(context).push(
@@ -70,6 +89,7 @@ class PeerLinkSendSelectView extends StatefulWidget {
         builder: (context) => PeerLinkSendSelectView(
           initialSelectedPaths: initialSelectedPaths,
           customItems: customItems,
+          initialCategoryTab: initialCategoryTab,
           onPeerSelectCompleted: onPeerSelectCompleted,
         ),
       ),
@@ -96,11 +116,16 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
   bool _isLoading = true;
   String _searchQuery = '';
   bool _isSearchVisible = false;
+  bool _isGridLayout = true;
+  String _sortMode = 'newest'; // newest, name, size
   final TextEditingController _searchController = TextEditingController();
 
   @override
   void initState() {
     super.initState();
+    if (widget.initialCategoryTab != null && widget.initialCategoryTab!.isNotEmpty) {
+      _selectedCategoryTab = widget.initialCategoryTab!;
+    }
     if (widget.initialSelectedPaths != null) {
       _selectedPaths.addAll(widget.initialSelectedPaths!);
     } else {
@@ -155,6 +180,7 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
                 sizeMb: double.parse(sizeMb.toStringAsFixed(1)),
                 origin: origin,
                 category: category,
+                modifiedAt: stat.modified,
               ),
             );
           } catch (_) {}
@@ -312,6 +338,45 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
     }).toList();
   }
 
+  List<SendSelectItem> get _sortedFilteredItems {
+    final list = List<SendSelectItem>.from(_filteredItems);
+    switch (_sortMode) {
+      case 'name':
+        list.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+        break;
+      case 'size':
+        list.sort((a, b) => b.sizeMb.compareTo(a.sizeMb));
+        break;
+      default: // newest
+        list.sort((a, b) {
+          final da = a.modifiedAt;
+          final db = b.modifiedAt;
+          if (da == null && db == null) return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+          if (da == null) return 1;
+          if (db == null) return -1;
+          return db.compareTo(da);
+        });
+    }
+    return list;
+  }
+
+  String get _sortLabel => switch (_sortMode) {
+        'name' => 'Name',
+        'size' => 'Size',
+        _ => 'Newest',
+      };
+
+  void _cycleSortMode() {
+    HapticFeedback.selectionClick();
+    setState(() {
+      _sortMode = switch (_sortMode) {
+        'newest' => 'name',
+        'name' => 'size',
+        _ => 'newest',
+      };
+    });
+  }
+
   double get _totalSelectedMb {
     double total = 0.0;
     for (final item in _items) {
@@ -350,6 +415,14 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
         _selectedPaths.add(item.path);
       }
     });
+  }
+
+  void _openMediaPlayer(SendSelectItem item) {
+    HapticFeedback.selectionClick();
+    VideoTheaterPlayer.open(
+      context,
+      source: MediaSourceDescriptor.fromFilePath(item.path, title: item.name),
+    );
   }
 
   Future<void> _pickExternalFiles() async {
@@ -419,7 +492,7 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
 
   @override
   Widget build(BuildContext context) {
-    final visibleItems = _filteredItems;
+    final visibleItems = _sortedFilteredItems;
     final allSelected = visibleItems.isNotEmpty &&
         visibleItems.every((item) => _selectedPaths.contains(item.path));
 
@@ -467,7 +540,7 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
                             mainAxisSize: MainAxisSize.min,
                             children: const [
                               Text(
-                                'Select items to send',
+                                'Select files',
                                 key: Key('send_select_title'),
                                 style: TextStyle(
                                   fontSize: 16.5,
@@ -480,7 +553,7 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
                               ),
                               SizedBox(height: 1),
                               Text(
-                                'Operation: SEND (copy once)',
+                                'Choose files to share',
                                 key: Key('send_select_subtitle'),
                                 style: TextStyle(
                                   fontSize: 11,
@@ -499,6 +572,22 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
                           icon: const Icon(Icons.add_circle_outline_rounded, color: colorPrimary, size: 22),
                           tooltip: 'Browse device files',
                           onPressed: _pickExternalFiles,
+                        ),
+                        // Layout Toggle (Curved-Square Grid / Row List)
+                        IconButton(
+                          key: const Key('send_select_layout_toggle'),
+                          icon: Icon(
+                            _isGridLayout ? Icons.view_agenda_outlined : Icons.grid_view_rounded,
+                            color: colorTextSecondary,
+                            size: 21,
+                          ),
+                          tooltip: _isGridLayout ? 'Switch to row view' : 'Switch to grid view',
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+                          onPressed: () {
+                            HapticFeedback.selectionClick();
+                            setState(() => _isGridLayout = !_isGridLayout);
+                          },
                         ),
                         // Search button
                         IconButton(
@@ -616,26 +705,29 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
             ),
           const Divider(height: 1, thickness: 1, color: colorBorder),
 
-          // Security Status & Items Counter (Integrated & Compact)
+          // Security Status & Items Counter (Photo EXIF note only on Photos tab)
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
             color: colorBackground,
             child: Row(
               children: [
-                const Icon(Icons.verified_user_rounded, size: 14, color: Color(0xFF059669)),
-                const SizedBox(width: 6),
-                const Expanded(
-                  child: Text(
-                    'Strip EXIF GPS · SHA-256 Clean',
-                    key: Key('send_select_privacy_shield_label'),
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFF059669),
+                if (_selectedCategoryTab == 'photos') ...[
+                  const Icon(Icons.verified_user_rounded, size: 14, color: Color(0xFF197A55)),
+                  const SizedBox(width: 6),
+                  const Expanded(
+                    child: Text(
+                      'Location data cleaned on send',
+                      key: Key('send_select_privacy_shield_label'),
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF197A55),
+                      ),
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    overflow: TextOverflow.ellipsis,
                   ),
-                ),
+                ] else
+                  const Expanded(child: SizedBox.shrink()),
                 InkWell(
                   key: const Key('send_select_privacy_shield_button'),
                   onTap: () {
@@ -652,9 +744,37 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
                     style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: colorPrimary),
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 8),
+                InkWell(
+                  key: const Key('send_select_sort_button'),
+                  borderRadius: BorderRadius.circular(999),
+                  onTap: _cycleSortMode,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFECF2FC),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.sort_rounded, size: 13, color: Color(0xFF2B66BD)),
+                        const SizedBox(width: 4),
+                        Text(
+                          _sortLabel,
+                          style: const TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF18478F),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
                 Text(
-                  '${visibleItems.length} items',
+                  '${visibleItems.length} ${visibleItems.length == 1 ? 'item' : 'items'}',
                   key: const Key('send_select_items_count'),
                   style: const TextStyle(
                     fontSize: 11,
@@ -900,6 +1020,12 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
   }
 
   Widget _buildCategoryView(List<SendSelectItem> items) {
+    if (_isGridLayout && _selectedCategoryTab != 'photos' && _selectedCategoryTab != 'videos') {
+      return _buildCurvedSquareGrid(items);
+    }
+    if (!_isGridLayout) {
+      return _buildCurvedSquareRows(items);
+    }
     if (_selectedCategoryTab == 'photos') {
       return _buildPhotosGrid(items);
     } else if (_selectedCategoryTab == 'videos') {
@@ -911,6 +1037,241 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
     } else {
       return _buildDocumentsAndFilesList(items);
     }
+  }
+
+  IconData _iconForCategory(ReceivedFileCategory category) {
+    switch (category) {
+      case ReceivedFileCategory.photos:
+        return Icons.photo_outlined;
+      case ReceivedFileCategory.videos:
+        return Icons.play_circle_fill_rounded;
+      case ReceivedFileCategory.audio:
+        return Icons.play_arrow_rounded;
+      case ReceivedFileCategory.apps:
+        return Icons.android_rounded;
+      case ReceivedFileCategory.documents:
+        return Icons.description_outlined;
+      case ReceivedFileCategory.archives:
+        return Icons.folder_zip_outlined;
+      case ReceivedFileCategory.other:
+        return Icons.insert_drive_file_outlined;
+    }
+  }
+
+  bool _isPlayable(SendSelectItem item) =>
+      item.category == ReceivedFileCategory.videos ||
+      item.category == ReceivedFileCategory.audio;
+
+  // Unified Curved-Square Grid (Column Arrangement)
+  Widget _buildCurvedSquareGrid(List<SendSelectItem> items) {
+    return GridView.builder(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 88),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        crossAxisSpacing: 10,
+        mainAxisSpacing: 10,
+        childAspectRatio: 0.96,
+      ),
+      itemCount: items.length,
+      itemBuilder: (context, index) {
+        final item = items[index];
+        final isChecked = _selectedPaths.contains(item.path);
+        final isPlayable = _isPlayable(item);
+
+        return InkWell(
+          key: Key('send_select_item_${item.name}'),
+          borderRadius: BorderRadius.circular(16),
+          onTap: () => _toggleItemSelection(item),
+          child: Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: isChecked ? const Color(0xFFECF2FC) : Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: isChecked ? const Color(0xFF2B66BD) : const Color(0xFFE5EAF1),
+                width: isChecked ? 1.5 : 1.0,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    GestureDetector(
+                      onTap: isPlayable ? () => _openMediaPlayer(item) : null,
+                      child: Container(
+                        width: 48,
+                        height: 48,
+                        decoration: BoxDecoration(
+                          color: item.category == ReceivedFileCategory.apps
+                              ? const Color(0xFFE9F7F1)
+                              : const Color(0xFFECF2FC),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Icon(
+                          _iconForCategory(item.category),
+                          size: 26,
+                          color: item.category == ReceivedFileCategory.apps
+                              ? const Color(0xFF197A55)
+                              : const Color(0xFF2B66BD),
+                        ),
+                      ),
+                    ),
+                    InkWell(
+                      key: Key('send_select_check_${item.name}'),
+                      onTap: () => _toggleItemSelection(item),
+                      child: Container(
+                        width: 24,
+                        height: 24,
+                        decoration: BoxDecoration(
+                          color: isChecked ? const Color(0xFF2B66BD) : Colors.transparent,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: isChecked ? const Color(0xFF2B66BD) : const Color(0xFF94A3B8),
+                            width: 1.5,
+                          ),
+                        ),
+                        child: isChecked
+                            ? const Icon(Icons.check_rounded, size: 15, color: Colors.white)
+                            : null,
+                      ),
+                    ),
+                  ],
+                ),
+                const Spacer(),
+                Text(
+                  item.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF202B3C),
+                    height: 1.25,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  item.sizeAndDate,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: Color(0xFF55647A),
+                    fontFamily: 'monospace',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  // Unified Curved-Square Row List (Row Arrangement)
+  Widget _buildCurvedSquareRows(List<SendSelectItem> items) {
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 88),
+      itemCount: items.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 8),
+      itemBuilder: (context, index) {
+        final item = items[index];
+        final isChecked = _selectedPaths.contains(item.path);
+        final isPlayable = _isPlayable(item);
+
+        return InkWell(
+          key: Key('send_select_item_${item.name}'),
+          borderRadius: BorderRadius.circular(16),
+          onTap: () => _toggleItemSelection(item),
+          child: Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: isChecked ? const Color(0xFFECF2FC) : Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: isChecked ? const Color(0xFF2B66BD) : const Color(0xFFE5EAF1),
+                width: isChecked ? 1.5 : 1.0,
+              ),
+            ),
+            child: Row(
+              children: [
+                GestureDetector(
+                  onTap: isPlayable ? () => _openMediaPlayer(item) : null,
+                  child: Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: item.category == ReceivedFileCategory.apps
+                          ? const Color(0xFFE9F7F1)
+                          : const Color(0xFFECF2FC),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Icon(
+                      _iconForCategory(item.category),
+                      size: 24,
+                      color: item.category == ReceivedFileCategory.apps
+                          ? const Color(0xFF197A55)
+                          : const Color(0xFF2B66BD),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF202B3C),
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        item.sizeAndDate,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: Color(0xFF55647A),
+                          fontFamily: 'monospace',
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                InkWell(
+                  key: Key('send_select_check_${item.name}'),
+                  onTap: () => _toggleItemSelection(item),
+                  child: Container(
+                    width: 24,
+                    height: 24,
+                    decoration: BoxDecoration(
+                      color: isChecked ? const Color(0xFF2B66BD) : Colors.transparent,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: isChecked ? const Color(0xFF2B66BD) : const Color(0xFF94A3B8),
+                        width: 1.5,
+                      ),
+                    ),
+                    child: isChecked
+                        ? const Icon(Icons.check_rounded, size: 15, color: Colors.white)
+                        : null,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 
   // 1. Photos View: SHAREit 4-Column Photo Thumbnail Grid
@@ -1059,10 +1420,14 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Expanded(
-                          child: Container(
-                            color: const Color(0xFF0F172A),
-                            child: const Center(
-                              child: Icon(Icons.play_circle_fill_rounded, size: 32, color: Colors.white70),
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => _openMediaPlayer(item),
+                            child: Container(
+                              color: const Color(0xFF202B3C),
+                              child: const Center(
+                                child: Icon(Icons.play_circle_fill_rounded, size: 38, color: Colors.white),
+                              ),
                             ),
                           ),
                         ),
@@ -1238,15 +1603,19 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
             ),
             child: Row(
               children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF7C3AED).withOpacity(0.12),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Center(
-                    child: Icon(Icons.music_note_rounded, color: Color(0xFF7C3AED), size: 24),
+                InkWell(
+                  borderRadius: BorderRadius.circular(999),
+                  onTap: () => _openMediaPlayer(item),
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFECF2FC),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: const Center(
+                      child: Icon(Icons.play_arrow_rounded, color: Color(0xFF2B66BD), size: 24),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 12),

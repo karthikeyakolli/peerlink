@@ -18,6 +18,22 @@
     <!-- Android 17+ (API 37+) Local Network Access for LAN P2P Socket Transfers -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 
+    <!-- Bluetooth (Offline BT Share, BT Chat & BT Call) -->
+    <uses-permission
+        android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_ADMIN"
+        android:maxSdkVersion="30" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
+
+    <!-- Install Received APK Packages (with explicit user confirmation) -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <!-- Location required only for Wi-Fi Direct / NSD discovery on Android 12 and below -->
     <uses-permission
         android:name="android.permission.ACCESS_FINE_LOCATION"

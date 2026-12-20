@@ -228,56 +228,44 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
                   bottom: BorderSide(color: colorOutlineVariant, width: 1.0),
                 ),
               ),
-              padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 10.0),
-              child: Row(
+              padding: const EdgeInsets.fromLTRB(12.0, 10.0, 16.0, 12.0),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  InkWell(
-                    key: const Key('send_radar_back_button'),
-                    borderRadius: BorderRadius.circular(22),
-                    onTap: () => Navigator.of(context).maybePop(),
-                    child: Container(
-                      width: 40,
-                      height: 40,
-                      alignment: Alignment.center,
-                      child: const Icon(
-                        Icons.arrow_back_rounded,
-                        size: 22,
-                        color: colorOnSurface,
+                  Row(
+                    children: [
+                      InkWell(
+                        key: const Key('send_radar_back_button'),
+                        borderRadius: BorderRadius.circular(22),
+                        onTap: () => Navigator.of(context).maybePop(),
+                        child: Container(
+                          width: 40,
+                          height: 40,
+                          alignment: Alignment.center,
+                          child: const Icon(
+                            Icons.arrow_back_rounded,
+                            size: 22,
+                            color: colorOnSurface,
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: const [
-                        Text(
+                      const SizedBox(width: 6),
+                      const Expanded(
+                        child: Text(
                           'Choose recipient peer',
                           key: Key('send_radar_title'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 18,
+                            fontSize: 17,
                             fontWeight: FontWeight.w700,
                             color: colorOnSurface,
                             letterSpacing: -0.2,
                           ),
                         ),
-                        SizedBox(height: 1),
-                        Text(
-                          'Scanning nearby Wi-Fi Direct & Mesh peers',
-                          key: Key('send_radar_subtitle'),
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w500,
-                            color: colorOnSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  // Rescan Button & Payload Summary Badge
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
+                      ),
+                      const SizedBox(width: 8),
                       TextButton.icon(
                         key: const Key('send_radar_rescan_button'),
                         onPressed: () {
@@ -293,34 +281,58 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
                             ),
                           );
                         },
-                        icon: const Icon(Icons.refresh_rounded, size: 14, color: colorPrimary),
-                        label: const Text('Rescan', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: colorPrimary)),
+                        icon: const Icon(Icons.refresh_rounded, size: 15, color: colorPrimary),
+                        label: const Text('Rescan', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: colorPrimary)),
                         style: TextButton.styleFrom(
                           backgroundColor: colorSurfaceContainerHigh,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9999)),
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          shape: const StadiumBorder(),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          minimumSize: const Size(0, 34),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           visualDensity: VisualDensity.compact,
                         ),
                       ),
-                      const SizedBox(width: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: colorSurfaceContainerHigh,
-                          borderRadius: BorderRadius.circular(9999),
-                          border: Border.all(color: colorOutlineVariant, width: 1.0),
-                        ),
-                        child: Text(
-                          '${widget.selectedPaths.length} items · ${_totalSizeMb.toStringAsFixed(1)} MB',
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            fontFamily: 'monospace',
-                            color: colorPrimary,
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 46.0),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        const Text(
+                          'Scanning nearby Wi-Fi Direct & Mesh peers',
+                          key: Key('send_radar_subtitle'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                            color: colorOnSurfaceVariant,
                           ),
                         ),
-                      ),
-                    ],
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: colorSurfaceContainerHigh,
+                            borderRadius: BorderRadius.circular(9999),
+                            border: Border.all(color: colorOutlineVariant, width: 1.0),
+                          ),
+                          child: Text(
+                            '${widget.selectedPaths.length} ${widget.selectedPaths.length == 1 ? 'item' : 'items'} · ${_totalSizeMb.toStringAsFixed(1)} MB',
+                            maxLines: 1,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              fontFamily: 'monospace',
+                              color: colorPrimary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -542,12 +554,17 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
                           fingerprint: DeviceTrustService.instance.getLocalFingerprint('peer_local'),
                         );
                       },
-                      icon: const Icon(Icons.qr_code_rounded, size: 18),
-                      label: const Text('QR Pair'),
+                      icon: const Icon(Icons.qr_code_rounded, size: 16),
+                      label: const FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text('QR Pair', maxLines: 1, softWrap: false),
+                      ),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: colorOnSurface,
                         side: const BorderSide(color: colorOutlineVariant),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9999)),
+                        minimumSize: const Size(0, 44),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                        shape: const StadiumBorder(),
                       ),
                     ),
                   ),
@@ -556,12 +573,17 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
                     child: OutlinedButton.icon(
                       key: const Key('send_radar_web_beam_button'),
                       onPressed: () => WebBeamModal.showLive(context, initialPaths: widget.selectedPaths),
-                      icon: const Icon(Icons.language_rounded, size: 18),
-                      label: const Text('Web Beam'),
+                      icon: const Icon(Icons.language_rounded, size: 16),
+                      label: const FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text('Web Beam', maxLines: 1, softWrap: false),
+                      ),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: colorPrimary,
                         side: const BorderSide(color: colorPrimary),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9999)),
+                        minimumSize: const Size(0, 44),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                        shape: const StadiumBorder(),
                       ),
                     ),
                   ),
@@ -570,12 +592,17 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
                     child: OutlinedButton.icon(
                       key: const Key('send_radar_hotspot_button'),
                       onPressed: () => LocalHotspotModal.show(context),
-                      icon: const Icon(Icons.wifi_tethering_rounded, size: 18),
-                      label: const Text('Hotspot'),
+                      icon: const Icon(Icons.wifi_tethering_rounded, size: 16),
+                      label: const FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text('Hotspot', maxLines: 1, softWrap: false),
+                      ),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: colorOnSurfaceVariant,
                         side: const BorderSide(color: colorOutlineVariant),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9999)),
+                        minimumSize: const Size(0, 44),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                        shape: const StadiumBorder(),
                       ),
                     ),
                   ),

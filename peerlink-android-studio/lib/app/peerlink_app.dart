@@ -2,10 +2,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../design_system/theme/peerlink_theme.dart';
-import '../design_system/components/active_transfer_pill.dart';
 import '../design_system/components/contextual_share_sheet.dart';
 import '../design_system/components/floating_audio_mini_player.dart';
-import '../design_system/components/persistent_staged_tray.dart';
 import '../platform/android_node_bridge.dart';
 import '../platform/desktop_shell_bridge.dart';
 import '../features/home/home_dashboard.dart';
@@ -63,7 +61,6 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
   StreamSubscription<List<String>>? _sharedIntentSub;
   StreamSubscription<List<String>>? _desktopDropSub;
   StreamSubscription<void>? _trayQuickSendSub;
-  bool _isSidebarExpanded = true;
   late final List<Widget> _screens;
 
   @override
@@ -235,13 +232,10 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
           child: LayoutBuilder(
             builder: (context, constraints) {
               final isDesktop = constraints.maxWidth >= 600 || PlatformCapabilities.isDesktop;
-              final isTablet = constraints.maxWidth >= 600 && constraints.maxWidth < 840;
-
               if (isDesktop && constraints.maxWidth >= 600) {
                 // Windows Desktop / Wide Viewport Shell (>= 600dp width)
-                // Collapsible Navigation Sidebar (Expanded: 240px | Compact: 68px, Tablet defaults to compact)
+                // Docked NavigationRail with all labels visible
                 final railIndex = _getRailIndex();
-                final showExpanded = !isTablet && _isSidebarExpanded;
 
                 return Scaffold(
                   body: Row(
@@ -261,30 +255,21 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                           };
                           setState(() => _currentIndex = targetIndex);
                         },
-                        labelType: showExpanded
-                            ? NavigationRailLabelType.all
-                            : NavigationRailLabelType.none,
+                        labelType: NavigationRailLabelType.all,
                         leading: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 16.0),
-                          child: InkWell(
-                            onTap: () {
-                              HapticFeedback.selectionClick();
-                              setState(() => _isSidebarExpanded = !_isSidebarExpanded);
-                            },
-                            borderRadius: BorderRadius.circular(12),
-                            child: Container(
-                              width: 40,
-                              height: 40,
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF2563EB),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Center(
-                                child: Icon(
-                                  showExpanded ? Icons.menu_open_rounded : Icons.menu_rounded,
-                                  color: Colors.white,
-                                  size: 22,
-                                ),
+                          child: Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF2563EB),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Center(
+                              child: Icon(
+                                Icons.hub_rounded,
+                                color: Colors.white,
+                                size: 22,
                               ),
                             ),
                           ),
@@ -322,7 +307,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                           NavigationRailDestination(
                             icon: Icon(Icons.cloud_sync_outlined),
                             selectedIcon: Icon(Icons.cloud_sync_rounded),
-                            label: Text('Spaces'),
+                            label: Text('Sync'),
                           ),
                           NavigationRailDestination(
                             icon: Icon(Icons.devices_outlined),
@@ -352,13 +337,6 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                           children: [
                             _buildDesktopHeader(context),
                             Expanded(child: _buildBody(context)),
-                            const FloatingAudioMiniPlayer(),
-                            ActiveTransferPill(
-                              onOpenActivity: () => _navigateTo(5),
-                            ),
-                            PersistentStagedTray(
-                              onReviewPressed: () => ContextualShareSheet.show(context),
-                            ),
                           ],
                         ),
                       ),
@@ -368,35 +346,38 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
               }
 
               // Mobile Viewport (< 600dp width)
-              // 5 Primary Touch-First Bottom Destinations: Home | Browse | Spaces | Devices | Activity
+              // Floating Circular Pill Bottom Navigation (Stitch Light-Only)
               return Scaffold(
+                backgroundColor: const Color(0xFFF6F8FB),
                 body: Column(
                   children: [
                     Expanded(child: _buildBody(context)),
                     const FloatingAudioMiniPlayer(),
-                    ActiveTransferPill(
-                      onOpenActivity: () => _navigateTo(5),
-                    ),
-                    PersistentStagedTray(
-                      onReviewPressed: () => ContextualShareSheet.show(context),
-                    ),
                   ],
                 ),
-                bottomNavigationBar: Container(
-                  decoration: const BoxDecoration(
-                    color: Colors.white,
-                    border: Border(
-                      top: BorderSide(color: Color(0xFFE2E8F0), width: 1.0),
+                bottomNavigationBar: SafeArea(
+                  top: false,
+                  child: Container(
+                    margin: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: const Color(0xFFE5EAF1), width: 1.0),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Color(0x16202B3C),
+                          blurRadius: 16,
+                          offset: Offset(0, 4),
+                        ),
+                      ],
                     ),
-                  ),
-                  child: SafeArea(
-                    top: false,
                     child: SizedBox(
-                      height: 54,
+                      height: 52,
                       child: Row(
                         children: [
                           _buildBottomNavButton(0, Icons.home_rounded, Icons.home_outlined, 'Home', 'bottom_nav_home'),
-                          _buildBottomNavButton(1, Icons.cloud_sync_rounded, Icons.cloud_sync_outlined, 'Spaces', 'bottom_nav_spaces'),
+                          _buildBottomNavButton(1, Icons.cloud_sync_rounded, Icons.cloud_sync_outlined, 'Sync', 'bottom_nav_spaces'),
                           _buildBottomNavButton(2, Icons.devices_rounded, Icons.devices_outlined, 'Devices', 'bottom_nav_devices'),
                           _buildBottomNavButton(5, Icons.history_rounded, Icons.history_outlined, 'Activity', 'bottom_nav_activity'),
                           _buildBottomNavButton(6, Icons.settings_rounded, Icons.settings_outlined, 'Settings', 'bottom_nav_settings'),
@@ -437,13 +418,13 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
   Widget _buildDesktopHeader(BuildContext context) {
     final screenTitle = switch (_currentIndex) {
       0 => 'Home Dashboard',
-      1 => 'Spaces & Auto-Sync',
+      1 => 'Sync & Backup',
       2 => 'Discovered Devices & Radar',
       3 => 'Shared Vault & Transfers',
       4 => 'Transfer Center',
       5 => 'Activity & Operations',
       6 => 'Settings & Security',
-      7 => 'Spaces & Auto-Sync',
+      7 => 'Sync & Backup',
       8 => 'Global Search & Query',
       _ => 'PeerLink Desktop',
     };
@@ -598,45 +579,59 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
   }) {
     final isSelected = _isNavSelected(targetIndex);
     return Expanded(
-      child: InkWell(
-        key: Key(keyName),
-        onTap: () {
-          HapticFeedback.selectionClick();
-          setState(() => _currentIndex = targetIndex);
-        },
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              isSelected ? activeIcon : inactiveIcon,
-              size: 20,
-              color: isSelected ? const Color(0xFF2563EB) : const Color(0xFF64748B),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          key: Key(keyName),
+          borderRadius: BorderRadius.circular(999),
+          onTap: () {
+            HapticFeedback.selectionClick();
+            setState(() => _currentIndex = targetIndex);
+          },
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 140),
+            curve: Curves.easeOut,
+            margin: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+            decoration: BoxDecoration(
+              color: isSelected ? const Color(0xFFECF2FC) : Colors.transparent,
+              borderRadius: BorderRadius.circular(999),
             ),
-            const SizedBox(height: 2),
-            Stack(
-              alignment: Alignment.center,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                    color: isSelected ? const Color(0xFF2563EB) : const Color(0xFF64748B),
-                  ),
+                Icon(
+                  isSelected ? activeIcon : inactiveIcon,
+                  size: 19,
+                  color: isSelected ? const Color(0xFF2B66BD) : const Color(0xFF55647A),
                 ),
-                if (secondarySearchText != null)
-                  Opacity(
-                    opacity: 0.001,
-                    child: Text(
-                      secondarySearchText,
-                      style: const TextStyle(fontSize: 1),
+                const SizedBox(height: 1),
+                Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                        color: isSelected ? const Color(0xFF18478F) : const Color(0xFF55647A),
+                      ),
                     ),
-                  ),
+                    if (secondarySearchText != null)
+                      Opacity(
+                        opacity: 0.001,
+                        child: Text(
+                          secondarySearchText,
+                          style: const TextStyle(fontSize: 1),
+                        ),
+                      ),
+                  ],
+                ),
               ],
             ),
-          ],
+          ),
         ),
       ),
     );

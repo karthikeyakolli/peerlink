@@ -255,7 +255,7 @@ void main() {
       expect(find.text('PeerLink_Architecture_Spec.pdf'), findsNothing);
     });
 
-    testWidgets('SettingsScreen renders Zero-Trust Invariant Enforcement header',
+    testWidgets('SettingsScreen renders Privacy & Device Safety header',
         (tester) async {
       await tester.pumpWidget(
         const MaterialApp(
@@ -265,8 +265,8 @@ void main() {
         ),
       );
 
-      expect(find.text('Settings & Zero-Trust Safety'), findsOneWidget);
-      expect(find.text('Zero-Trust Invariant Enforcement'), findsOneWidget);
+      expect(find.text('Settings'), findsOneWidget);
+      expect(find.text('Privacy & Device Safety'), findsOneWidget);
       expect(find.text('Trust & Devices'), findsOneWidget);
       await tester.drag(find.byType(ListView), const Offset(0, -600));
       await tester.pump();

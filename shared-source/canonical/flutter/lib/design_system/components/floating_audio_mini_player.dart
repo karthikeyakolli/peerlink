@@ -14,11 +14,11 @@ class FloatingAudioMiniPlayer extends StatelessWidget {
         if (track == null) return const SizedBox.shrink();
 
         return Container(
-          margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          margin: const EdgeInsets.fromLTRB(12, 4, 12, 4),
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFFE5E7EB), width: 1),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFE5EAF1), width: 1),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,

@@ -199,13 +199,6 @@ class _SharedHubScreenState extends State<SharedHubScreen>
                 _buildOutboundList(),
               ],
             ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _showNewShareDialog,
-        backgroundColor: const Color(0xFF2563EB),
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.share_rounded, size: 18),
-        label: const Text('Share Resource', style: TextStyle(fontWeight: FontWeight.w600)),
-      ),
     );
   }
 
