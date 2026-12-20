@@ -1,0 +1,84 @@
+name: Release Android APKs
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing or new tag name (e.g. v1.1.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  PINNED_FLUTTER_VERSION: '3.47.7'
+  PINNED_JDK_ANDROID: '17.0.14'
+  PINNED_ANDROID_NDK: '28.2.13676358'
+  PINNED_ANDROID_BUILD_TOOLS: '35.0.0'
+
+jobs:
+  build-and-release-apk:
+    name: Build & Publish Android Release APKs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Pinned JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.PINNED_JDK_ANDROID }}
+          distribution: 'temurin'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Pinned Android NDK & Build Tools
+        run: |
+          yes | sdkmanager --install "ndk;${{ env.PINNED_ANDROID_NDK }}" "build-tools;${{ env.PINNED_ANDROID_BUILD_TOOLS }}"
+
+      - name: Set up Pinned Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.PINNED_FLUTTER_VERSION }}
+          cache: true
+
+      - name: Get Flutter Dependencies
+        working-directory: android/app/flutter
+        run: flutter pub get
+
+      - name: Build Split-per-ABI Release APKs
+        working-directory: android/app/flutter
+        run: flutter build apk --release --split-per-abi
+
+      - name: Build Universal Release APK
+        working-directory: android/app/flutter
+        run: flutter build apk --release
+
+      - name: Prepare Release Artifacts & Checksums
+        run: |
+          mkdir -p release-dist
+          cp android/app/flutter/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk release-dist/
+          cp android/app/flutter/build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk release-dist/
+          cp android/app/flutter/build/app/outputs/flutter-apk/app-x86_64-release.apk release-dist/
+          cp android/app/flutter/build/app/outputs/flutter-apk/app-release.apk release-dist/
+          cd release-dist && sha256sum *.apk > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          name: PeerLink ${{ github.event.inputs.tag || github.ref_name }}
+          body_path: releases/v1.1.0/RELEASE_NOTES.md
+          generate_release_notes: true
+          files: |
+            release-dist/app-arm64-v8a-release.apk
+            release-dist/app-armeabi-v7a-release.apk
+            release-dist/app-x86_64-release.apk
+            release-dist/app-release.apk
+            release-dist/SHA256SUMS.txt
