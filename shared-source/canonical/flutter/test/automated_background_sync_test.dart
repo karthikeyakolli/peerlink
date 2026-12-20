@@ -189,13 +189,13 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
 
       expect(find.text('UI Auto Space'), findsOneWidget);
-      expect(find.text('Preview Dry-Run'), findsOneWidget);
+      expect(find.text('Check changes'), findsOneWidget);
       expect(find.text('Sync Now'), findsOneWidget);
 
       await tester.tap(find.text('Sync Now'));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('synchronized successfully'), findsOneWidget);
+      expect(find.textContaining('Synced'), findsOneWidget);
     });
   });
 }

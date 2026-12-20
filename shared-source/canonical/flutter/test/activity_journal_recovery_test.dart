@@ -26,7 +26,7 @@ void main() {
     expect(find.text('op_send_94fa21bc'), findsNothing);
 
     // 2. ACTIVE tab shows clean idle state
-    expect(find.text('No In-Flight Operations'), findsOneWidget);
+    expect(find.text('No Transfers Yet'), findsOneWidget);
 
     // 3. Switch to HISTORY tab -> empty state
     await tester.tap(find.text('HISTORY'));

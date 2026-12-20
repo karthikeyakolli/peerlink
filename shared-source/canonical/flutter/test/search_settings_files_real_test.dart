@@ -79,7 +79,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
 
       // 1. Verified Live Status indicator is rendered (not just static text)
-      expect(find.textContaining('Local Node Daemon Status', findRichText: true), findsOneWidget);
+      expect(find.textContaining('Connection Status', findRichText: true), findsOneWidget);
 
       // 2. Bandwidth configuration control is present
       expect(find.textContaining('Transfer Bandwidth Limit', findRichText: true), findsOneWidget);

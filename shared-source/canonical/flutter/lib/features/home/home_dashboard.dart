@@ -377,6 +377,28 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
               ],
             ),
           ),
+          // Direct access to all device & received files
+          TextButton.icon(
+            key: const Key('home_browse_all_files_button'),
+            onPressed: () => PeerLinkSendSelectView.open(context),
+            icon: const Icon(Icons.folder_open_rounded, size: 16, color: Color(0xFF2B66BD)),
+            label: const Text(
+              'Browse files',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFF2B66BD),
+              ),
+            ),
+            style: TextButton.styleFrom(
+              backgroundColor: const Color(0xFFECF2FC),
+              shape: const StadiumBorder(),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              minimumSize: const Size(0, 34),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              visualDensity: VisualDensity.compact,
+            ),
+          ),
           // Offstage device scope key for test compatibility without exposing broad device file manager
           Opacity(
             opacity: 0.001,

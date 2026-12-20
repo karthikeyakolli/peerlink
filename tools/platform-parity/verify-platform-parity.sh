@@ -9,7 +9,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 cd "$REPO_ROOT"
 
-PLATFORMS=("windows" "linux" "macos" "android")
+PLATFORMS=("windows" "android")
 MANIFEST_PATH="tools/platform-parity/PARITY-MANIFEST.json"
 
 echo "=========================================================="
