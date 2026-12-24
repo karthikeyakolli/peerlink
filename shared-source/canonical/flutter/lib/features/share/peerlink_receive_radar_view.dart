@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../core/app_settings_service.dart';
 import '../../core/device_trust_service.dart';
 import '../../core/node_ipc_client.dart';
 import '../../core/operation_journal_service.dart';
+import '../../core/permission_preflight.dart';
 import '../../platform/android_node_bridge.dart';
 import '../../platform/platform_capabilities.dart';
 import '../../design_system/components/qr_pairing_sheet.dart';
@@ -37,25 +39,64 @@ class PeerLinkReceiveRadarView extends StatefulWidget {
   State<PeerLinkReceiveRadarView> createState() => _PeerLinkReceiveRadarViewState();
 }
 
-class _PeerLinkReceiveRadarViewState extends State<PeerLinkReceiveRadarView> {
+class _PeerLinkReceiveRadarViewState extends State<PeerLinkReceiveRadarView>
+    with WidgetsBindingObserver {
   // SHAREit-True Green Receive Design Tokens
   static const Color colorPrimary = Color(0xFF059669); // Emerald Green
   static const Color colorPrimaryDark = Color(0xFF047857);
   static const Color colorSurface = Color(0xFFFFFFFF);
-  static const Color colorBackground = Color(0xFFF8FAFC);
-  static const Color colorTextPrimary = Color(0xFF0F172A);
-  static const Color colorTextSecondary = Color(0xFF64748B);
-  static const Color colorBorder = Color(0xFFE2E8F0);
+  static const Color colorBackground = Color(0xFFF6F8FB);
+  static const Color colorTextPrimary = Color(0xFF202B3C);
+  static const Color colorTextSecondary = Color(0xFF55647A);
+  static const Color colorBorder = Color(0xFFE5EAF1);
 
   StreamSubscription? _journalSub;
+  StreamSubscription<Map<dynamic, dynamic>>? _nodeEventSub;
   List<JournalOperation> _activeTransfers = [];
+  PermissionSnapshot? _liveSnapshot;
+  String _localDeviceName = '';
+  String? _lastReceivedLabel;
+  int _liveRxPercent = 0;
+  bool _isReceivingNow = false;
+  bool _lastRxSuccess = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _refreshReadiness();
     if (PlatformCapabilities.isAndroid) {
       AndroidNodeBridge.instance.refreshDiscovery();
       AndroidNodeBridge.instance.requestPermissions(['nearby', 'camera', 'notifications']);
+      _nodeEventSub = AndroidNodeBridge.instance.events.listen((event) {
+        if (!mounted) return;
+        final type = event['type']?.toString();
+        if (type == 'incomingTransferOffer') {
+          setState(() {
+            _isReceivingNow = true;
+            _lastRxSuccess = false;
+            _liveRxPercent = 0;
+            _lastReceivedLabel = event['fileName']?.toString() ?? 'Incoming file';
+          });
+        } else if (type == 'transferProgress') {
+          final pct = (event['percent'] as num?)?.toInt() ?? 0;
+          setState(() {
+            _isReceivingNow = true;
+            _liveRxPercent = pct.clamp(0, 100);
+          });
+        } else if (type == 'transferCompleted') {
+          final ok = event['success'] == true;
+          setState(() {
+            _isReceivingNow = false;
+            _lastRxSuccess = ok;
+            _liveRxPercent = ok ? 100 : _liveRxPercent;
+            if (!ok) {
+              final err = event['errorMessage']?.toString() ?? '';
+              _lastReceivedLabel = err.isNotEmpty ? 'Failed: $err' : 'Receive failed';
+            }
+          });
+        }
+      });
     }
     _loadActiveTransfers();
     _journalSub = OperationJournalService.instance.operationsStream.listen((_) {
@@ -63,8 +104,27 @@ class _PeerLinkReceiveRadarViewState extends State<PeerLinkReceiveRadarView> {
     });
   }
 
+  Future<void> _refreshReadiness() async {
+    final name = await AppSettingsService.instance.resolveDeviceName();
+    final snap = await PermissionPreflight.checkLive();
+    if (!mounted) return;
+    setState(() {
+      _localDeviceName = name;
+      _liveSnapshot = snap;
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshReadiness();
+    }
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _nodeEventSub?.cancel();
     _journalSub?.cancel();
     super.dispose();
   }
@@ -81,9 +141,12 @@ class _PeerLinkReceiveRadarViewState extends State<PeerLinkReceiveRadarView> {
     final localId = NodeIpcClient.instance.currentState.peerId ??
         (PlatformCapabilities.isAndroid ? 'peer_android_node' : 'peer_local');
     final localFp = DeviceTrustService.instance.getLocalFingerprint(localId);
+    final localName = _localDeviceName.isNotEmpty
+        ? _localDeviceName
+        : AppSettingsService.instance.deviceName;
     QrPairingSheet.show(
       context,
-      deviceName: PlatformCapabilities.isAndroid ? 'This Phone (Receiver)' : 'This PC (Receiver)',
+      deviceName: localName,
       peerId: localId,
       fingerprint: localFp,
       initialTab: 0,
@@ -187,7 +250,7 @@ class _PeerLinkReceiveRadarViewState extends State<PeerLinkReceiveRadarView> {
               ),
             ),
 
-            // Hardware Readiness Status Strip
+            // Live Hardware Readiness Status Strip
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               color: colorSurface,
@@ -196,21 +259,33 @@ class _PeerLinkReceiveRadarViewState extends State<PeerLinkReceiveRadarView> {
                 child: Row(
                   children: [
                     _buildHardwareChip(
+                      icon: Icons.wifi_rounded,
+                      label: _liveSnapshot == null
+                          ? 'Wi-Fi: Checking...'
+                          : (_liveSnapshot!.wifiEnabled ? 'Wi-Fi: ON' : 'Wi-Fi: OFF'),
+                      color: _liveSnapshot?.wifiEnabled == true
+                          ? const Color(0xFF059669)
+                          : const Color(0xFFD97706),
+                    ),
+                    const SizedBox(width: 8),
+                    _buildHardwareChip(
+                      icon: Icons.bluetooth_rounded,
+                      label: _liveSnapshot == null
+                          ? 'Bluetooth: Checking...'
+                          : (_liveSnapshot!.bluetoothEnabled ? 'Bluetooth: ON' : 'Bluetooth: OFF'),
+                      color: _liveSnapshot?.bluetoothEnabled == true
+                          ? const Color(0xFF2B66BD)
+                          : const Color(0xFFD97706),
+                    ),
+                    const SizedBox(width: 8),
+                    _buildHardwareChip(
                       icon: Icons.wifi_tethering_rounded,
-                      label: 'Wi-Fi Direct: Active',
-                      color: const Color(0xFF059669),
-                    ),
-                    const SizedBox(width: 8),
-                    _buildHardwareChip(
-                      icon: Icons.bluetooth_searching_rounded,
-                      label: 'Bluetooth LE: Advertising',
-                      color: const Color(0xFF2563EB),
-                    ),
-                    const SizedBox(width: 8),
-                    _buildHardwareChip(
-                      icon: Icons.cell_tower_rounded,
-                      label: 'Hotspot: Ready',
-                      color: const Color(0xFFD97706),
+                      label: _liveSnapshot == null
+                          ? 'Hotspot: Checking...'
+                          : (_liveSnapshot!.hotspotEnabled ? 'Hotspot: ON' : 'Hotspot: OFF'),
+                      color: _liveSnapshot?.hotspotEnabled == true
+                          ? const Color(0xFF059669)
+                          : const Color(0xFF64748B),
                     ),
                   ],
                 ),
@@ -218,44 +293,81 @@ class _PeerLinkReceiveRadarViewState extends State<PeerLinkReceiveRadarView> {
             ),
             const Divider(height: 1, thickness: 1, color: colorBorder),
 
-            // Active Incoming Transfer Banner (if transferring)
-            if (_activeTransfers.isNotEmpty)
+            // Active / Completed Incoming Transfer Banner
+            if (_isReceivingNow || _lastReceivedLabel != null || _activeTransfers.isNotEmpty)
               Container(
-                margin: const EdgeInsets.all(12),
+                margin: const EdgeInsets.fromLTRB(16, 10, 16, 4),
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFECFDF5),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFA7F3D0)),
+                  color: _lastRxSuccess
+                      ? const Color(0xFFECFDF5)
+                      : (_isReceivingNow || _activeTransfers.isNotEmpty
+                          ? const Color(0xFFECF2FC)
+                          : const Color(0xFFFEF2F2)),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: _lastRxSuccess
+                        ? const Color(0xFFA7F3D0)
+                        : (_isReceivingNow || _activeTransfers.isNotEmpty
+                            ? const Color(0xFFD6E4FA)
+                            : const Color(0xFFFECACA)),
+                  ),
                 ),
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.5,
-                        valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF059669)),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Receiving: ${_activeTransfers.first.summary}',
-                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF065F46)),
+                    Row(
+                      children: [
+                        if (_isReceivingNow || _activeTransfers.isNotEmpty)
+                          const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.2,
+                              valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF2B66BD)),
+                            ),
+                          )
+                        else
+                          Icon(
+                            _lastRxSuccess ? Icons.check_circle_rounded : Icons.error_outline_rounded,
+                            size: 20,
+                            color: _lastRxSuccess ? const Color(0xFF059669) : const Color(0xFFDC2626),
+                          ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            _isReceivingNow
+                                ? 'Receiving ${_lastReceivedLabel ?? 'file'} · $_liveRxPercent%'
+                                : (_lastRxSuccess
+                                    ? 'Received: ${_lastReceivedLabel ?? 'File saved to Downloads/PeerLink'}'
+                                    : (_activeTransfers.isNotEmpty
+                                        ? 'Receiving: ${_activeTransfers.first.summary}'
+                                        : (_lastReceivedLabel ?? 'Receive failed'))),
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: _lastRxSuccess
+                                  ? const Color(0xFF065F46)
+                                  : const Color(0xFF202B3C),
+                            ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          Text(
-                            'From ${_activeTransfers.first.peerId}',
-                            style: const TextStyle(fontSize: 11, color: Color(0xFF047857)),
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
+                    if (_isReceivingNow) ...[
+                      const SizedBox(height: 8),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(999),
+                        child: LinearProgressIndicator(
+                          value: _liveRxPercent > 0 ? (_liveRxPercent / 100.0) : null,
+                          minHeight: 5,
+                          backgroundColor: Colors.white,
+                          color: const Color(0xFF2B66BD),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -293,7 +405,9 @@ class _PeerLinkReceiveRadarViewState extends State<PeerLinkReceiveRadarView> {
 
                   return RadarSonarView(
                     isReceiving: true,
-                    localDeviceName: PlatformCapabilities.isAndroid ? 'This Phone' : 'This PC',
+                    localDeviceName: _localDeviceName.isNotEmpty
+                        ? _localDeviceName
+                        : AppSettingsService.instance.deviceName,
                     discoveredPeers: peerInfos,
                     onPeerSelected: (_) {},
                     onQrScanPressed: () => _scanSenderQr(context),
@@ -310,55 +424,6 @@ class _PeerLinkReceiveRadarViewState extends State<PeerLinkReceiveRadarView> {
                     },
                   );
                 },
-              ),
-            ),
-
-            // Bottom Action Bar: QR Quick Connect
-            Container(
-              decoration: const BoxDecoration(
-                color: colorSurface,
-                border: Border(
-                  top: BorderSide(color: colorBorder, width: 1.0),
-                ),
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      key: const Key('receive_radar_scan_qr_button'),
-                      onPressed: () => _scanSenderQr(context),
-                      icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
-                      label: const Text('Scan Sender QR'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: colorTextPrimary,
-                        side: const BorderSide(color: colorBorder),
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(24),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      key: const Key('receive_radar_show_qr_button'),
-                      onPressed: () => _showMyQrCode(context),
-                      icon: const Icon(Icons.qr_code_rounded, size: 18),
-                      label: const Text('Show QR Code'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: colorPrimary,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(24),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
               ),
             ),
           ],

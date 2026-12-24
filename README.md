@@ -4,7 +4,7 @@
 
 PeerLink transfers files directly over local Wi-Fi, Hotspot, WebShare, QR pairing, and Bluetooth — **no cloud storage, no accounts, no ads, and strictly light-mode UI.**
 
-> **Version:** `1.1.1+3` · **Cross-Platform Parity:** `100.0%` (`340/340` identical source files across all 4 Flutter trees) · **Branch:** `feature/unified-mobile-shell`
+> **Version:** `1.1.2+4` · **Cross-Platform Parity:** `100.0%` (`340/340` identical source files across all 4 Flutter trees) · **Branch:** `feature/unified-mobile-shell`
 
 ---
 
@@ -57,14 +57,14 @@ peerlink-master/
 ├── scripts/                      # sync_windows_to_all.py, check_cross_platform_parity.py, etc.
 ├── docs/                         # Architecture & audit documentation
 │   └── DEBUGGING_AND_SECURITY_AUDIT.md
-└── releases/v1.1.1/              # Consolidated release artifacts + SHA256SUMS.txt + RELEASE_NOTES.md
+└── releases/v1.1.2/              # Consolidated release artifacts + SHA256SUMS.txt + RELEASE_NOTES.md
 ```
 
 ---
 
 ## Releases & Downloads
 
-All compiled Android release binaries for `v1.1.1+3` are consolidated in [`releases/v1.1.1/`](releases/v1.1.1/) (git-ignored binary outputs) and published automatically on GitHub Releases via `.github/workflows/release.yml`:
+All compiled Android release binaries for `v1.1.2+4` are consolidated in [`releases/v1.1.2/`](releases/v1.1.2/) (git-ignored binary outputs) and published automatically on GitHub Releases via `.github/workflows/release.yml`:
 
 | Artifact | Platform | Size |
 | :--- | :--- | :---: |
@@ -73,7 +73,7 @@ All compiled Android release binaries for `v1.1.1+3` are consolidated in [`relea
 | `app-x86_64-release.apk` | Android x86_64 / Emulator | `48.4 MB` |
 | `app-release.apk` | Android Universal (all ABIs) | `116.7 MB` |
 
-See [`releases/v1.1.1/RELEASE_NOTES.md`](releases/v1.1.1/RELEASE_NOTES.md) and [`releases/v1.1.1/SHA256SUMS.txt`](releases/v1.1.1/SHA256SUMS.txt) for checksums and details.
+See [`releases/v1.1.2/RELEASE_NOTES.md`](releases/v1.1.2/RELEASE_NOTES.md) and [`releases/v1.1.2/SHA256SUMS.txt`](releases/v1.1.2/SHA256SUMS.txt) for checksums and details.
 
 ---
 

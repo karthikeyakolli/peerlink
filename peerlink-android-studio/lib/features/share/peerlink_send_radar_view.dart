@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../core/app_settings_service.dart';
 import '../../core/device_trust_service.dart';
 import '../../core/exif_scrubber_service.dart';
 import '../../core/file_staging_service.dart';
@@ -49,22 +50,29 @@ class PeerLinkSendRadarView extends StatefulWidget {
 
 class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
     with SingleTickerProviderStateMixin {
-  // Stitch Design Tokens
-  static const Color colorPrimary = Color(0xFF003FA3);
-  static const Color colorPrimaryContainer = Color(0xFF0055D4);
-  static const Color colorSecondary = Color(0xFF006B57);
-  static const Color colorSurface = Color(0xFFFAF8FF);
+  // Stitch Light-Only Design Tokens
+  static const Color colorPrimary = Color(0xFF2B66BD);
+  static const Color colorPrimaryContainer = Color(0xFFECF2FC);
+  static const Color colorSecondary = Color(0xFF059669);
+  static const Color colorSurface = Color(0xFFFFFFFF);
   static const Color colorSurfaceContainerLowest = Color(0xFFFFFFFF);
-  static const Color colorSurfaceContainerLow = Color(0xFFF3F3FE);
-  static const Color colorSurfaceContainerHigh = Color(0xFFE7E7F2);
-  static const Color colorOnSurface = Color(0xFF191B23);
-  static const Color colorOnSurfaceVariant = Color(0xFF424654);
-  static const Color colorOutlineVariant = Color(0xFFC3C6D7);
+  static const Color colorSurfaceContainerLow = Color(0xFFF6F8FB);
+  static const Color colorSurfaceContainerHigh = Color(0xFFECF2FC);
+  static const Color colorOnSurface = Color(0xFF202B3C);
+  static const Color colorOnSurfaceVariant = Color(0xFF55647A);
+  static const Color colorOutlineVariant = Color(0xFFE5EAF1);
 
   late AnimationController _pulseController;
   bool _isSending = false;
+  bool _sendFailed = false;
+  String? _activeTransferId;
+  String? _activePeerName;
   String? _statusMessage;
   bool _stripExifMetadata = false;
+  StreamSubscription<List<JournalOperation>>? _journalSub;
+  StreamSubscription<Map<dynamic, dynamic>>? _nodeEventSub;
+  JournalOperation? _activeOp;
+  int _progressPercent = 0;
 
   // Baseline peers fixture only active in automated widget test environment
   static final List<RadarPeerInfo> _mockPeers = Platform.environment['FLUTTER_TEST'] == 'true'
@@ -106,10 +114,75 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
     if (PlatformCapabilities.isAndroid) {
       AndroidNodeBridge.instance.refreshDiscovery();
     }
+
+    _nodeEventSub = AndroidNodeBridge.instance.events.listen((event) {
+      if (!mounted) return;
+      final type = event['type']?.toString();
+      final txId = event['transferId']?.toString();
+      if (_activeTransferId == null || txId != _activeTransferId) return;
+
+      if (type == 'transferProgress') {
+        final pct = (event['percent'] as num?)?.toInt() ?? 0;
+        final done = (event['transferredBytes'] as num?)?.toInt() ?? 0;
+        final total = (event['totalBytes'] as num?)?.toInt() ?? 0;
+        OperationJournalService.instance.updateProgress(txId!, done, total);
+        setState(() {
+          _progressPercent = pct.clamp(0, 100);
+          _isSending = true;
+          _sendFailed = false;
+          _statusMessage = total > 0
+              ? 'Sending to ${_activePeerName ?? 'peer'} · $pct% (${(done / (1024 * 1024)).toStringAsFixed(1)}/${(total / (1024 * 1024)).toStringAsFixed(1)} MB)'
+              : 'Sending to ${_activePeerName ?? 'peer'} · $pct%';
+        });
+      } else if (type == 'transferCompleted') {
+        final ok = event['success'] == true;
+        final err = event['errorMessage']?.toString() ?? '';
+        if (ok) {
+          OperationJournalService.instance.updateStage(txId!, JournalStage.commit);
+          OperationJournalService.instance.updateState(txId, JournalOperationState.committed);
+        } else {
+          OperationJournalService.instance.updateState(
+            txId!,
+            JournalOperationState.failed,
+            note: err.isNotEmpty ? err : 'Transfer failed',
+          );
+        }
+        setState(() {
+          _isSending = false;
+          _progressPercent = ok ? 100 : _progressPercent;
+          _sendFailed = !ok;
+          _statusMessage = ok
+              ? 'Sent ${widget.selectedPaths.length} ${widget.selectedPaths.length == 1 ? 'item' : 'items'} to ${_activePeerName ?? 'peer'}!'
+              : (err.isNotEmpty ? 'Transfer failed: $err' : 'Transfer failed — check receiver and try again');
+        });
+      }
+    });
+
+    _journalSub = OperationJournalService.instance.operationsStream.listen((ops) {
+      if (!mounted || _activeTransferId == null) return;
+      final match = ops.where((o) => o.operationId == _activeTransferId).toList();
+      if (match.isNotEmpty) {
+        final op = match.first;
+        setState(() {
+          _activeOp = op;
+          if (op.state == JournalOperationState.committed) {
+            _isSending = false;
+            _sendFailed = false;
+            _statusMessage = 'Sent to ${_activePeerName ?? op.peerId}';
+          } else if (op.state == JournalOperationState.failed) {
+            _isSending = false;
+            _sendFailed = true;
+            _statusMessage = 'Transfer failed — check receiver and try again';
+          }
+        });
+      }
+    });
   }
 
   @override
   void dispose() {
+    _nodeEventSub?.cancel();
+    _journalSub?.cancel();
     _pulseController.dispose();
     super.dispose();
   }
@@ -143,6 +216,10 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
     HapticFeedback.mediumImpact();
     setState(() {
       _isSending = true;
+      _sendFailed = false;
+      _progressPercent = 0;
+      _activePeerName = peer.name;
+      _activeOp = null;
       _statusMessage = 'Connecting to ${peer.name}...';
     });
 
@@ -158,22 +235,29 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
           targetPeerId: peer.id,
           contentUris: outgoingPaths,
         );
-        if (transferId.isNotEmpty) {
-          OperationJournalService.instance.recordOperation(
-            JournalOperation(
-              operationId: transferId,
-              type: OperationType.send,
-              state: JournalOperationState.executing,
-              stage: JournalStage.execute,
-              peerId: peer.name,
-              summary: widget.selectedPaths.length == 1
-                  ? _basename(widget.selectedPaths.first)
-                  : '${_basename(widget.selectedPaths.first)} (+${widget.selectedPaths.length - 1} more)',
-              bytesTransferred: 0,
-              totalBytes: 0,
-              timestamp: DateTime.now(),
-            ),
-          );
+        if (transferId.isEmpty) {
+          throw Exception('Receiver did not accept or transfer could not start');
+        }
+        _activeTransferId = transferId;
+        final op = JournalOperation(
+          operationId: transferId,
+          type: OperationType.send,
+          state: JournalOperationState.executing,
+          stage: JournalStage.execute,
+          peerId: peer.name,
+          summary: widget.selectedPaths.length == 1
+              ? _basename(widget.selectedPaths.first)
+              : '${_basename(widget.selectedPaths.first)} (+${widget.selectedPaths.length - 1} more)',
+          bytesTransferred: 0,
+          totalBytes: (_totalSizeMb * 1024 * 1024).round(),
+          timestamp: DateTime.now(),
+        );
+        OperationJournalService.instance.recordOperation(op);
+        if (mounted) {
+          setState(() {
+            _activeOp = op;
+            _statusMessage = 'Sending ${widget.selectedPaths.length} item(s) to ${peer.name}...';
+          });
         }
       } else {
         final client = NodeIpcClient.instance;
@@ -183,34 +267,122 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
             sourcePaths: outgoingPaths,
           );
         }
+        if (mounted) {
+          setState(() {
+            _isSending = false;
+            _statusMessage = 'Sending ${widget.selectedPaths.length} item(s) to ${peer.name}';
+          });
+        }
       }
 
       FileStagingService.instance.clear();
-
-      if (mounted) {
-        setState(() {
-          _isSending = false;
-          _statusMessage = 'Sending ${widget.selectedPaths.length} item(s) to ${peer.name}';
-        });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Sending ${widget.selectedPaths.length} item(s) to ${peer.name}'),
-            backgroundColor: const Color(0xFF15803D),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-        if (Navigator.of(context).canPop()) {
-          Navigator.of(context).pop();
-        }
-      }
     } catch (e) {
       if (mounted) {
         setState(() {
           _isSending = false;
+          _sendFailed = true;
           _statusMessage = 'Transfer failed: $e';
         });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Transfer failed: $e'),
+            backgroundColor: const Color(0xFFDC2626),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
       }
     }
+  }
+
+  Future<void> _showDirectIpDialog() async {
+    final ipCtrl = TextEditingController();
+    final portCtrl = TextEditingController(text: '8765');
+    final nameCtrl = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text(
+          'Connect by IP Address',
+          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: colorOnSurface),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Use this if both devices are on the same Wi-Fi or Hotspot and discovery is blocked.',
+              style: TextStyle(fontSize: 12.5, color: colorOnSurfaceVariant),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: ipCtrl,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(
+                labelText: 'Receiver IP (e.g. 192.168.1.42)',
+                filled: true,
+                fillColor: colorSurfaceContainerLow,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: portCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: 'Port',
+                      filled: true,
+                      fillColor: colorSurfaceContainerLow,
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 2,
+                  child: TextField(
+                    controller: nameCtrl,
+                    decoration: InputDecoration(
+                      labelText: 'Device name (optional)',
+                      filled: true,
+                      fillColor: colorSurfaceContainerLow,
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: colorPrimary, shape: const StadiumBorder()),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Connect'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      final ip = ipCtrl.text.trim();
+      final port = int.tryParse(portCtrl.text.trim()) ?? 8765;
+      final name = nameCtrl.text.trim().isNotEmpty ? nameCtrl.text.trim() : ip;
+      if (ip.isNotEmpty && PlatformCapabilities.isAndroid) {
+        await AndroidNodeBridge.instance.addManualPeer(
+          peerId: 'manual-$ip',
+          name: name,
+          host: ip,
+          port: port,
+        );
+      }
+    }
+    ipCtrl.dispose();
+    portCtrl.dispose();
+    nameCtrl.dispose();
   }
 
   @override
@@ -428,7 +600,7 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
                   final live = snapshot.data ?? [];
                   List<RadarPeerInfo> peers = [];
 
-                  if (PlatformCapabilities.isAndroid && live.isNotEmpty) {
+                  if (PlatformCapabilities.isAndroid) {
                     peers = live
                         .map((p) => RadarPeerInfo(
                               id: p.peerId,
@@ -462,6 +634,67 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      if (_statusMessage != null)
+                        Container(
+                          margin: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: _sendFailed
+                                ? const Color(0xFFFEF2F2)
+                                : (_isSending ? const Color(0xFFECF2FC) : const Color(0xFFECFDF5)),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: _sendFailed
+                                  ? const Color(0xFFFECACA)
+                                  : (_isSending ? const Color(0xFFD6E4FA) : const Color(0xFFA7F3D0)),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(
+                                    _sendFailed
+                                        ? Icons.error_outline_rounded
+                                        : (_isSending ? Icons.upload_rounded : Icons.check_circle_rounded),
+                                    size: 18,
+                                    color: _sendFailed
+                                        ? const Color(0xFFDC2626)
+                                        : (_isSending ? colorPrimary : colorSecondary),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      _statusMessage!,
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: _sendFailed
+                                            ? const Color(0xFF991B1B)
+                                            : (_isSending ? colorOnSurface : const Color(0xFF065F46)),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if (_isSending) ...[
+                                const SizedBox(height: 8),
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(999),
+                                  child: LinearProgressIndicator(
+                                    value: _progressPercent > 0
+                                        ? (_progressPercent / 100.0).clamp(0.0, 1.0)
+                                        : null,
+                                    minHeight: 5,
+                                    backgroundColor: Colors.white,
+                                    color: colorPrimary,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
                         child: Row(
@@ -489,15 +722,56 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
                         ),
                       ),
                       Expanded(
-                        child: ListView.separated(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                          itemCount: peers.length,
-                          separatorBuilder: (_, __) => const SizedBox(height: 8),
-                          itemBuilder: (context, idx) {
-                            final peer = peers[idx];
-                            return _buildPeerCard(peer);
-                          },
-                        ),
+                        child: peers.isEmpty
+                            ? Center(
+                                child: SingleChildScrollView(
+                                  padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 12),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Text(
+                                        'No nearby devices found yet',
+                                        style: TextStyle(
+                                          fontSize: 14.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: colorOnSurface,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 6),
+                                      const Text(
+                                        'Open PeerLink → Receive on the other phone/PC on the same Wi-Fi or Hotspot, or connect using QR Pair / Direct IP.',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: colorOnSurfaceVariant,
+                                          height: 1.4,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 12),
+                                      OutlinedButton.icon(
+                                        key: const Key('send_radar_direct_ip_button'),
+                                        onPressed: _showDirectIpDialog,
+                                        icon: const Icon(Icons.lan_rounded, size: 16),
+                                        label: const Text('Enter IP Address'),
+                                        style: OutlinedButton.styleFrom(
+                                          foregroundColor: colorPrimary,
+                                          side: const BorderSide(color: Color(0xFFD6E4FA)),
+                                          shape: const StadiumBorder(),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              )
+                            : ListView.separated(
+                                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                                itemCount: peers.length,
+                                separatorBuilder: (_, __) => const SizedBox(height: 8),
+                                itemBuilder: (context, idx) {
+                                  final peer = peers[idx];
+                                  return _buildPeerCard(peer);
+                                },
+                              ),
                       ),
                     ],
                   );
@@ -546,12 +820,15 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
                   Expanded(
                     child: OutlinedButton.icon(
                       key: const Key('send_radar_qr_button'),
-                      onPressed: () {
+                      onPressed: () async {
+                        final localName = await AppSettingsService.instance.resolveDeviceName();
+                        if (!context.mounted) return;
+                        final localId = NodeIpcClient.instance.currentState.peerId ?? 'peer_local';
                         QrPairingSheet.show(
                           context,
-                          deviceName: PlatformCapabilities.isAndroid ? 'Android Peer' : 'Desktop PC',
-                          peerId: NodeIpcClient.instance.currentState.peerId ?? 'peer_local',
-                          fingerprint: DeviceTrustService.instance.getLocalFingerprint('peer_local'),
+                          deviceName: localName,
+                          peerId: localId,
+                          fingerprint: DeviceTrustService.instance.getLocalFingerprint(localId),
                         );
                       },
                       icon: const Icon(Icons.qr_code_rounded, size: 16),
@@ -687,12 +964,16 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
                       ),
                     ),
                     const SizedBox(width: 6),
-                    Text(
-                      peer.ip,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontFamily: 'monospace',
-                        color: colorOnSurfaceVariant,
+                    Flexible(
+                      child: Text(
+                        peer.ip,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontFamily: 'monospace',
+                          color: colorOnSurfaceVariant,
+                        ),
                       ),
                     ),
                   ],

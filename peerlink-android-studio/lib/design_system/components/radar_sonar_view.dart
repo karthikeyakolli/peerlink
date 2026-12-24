@@ -273,7 +273,7 @@ class _RadarSonarViewState extends State<RadarSonarView>
               icon: const Icon(Icons.qr_code_scanner_rounded, size: 20),
               label: Text(
                 widget.isReceiving
-                    ? 'Scan Sender QR Code to Pair & Receive'
+                    ? 'Scan Sender QR'
                     : 'Scan QR Code to Pair',
                 style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
               ),
@@ -347,7 +347,7 @@ class _RadarSonarViewState extends State<RadarSonarView>
                       child: Text(
                         widget.discoveredPeers.isEmpty
                             ? (widget.isReceiving ? 'Broadcasting on radar...' : 'Searching nearby...')
-                            : '${widget.discoveredPeers.length} device(s) found',
+                            : '${widget.discoveredPeers.length} nearby',
                         style: theme.textTheme.bodyMedium?.copyWith(
                           fontWeight: FontWeight.w600,
                         ),
@@ -672,7 +672,7 @@ class _PeerOrbitBubble extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Container(
-            constraints: const BoxConstraints(maxWidth: 80),
+            constraints: const BoxConstraints(maxWidth: 136),
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
             decoration: BoxDecoration(
               color: Colors.white,

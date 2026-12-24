@@ -118,6 +118,7 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
   bool _isSearchVisible = false;
   bool _isGridLayout = true;
   String _sortMode = 'newest'; // newest, name, size
+  bool _hasAllFilesAccess = true;
   final TextEditingController _searchController = TextEditingController();
 
   @override
@@ -144,6 +145,12 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
 
   Future<void> _loadItems() async {
     setState(() => _isLoading = true);
+    if (PlatformCapabilities.isAndroid && widget.customItems == null) {
+      try {
+        final ok = await AndroidNodeBridge.instance.hasAllFilesAccess();
+        _hasAllFilesAccess = ok;
+      } catch (_) {}
+    }
     try {
       if (widget.customItems != null) {
         _items = List.of(widget.customItems!);
@@ -522,8 +529,8 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
                           borderRadius: BorderRadius.circular(20),
                           onTap: () => Navigator.of(context).maybePop(),
                           child: Container(
-                            width: 38,
-                            height: 38,
+                            width: 34,
+                            height: 34,
                             alignment: Alignment.center,
                             child: const Icon(
                               Icons.arrow_back_rounded,
@@ -532,18 +539,18 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
                             ),
                           ),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 6),
                         // Title & Operation Subtitle
-                        Expanded(
+                        const Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             mainAxisSize: MainAxisSize.min,
-                            children: const [
+                            children: [
                               Text(
                                 'Select files',
                                 key: Key('send_select_title'),
                                 style: TextStyle(
-                                  fontSize: 16.5,
+                                  fontSize: 16,
                                   fontWeight: FontWeight.w700,
                                   color: colorTextPrimary,
                                   letterSpacing: -0.2,
@@ -551,7 +558,6 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
-                              SizedBox(height: 1),
                               Text(
                                 'Choose files to share',
                                 key: Key('send_select_subtitle'),
@@ -566,11 +572,14 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
                             ],
                           ),
                         ),
-                        // Browse files button
+                        // Browse files button (compact)
                         IconButton(
                           key: const Key('send_select_browse_button'),
-                          icon: const Icon(Icons.add_circle_outline_rounded, color: colorPrimary, size: 22),
+                          icon: const Icon(Icons.add_circle_outline_rounded, color: colorPrimary, size: 20),
                           tooltip: 'Browse device files',
+                          padding: EdgeInsets.zero,
+                          style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                          constraints: const BoxConstraints.tightFor(width: 32, height: 32),
                           onPressed: _pickExternalFiles,
                         ),
                         // Layout Toggle (Curved-Square Grid / Row List)
@@ -579,25 +588,29 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
                           icon: Icon(
                             _isGridLayout ? Icons.view_agenda_outlined : Icons.grid_view_rounded,
                             color: colorTextSecondary,
-                            size: 21,
+                            size: 20,
                           ),
                           tooltip: _isGridLayout ? 'Switch to row view' : 'Switch to grid view',
                           padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+                          style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                          constraints: const BoxConstraints.tightFor(width: 32, height: 32),
                           onPressed: () {
                             HapticFeedback.selectionClick();
                             setState(() => _isGridLayout = !_isGridLayout);
                           },
                         ),
-                        // Search button
+                        // Search button (compact)
                         IconButton(
                           key: const Key('send_select_search_toggle'),
                           icon: Icon(
                             _isSearchVisible ? Icons.search_off_rounded : Icons.search_rounded,
                             color: colorTextSecondary,
-                            size: 22,
+                            size: 20,
                           ),
                           tooltip: 'Search items',
+                          padding: EdgeInsets.zero,
+                          style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                          constraints: const BoxConstraints.tightFor(width: 32, height: 32),
                           onPressed: () {
                             setState(() {
                               _isSearchVisible = !_isSearchVisible;
@@ -615,13 +628,13 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
                           borderRadius: BorderRadius.circular(20),
                           onTap: _toggleSelectAll,
                           child: Container(
-                            height: 32,
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            height: 30,
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
-                              color: const Color(0xFFF1F5F9),
+                              color: const Color(0xFFECF2FC),
                               borderRadius: BorderRadius.circular(20),
-                              border: Border.all(color: colorBorder),
+                              border: Border.all(color: const Color(0xFFD6E4FA)),
                             ),
                             child: Text(
                               allSelected ? 'Clear all' : 'Select all',
@@ -705,6 +718,48 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
             ),
           const Divider(height: 1, thickness: 1, color: colorBorder),
 
+          // Storage permission prompt banner on Android when All Files Access is missing
+          if (PlatformCapabilities.isAndroid && !_hasAllFilesAccess)
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.fromLTRB(12, 8, 12, 2),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFFBEB),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFFFDE68A)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.folder_off_rounded, size: 18, color: Color(0xFFD97706)),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      'Allow storage access to see your photos, videos & files',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: Color(0xFF92400E)),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFFD97706),
+                      foregroundColor: Colors.white,
+                      shape: const StadiumBorder(),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    onPressed: () async {
+                      await AndroidNodeBridge.instance.requestAllFilesAccess();
+                      await Future.delayed(const Duration(seconds: 1));
+                      if (mounted) _loadItems();
+                    },
+                    child: const Text('Allow', style: TextStyle(fontSize: 12)),
+                  ),
+                ],
+              ),
+            ),
+
           // Security Status & Items Counter (Photo EXIF note only on Photos tab)
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
@@ -713,21 +768,22 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
               children: [
                 if (_selectedCategoryTab == 'photos') ...[
                   const Icon(Icons.verified_user_rounded, size: 14, color: Color(0xFF197A55)),
-                  const SizedBox(width: 6),
-                  const Expanded(
+                  const SizedBox(width: 5),
+                  const Flexible(
                     child: Text(
-                      'Location data cleaned on send',
+                      'EXIF cleaned',
                       key: Key('send_select_privacy_shield_label'),
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
                         color: Color(0xFF197A55),
                       ),
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                ] else
-                  const Expanded(child: SizedBox.shrink()),
+                  const SizedBox(width: 8),
+                ],
                 InkWell(
                   key: const Key('send_select_privacy_shield_button'),
                   onTap: () {
@@ -744,7 +800,7 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
                     style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: colorPrimary),
                   ),
                 ),
-                const SizedBox(width: 8),
+                const Spacer(),
                 InkWell(
                   key: const Key('send_select_sort_button'),
                   borderRadius: BorderRadius.circular(999),
@@ -1277,55 +1333,74 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
   // 1. Photos View: SHAREit 4-Column Photo Thumbnail Grid
   Widget _buildPhotosGrid(List<SendSelectItem> items) {
     return GridView.builder(
-      padding: const EdgeInsets.fromLTRB(10, 8, 10, 84),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 92),
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 4,
-        crossAxisSpacing: 6,
-        mainAxisSpacing: 6,
-        childAspectRatio: 0.82,
+        crossAxisCount: 3,
+        crossAxisSpacing: 8,
+        mainAxisSpacing: 8,
+        childAspectRatio: 0.90,
       ),
       itemCount: items.length,
       itemBuilder: (context, index) {
         final item = items[index];
         final isChecked = _selectedPaths.contains(item.path);
+        final file = File(item.path);
+        final canRenderFile = !item.isSample && item.path.isNotEmpty;
 
         return InkWell(
           key: Key('send_select_item_${item.name}'),
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(14),
           onTap: () => _toggleItemSelection(item),
           child: Container(
             decoration: BoxDecoration(
               color: colorSurface,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(14),
               border: Border.all(
-                color: isChecked ? colorPrimary : colorBorder,
+                color: isChecked ? const Color(0xFF2B66BD) : const Color(0xFFE5EAF1),
                 width: isChecked ? 2.0 : 1.0,
               ),
             ),
             child: Stack(
               children: [
-                // Photo Thumbnail Area
+                // Real Photo Thumbnail + Caption
                 Positioned.fill(
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(7),
+                    borderRadius: BorderRadius.circular(13),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Expanded(
-                          child: Container(
-                            color: const Color(0xFFF1F5F9),
-                            child: Center(
-                              child: Icon(
-                                Icons.image_rounded,
-                                size: 28,
-                                color: isChecked ? colorPrimary : const Color(0xFF94A3B8),
-                              ),
-                            ),
-                          ),
+                          child: canRenderFile
+                              ? Image.file(
+                                  file,
+                                  fit: BoxFit.cover,
+                                  cacheWidth: 320,
+                                  gaplessPlayback: true,
+                                  errorBuilder: (_, __, ___) => Container(
+                                    color: const Color(0xFFF1F5F9),
+                                    child: Center(
+                                      child: Icon(
+                                        Icons.image_rounded,
+                                        size: 28,
+                                        color: isChecked ? const Color(0xFF2B66BD) : const Color(0xFF94A3B8),
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              : Container(
+                                  color: const Color(0xFFF1F5F9),
+                                  child: Center(
+                                    child: Icon(
+                                      Icons.image_rounded,
+                                      size: 28,
+                                      color: isChecked ? const Color(0xFF2B66BD) : const Color(0xFF94A3B8),
+                                    ),
+                                  ),
+                                ),
                         ),
-                        // Label container ensuring text is findable
+                        // Compact label bar
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                           color: Colors.white,
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1337,12 +1412,12 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
                                 style: TextStyle(
                                   fontSize: 10,
                                   fontWeight: isChecked ? FontWeight.w700 : FontWeight.w500,
-                                  color: colorTextPrimary,
+                                  color: const Color(0xFF202B3C),
                                 ),
                               ),
                               Text(
                                 item.formattedSize,
-                                style: const TextStyle(fontSize: 8.5, color: colorTextSecondary),
+                                style: const TextStyle(fontSize: 8.5, color: Color(0xFF55647A)),
                               ),
                             ],
                           ),
@@ -1351,10 +1426,10 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
                     ),
                   ),
                 ),
-                // Top-right circular checkmark badge
+                // Sleek SHAREit-style circular checkmark badge
                 Positioned(
-                  top: 4,
-                  right: 4,
+                  top: 6,
+                  right: 6,
                   child: InkWell(
                     key: Key('send_select_check_${item.name}'),
                     onTap: () => _toggleItemSelection(item),
@@ -1362,15 +1437,15 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
                       width: 22,
                       height: 22,
                       decoration: BoxDecoration(
-                        color: isChecked ? colorPrimary : Colors.black.withOpacity(0.35),
+                        color: isChecked ? const Color(0xFF2B66BD) : const Color(0x66000000),
                         shape: BoxShape.circle,
                         border: Border.all(
                           color: Colors.white,
-                          width: 1.5,
+                          width: 1.6,
                         ),
                       ),
                       child: isChecked
-                          ? const Icon(Icons.check_rounded, size: 14, color: Colors.white)
+                          ? const Icon(Icons.check_rounded, size: 13, color: Colors.white)
                           : null,
                     ),
                   ),

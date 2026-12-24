@@ -438,7 +438,23 @@ class AndroidPigeonBridge(
             }
             "refreshDiscovery" -> {
                 try {
-                    nodeFacade.discoveryEngine.sweepStalePeers(0)
+                    // Only expire peers unseen for > 60s; never wipe active peers!
+                    nodeFacade.discoveryEngine.sweepStalePeers(60_000L)
+                    nodeFacade.discoveryEngine.startAll()
+                    val deviceName = try {
+                        android.provider.Settings.Global.getString(
+                            context?.contentResolver,
+                            android.provider.Settings.Global.DEVICE_NAME
+                        )?.takeIf { it.isNotBlank() } ?: android.os.Build.MODEL
+                    } catch (_: Exception) {
+                        android.os.Build.MODEL ?: "Android Device"
+                    }
+                    val port = nodeFacade.listeningPort.takeIf { it > 0 } ?: 8765
+                    nodeFacade.discoveryEngine.startAdvertisingAll(
+                        nodeFacade.keystoreManager.peerId,
+                        deviceName,
+                        port
+                    )
                     result.success(true)
                 } catch (e: Exception) {
                     result.error("REFRESH_ERROR", e.message, null)

@@ -546,7 +546,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
           _buildDivisionRow(
             icon: Icons.public_rounded,
             title: 'WebShare & Connect PC',
-            subtitle: 'Browser link and desktop LAN pairing',
+            subtitle: 'Browser link & PC pairing',
             onTap: () => _showChannelDivisionSheet(
               title: 'WebShare & Connect PC',
               items: [
@@ -569,7 +569,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
           _buildDivisionRow(
             icon: Icons.group_outlined,
             title: 'Group Share & Phone Clone',
-            subtitle: 'Multi-device drops and full migration',
+            subtitle: 'Multi-device & migration',
             onTap: () => _showChannelDivisionSheet(
               title: 'Group Share & Phone Clone',
               items: [
@@ -592,7 +592,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
           _buildDivisionRow(
             icon: Icons.bluetooth_rounded,
             title: 'Offline Bluetooth & QR',
-            subtitle: 'Direct radio sharing, chat, call & pairing',
+            subtitle: 'BT share, chat, call & QR',
             onTap: () => _showChannelDivisionSheet(
               title: 'Offline Bluetooth & QR',
               items: [

@@ -279,7 +279,10 @@ public class AndroidNodeFacade {
         setLifecycleState(NodeLifecycleState.DISCOVERING, "Starting discovery adapters");
         discoveryEngine.setLocalPeerId(keystoreManager.getPeerId());
         discoveryEngine.startAll();
-        discoveryEngine.startAdvertisingAll(keystoreManager.getPeerId(), "Android Peer", boundPort);
+        String advertiseName = (android.os.Build.MODEL != null && !android.os.Build.MODEL.isBlank())
+                ? android.os.Build.MODEL
+                : "Android Device";
+        discoveryEngine.startAdvertisingAll(keystoreManager.getPeerId(), advertiseName, boundPort);
 
         setLifecycleState(NodeLifecycleState.READY, "Node ready for verified sharing routes on port " + boundPort);
     }
@@ -445,7 +448,10 @@ public class AndroidNodeFacade {
                 discoveryEngine.startAll();
             }
             int boundPort = getListeningPort();
-            discoveryEngine.startAdvertisingAll(keystoreManager.getPeerId(), "Android Peer", boundPort);
+            String advertiseName = (android.os.Build.MODEL != null && !android.os.Build.MODEL.isBlank())
+                ? android.os.Build.MODEL
+                : "Android Device";
+        discoveryEngine.startAdvertisingAll(keystoreManager.getPeerId(), advertiseName, boundPort);
         } else {
             discoveryEngine.stopAdvertisingAll();
         }
