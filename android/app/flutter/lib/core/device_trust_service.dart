@@ -9,6 +9,38 @@ enum DeviceTrustLevel {
   temporaryGuest,
 }
 
+class DevicePermissions {
+  final bool canSendFiles;
+  final bool autoAcceptFiles;
+  final bool canChatAndCall;
+  final bool canRemoteAccess;
+  final bool canAutoSync;
+
+  const DevicePermissions({
+    this.canSendFiles = true,
+    this.autoAcceptFiles = false,
+    this.canChatAndCall = true,
+    this.canRemoteAccess = false,
+    this.canAutoSync = false,
+  });
+
+  DevicePermissions copyWith({
+    bool? canSendFiles,
+    bool? autoAcceptFiles,
+    bool? canChatAndCall,
+    bool? canRemoteAccess,
+    bool? canAutoSync,
+  }) {
+    return DevicePermissions(
+      canSendFiles: canSendFiles ?? this.canSendFiles,
+      autoAcceptFiles: autoAcceptFiles ?? this.autoAcceptFiles,
+      canChatAndCall: canChatAndCall ?? this.canChatAndCall,
+      canRemoteAccess: canRemoteAccess ?? this.canRemoteAccess,
+      canAutoSync: canAutoSync ?? this.canAutoSync,
+    );
+  }
+}
+
 class PairedDevice {
   final String id;
   final String name;
@@ -18,6 +50,11 @@ class PairedDevice {
   final bool isOnline;
   final String lastSeen;
   final List<String> scopedCapabilities;
+  final DevicePermissions permissions;
+  final DateTime? expiresAt;
+  final bool isVerified;
+  final bool keyChangedWarning;
+  final String? lastKnownHost;
 
   const PairedDevice({
     required this.id,
@@ -28,7 +65,21 @@ class PairedDevice {
     this.isOnline = false,
     this.lastSeen = 'Offline',
     this.scopedCapabilities = const ['READ', 'WRITE'],
+    this.permissions = const DevicePermissions(),
+    this.expiresAt,
+    this.isVerified = false,
+    this.keyChangedWarning = false,
+    this.lastKnownHost,
   });
+
+  bool get isExpired => expiresAt != null && DateTime.now().isAfter(expiresAt!);
+
+  /// Deterministic 6-digit safety number derived from the peer's fingerprint.
+  String get safetyNumber {
+    final digest = sha256.convert(utf8.encode(fingerprint)).bytes;
+    final num = ((digest[0] << 16) | (digest[1] << 8) | digest[2]) % 1000000;
+    return num.toString().padLeft(6, '0');
+  }
 
   PairedDevice copyWith({
     String? id,
@@ -39,6 +90,11 @@ class PairedDevice {
     bool? isOnline,
     String? lastSeen,
     List<String>? scopedCapabilities,
+    DevicePermissions? permissions,
+    DateTime? expiresAt,
+    bool? isVerified,
+    bool? keyChangedWarning,
+    String? lastKnownHost,
   }) {
     return PairedDevice(
       id: id ?? this.id,
@@ -49,6 +105,11 @@ class PairedDevice {
       isOnline: isOnline ?? this.isOnline,
       lastSeen: lastSeen ?? this.lastSeen,
       scopedCapabilities: scopedCapabilities ?? this.scopedCapabilities,
+      permissions: permissions ?? this.permissions,
+      expiresAt: expiresAt ?? this.expiresAt,
+      isVerified: isVerified ?? this.isVerified,
+      keyChangedWarning: keyChangedWarning ?? this.keyChangedWarning,
+      lastKnownHost: lastKnownHost ?? this.lastKnownHost,
     );
   }
 }
@@ -63,6 +124,8 @@ class DeviceTrustService {
   String? _selectedSendTarget;
   String? _recentRecipientId;
   final Set<String> _pinnedDeviceIds = {};
+  final Set<String> _blockedDeviceIds = {};
+  final Set<String> _keyChangedDeviceIds = {};
 
   DeviceTrustService._internal();
 
@@ -71,6 +134,69 @@ class DeviceTrustService {
   String? get selectedSendTarget => _selectedSendTarget;
   String? get recentRecipientId => _recentRecipientId;
   Set<String> get pinnedDeviceIds => Set.unmodifiable(_pinnedDeviceIds);
+  Set<String> get blockedDeviceIds => Set.unmodifiable(_blockedDeviceIds);
+  Set<String> get keyChangedDeviceIds => Set.unmodifiable(_keyChangedDeviceIds);
+
+  bool isBlocked(String peerId) => _blockedDeviceIds.contains(peerId);
+
+  void blockDevice(String peerId) {
+    _blockedDeviceIds.add(peerId);
+    _devices.removeWhere((d) => d.id == peerId);
+    _devicesController.add(List.unmodifiable(_devices));
+    if (PlatformCapabilities.isAndroid) {
+      AndroidNodeBridge.instance.revokeTrustedPeer(peerId);
+    }
+  }
+
+  void unblockDevice(String peerId) {
+    _blockedDeviceIds.remove(peerId);
+    _devicesController.add(List.unmodifiable(_devices));
+  }
+
+  void updatePermissions(String peerId, DevicePermissions permissions) {
+    final idx = _devices.indexWhere((d) => d.id == peerId);
+    if (idx != -1) {
+      _devices[idx] = _devices[idx].copyWith(permissions: permissions);
+      _devicesController.add(List.unmodifiable(_devices));
+    }
+  }
+
+  void verifyDevice(String peerId) {
+    final idx = _devices.indexWhere((d) => d.id == peerId);
+    if (idx != -1) {
+      _keyChangedDeviceIds.remove(peerId);
+      _devices[idx] = _devices[idx].copyWith(
+        isVerified: true,
+        keyChangedWarning: false,
+      );
+      _devicesController.add(List.unmodifiable(_devices));
+    }
+  }
+
+  int pruneExpiredGuests() {
+    final before = _devices.length;
+    _devices.removeWhere((d) => d.trustLevel == DeviceTrustLevel.temporaryGuest && d.isExpired);
+    final removed = before - _devices.length;
+    if (removed > 0) {
+      _devicesController.add(List.unmodifiable(_devices));
+    }
+    return removed;
+  }
+
+  String? getPeerHost(String peerIdOrName) {
+    final needle = peerIdOrName.trim().toLowerCase();
+    for (final d in _devices) {
+      if (d.id.toLowerCase() == needle || d.name.trim().toLowerCase() == needle) {
+        if (d.lastKnownHost != null && d.lastKnownHost!.isNotEmpty) {
+          return d.lastKnownHost;
+        }
+        if (RegExp(r'^[0-9]{1,3}(\.[0-9]{1,3}){3}$').hasMatch(d.id)) {
+          return d.id;
+        }
+      }
+    }
+    return null;
+  }
 
   bool isPinned(String peerId) => _pinnedDeviceIds.contains(peerId);
 
@@ -118,10 +244,18 @@ class DeviceTrustService {
   }
 
   void pairDevice(PairedDevice device, {String? host, int? port}) {
-    _devices.removeWhere((d) => d.id == device.id);
-    _devices.add(device);
-    _devicesController.add(List.unmodifiable(_devices));
-    String? resolvedHost = host;
+    if (_blockedDeviceIds.contains(device.id)) return;
+    // Detect unexpected public-key / fingerprint change on an already-known peer
+    final prevIdx = _devices.indexWhere((d) => d.id == device.id);
+    final keyChanged = prevIdx != -1 &&
+        _devices[prevIdx].fingerprint.isNotEmpty &&
+        device.fingerprint.isNotEmpty &&
+        _devices[prevIdx].fingerprint != device.fingerprint;
+    if (keyChanged) {
+      _keyChangedDeviceIds.add(device.id);
+    }
+
+    String? resolvedHost = host ?? device.lastKnownHost;
     int? resolvedPort = port;
     if (resolvedHost == null) {
       if (device.id.contains(':')) {
@@ -132,13 +266,21 @@ class DeviceTrustService {
         resolvedHost = device.id;
       }
     }
+    final stored = device.copyWith(
+      lastKnownHost: resolvedHost,
+      keyChangedWarning: keyChanged || device.keyChangedWarning,
+      isVerified: keyChanged ? false : device.isVerified,
+    );
+    _devices.removeWhere((d) => d.id == device.id);
+    _devices.add(stored);
+    _devicesController.add(List.unmodifiable(_devices));
     if (PlatformCapabilities.isAndroid) {
       AndroidNodeBridge.instance.addTrustedPeer(
-        peerId: device.id,
-        fingerprint: device.fingerprint,
+        peerId: stored.id,
+        fingerprint: stored.fingerprint,
         host: resolvedHost,
         port: resolvedPort,
-        name: device.name,
+        name: stored.name,
       );
     }
   }
@@ -223,6 +365,8 @@ class DeviceTrustService {
   void resetForTesting() {
     _devices.clear();
     _pinnedDeviceIds.clear();
+    _blockedDeviceIds.clear();
+    _keyChangedDeviceIds.clear();
     _recentRecipientId = null;
     _selectedSendTarget = null;
     _devicesController.add(List.unmodifiable(_devices));

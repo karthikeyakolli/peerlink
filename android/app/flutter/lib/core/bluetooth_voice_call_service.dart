@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
+import '../platform/android_node_bridge.dart';
 import '../platform/platform_capabilities.dart';
 import 'bluetooth_service.dart';
 import 'feedback_sound_service.dart';
@@ -196,6 +197,19 @@ class BluetoothVoiceCallService extends ChangeNotifier {
       return;
     }
 
+    // Pre-flight microphone permission check before ringing/connecting
+    try {
+      final perms = await AndroidNodeBridge.instance.checkPermissions();
+      if (perms['microphone'] == false) {
+        final req = await AndroidNodeBridge.instance.requestPermissions(['microphone']);
+        if (req['microphone'] == false) {
+          _statusMessage = 'Microphone permission is required to place voice calls.';
+          notifyListeners();
+          return;
+        }
+      }
+    } catch (_) {}
+
     final bt = BluetoothService.instance;
     final tryLan = _peerIp != null &&
         (preferredTransport == CallTransportPreference.auto ||
@@ -324,10 +338,16 @@ class BluetoothVoiceCallService extends ChangeNotifier {
     FeedbackSoundService.instance.playPeerConnected();
   }
 
-  /// Accepts an incoming voice call and starts bidirectional PCM streaming.
+  /// Accepts an incoming voice call and starts bidirectional low-latency audio.
   Future<void> acceptCall() async {
     if (_state != BluetoothCallState.ringing) return;
     if (PlatformCapabilities.isAndroid) {
+      try {
+        final perms = await AndroidNodeBridge.instance.checkPermissions();
+        if (perms['microphone'] == false) {
+          await AndroidNodeBridge.instance.requestPermissions(['microphone']);
+        }
+      } catch (_) {}
       await BluetoothService.instance.sendControlPacket(type: 'call_accept');
     }
     await _connectCall();

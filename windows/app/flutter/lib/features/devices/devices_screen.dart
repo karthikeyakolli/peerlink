@@ -5,6 +5,7 @@ import '../../core/app_live_sync_service.dart';
 import '../../core/bluetooth_service.dart';
 import '../../core/node_ipc_client.dart';
 import '../../core/device_trust_service.dart';
+import '../../design_system/components/device_trust_details_sheet.dart';
 import '../../core/pairing_invitation.dart';
 import '../../design_system/components/interactive_glass_card.dart';
 import '../../design_system/components/qr_pairing_sheet.dart';
@@ -629,11 +630,14 @@ class _DevicesScreenState extends State<DevicesScreen> {
     final glow = isGuest ? const Color(0xFFF59E0B) : const Color(0xFF10B981);
     final isPinned = DeviceTrustService.instance.isPinned(device.id);
 
-    return InteractiveGlassCard(
-      glowColor: null, // Minimal, clean, non-glowing
-      margin: const EdgeInsets.only(bottom: 12),
+    return InkWell(
       borderRadius: BorderRadius.circular(20),
-      padding: const EdgeInsets.all(16),
+      onTap: () => DeviceTrustDetailsSheet.show(context, device),
+      child: InteractiveGlassCard(
+        glowColor: null, // Minimal, clean, non-glowing
+        margin: const EdgeInsets.only(bottom: 12),
+        borderRadius: BorderRadius.circular(20),
+        padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -672,6 +676,13 @@ class _DevicesScreenState extends State<DevicesScreen> {
                         if (isPinned) ...[
                           const SizedBox(width: 4),
                           const Icon(Icons.push_pin_rounded, size: 14, color: Colors.amber),
+                        ],
+                        if (device.keyChangedWarning) ...[
+                          const SizedBox(width: 4),
+                          const Icon(Icons.warning_amber_rounded, size: 15, color: Color(0xFFDC2626)),
+                        ] else if (device.isVerified) ...[
+                          const SizedBox(width: 4),
+                          const Icon(Icons.verified_rounded, size: 15, color: Color(0xFF059669)),
                         ],
                         const SizedBox(width: 6),
                         Container(
@@ -792,6 +803,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
             ],
           ),
         ],
+      ),
       ),
     );
   }

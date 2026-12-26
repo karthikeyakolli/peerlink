@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../core/bluetooth_chat_history_service.dart';
 import '../../core/bluetooth_service.dart';
+import '../../core/device_trust_service.dart';
 import '../../core/error_message_simplifier.dart';
 import '../../core/mesh_chat_service.dart';
 import '../../core/permission_preflight.dart';
@@ -415,6 +416,8 @@ class _UnifiedChatHubScreenState extends State<UnifiedChatHubScreen> {
                 context,
                 peerId: c.btAddress ?? c.id,
                 peerName: c.name,
+                detectedPeerIp: DeviceTrustService.instance.getPeerHost(c.name) ??
+                    DeviceTrustService.instance.getPeerHost(c.id),
               );
             },
           ),
@@ -695,6 +698,8 @@ class _UnifiedConversationScreenState extends State<UnifiedConversationScreen> {
                 context,
                 peerId: widget.contact.btAddress ?? widget.contact.id,
                 peerName: widget.contact.name,
+                detectedPeerIp: DeviceTrustService.instance.getPeerHost(widget.contact.name) ??
+                    DeviceTrustService.instance.getPeerHost(widget.contact.id),
               );
             },
           ),
