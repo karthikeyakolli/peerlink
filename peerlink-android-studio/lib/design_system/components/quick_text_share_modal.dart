@@ -344,7 +344,7 @@ class _QuickTextShareModalState extends State<QuickTextShareModal> {
           if (pairedDevices.isNotEmpty) ...[
             DropdownButtonFormField<String>(
               isExpanded: true,
-              value: pairedDevices.any((d) => d.id == _selectedPeerId)
+              initialValue: pairedDevices.any((d) => d.id == _selectedPeerId)
                   ? _selectedPeerId
                   : pairedDevices.first.id,
               decoration: const InputDecoration(

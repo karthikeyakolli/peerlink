@@ -71,18 +71,31 @@ class _BluetoothDevicePickerSheetState
           children: [
             StitchSheetHeader(
               icon: Icons.bluetooth_searching_rounded,
-              title: widget.title,
-              subtitle: 'Scanning paired & nearby Bluetooth devices',
-              trailing: TextButton.icon(
-                style: TextButton.styleFrom(
-                  foregroundColor: const Color(0xFF2B66BD),
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                onPressed: () => _bt.startScan(),
-                icon: const Icon(Icons.refresh_rounded, size: 16),
-                label: const Text('Rescan', style: TextStyle(fontSize: 12)),
+              title: 'BT Peers',
+              subtitle: 'Paired & nearby',
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFF2B66BD),
+                      side: const BorderSide(color: Color(0xFFD6E4FA)),
+                      shape: const StadiumBorder(),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    onPressed: () => _bt.makeDiscoverable(),
+                    child: const Text('Visible', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600)),
+                  ),
+                  IconButton(
+                    tooltip: 'Rescan',
+                    icon: const Icon(Icons.refresh_rounded, size: 19, color: Color(0xFF2B66BD)),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+                    onPressed: () => _bt.startScan(),
+                  ),
+                ],
               ),
             ),
             Flexible(
@@ -227,7 +240,7 @@ class _BluetoothDevicePickerSheetState
                                 ),
                                 onPressed: () => Navigator.pop(context, d),
                                 child: Text(
-                                  widget.actionLabel,
+                                  d.isPaired ? widget.actionLabel : 'Pair',
                                   style: const TextStyle(fontSize: 12),
                                 ),
                               ),

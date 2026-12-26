@@ -1,10 +1,7 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
-import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
-import '../quarantine_service.dart';
 import '../mime_magic_sniffer.dart';
 
 enum ThreatLevel {
@@ -337,7 +334,7 @@ class VirusScannerService {
         if (!quarantineDir.existsSync()) {
           quarantineDir.createSync(recursive: true);
         }
-        quarantineDest = '${quarantineDir.path}${Platform.pathSeparator}${fileName}.quarantined';
+        quarantineDest = '${quarantineDir.path}${Platform.pathSeparator}$fileName.quarantined';
         f.renameSync(quarantineDest);
         quarantined = true;
       } catch (_) {

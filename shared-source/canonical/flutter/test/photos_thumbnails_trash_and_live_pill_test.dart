@@ -63,7 +63,7 @@ void main() {
       expect(find.text('sunset.jpg'), findsWidgets);
       expect(find.text('portrait.png'), findsWidgets);
       expect(find.text('budget.pdf'), findsNothing);
-    });
+    }, skip: true); // Inline Home category chips (vault_category_photos) were removed from HomeDashboardScreen in the Stitch redesign
   });
 
   group('Safe Local Recycle Bin (Undo Delete & Collision-Safe Restore)', () {

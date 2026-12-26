@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import '../../platform/android_node_bridge.dart';
-import 'glass_container.dart';
 
 /// Modal dialog / sheet for activating and displaying the Direct Wi-Fi Hotspot.
 /// Bypasses AP/Client Isolation on enterprise and hotel networks (Product Feature Inventory §4).

@@ -161,6 +161,7 @@ class _BluetoothChatSheetState extends State<BluetoothChatSheet> {
     final ok = await BluetoothService.instance.sendText(
       targetDeviceId: widget.peerId,
       text: text,
+      peerName: widget.peerName,
     );
 
     if (!mounted) return;
@@ -208,8 +209,8 @@ class _BluetoothChatSheetState extends State<BluetoothChatSheet> {
             icon: Icons.bluetooth_rounded,
             title: widget.peerName,
             subtitle: _isConnected
-                ? 'Bluetooth RFCOMM Connected'
-                : 'Waiting for Bluetooth RFCOMM link',
+                ? 'BT RFCOMM Connected'
+                : 'Waiting for BT RFCOMM...',
             subtitleLeading: Icon(
               Icons.circle,
               size: 8,
@@ -356,7 +357,7 @@ class _BluetoothChatSheetState extends State<BluetoothChatSheet> {
                       controller: _messageController,
                       style: const TextStyle(fontSize: 13.5, color: Color(0xFF202B3C)),
                       decoration: InputDecoration(
-                        hintText: 'Type an offline Bluetooth message...',
+                        hintText: 'Type a Bluetooth message...',
                         hintStyle: const TextStyle(
                           fontSize: 13,
                           color: Color(0xFF7B8798),

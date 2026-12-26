@@ -52,6 +52,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!-- Storage (Full File Manager access on Android 11+ plus Scoped Storage & legacy fallbacks) -->
@@ -120,6 +121,12 @@
             android:name="org.peerlink.app.service.PeerLinkForegroundService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+
+        <!-- Dedicated Connected-Device Foreground Service for BLE Mesh Chat (PeerLink + Bitchat) -->
+        <service
+            android:name="org.peerlink.app.mesh.MeshForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
 
         <!-- Notification Action Receiver for Inbound Transfers -->
         <receiver

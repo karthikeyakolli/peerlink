@@ -1,8 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../../core/services/torrent_download_service.dart';
-import '../../core/services/virus_scanner_service.dart';
 import '../../core/received_files_service.dart';
 import '../../core/file_open_dispatcher.dart';
 import 'virus_scanner_sheet.dart';

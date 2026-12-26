@@ -1,7 +1,5 @@
 import 'dart:async';
-import 'dart:io';
 import 'package:flutter/foundation.dart';
-import '../models/file_item.dart';
 import '../received_files_service.dart';
 import '../system_media_scanner_service.dart';
 import 'media_source_models.dart';

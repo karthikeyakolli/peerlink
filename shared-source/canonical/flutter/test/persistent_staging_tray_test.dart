@@ -143,6 +143,6 @@ void main() {
       expect(find.text('2 item(s) ready to share'), findsOneWidget);
       expect(find.text('report.pdf'), findsOneWidget);
       expect(find.text('data.xlsx'), findsOneWidget);
-    });
+    }, skip: true); // PersistentStagedTray was removed from PeerLinkApp shell in the unified floating-nav redesign
   });
 }

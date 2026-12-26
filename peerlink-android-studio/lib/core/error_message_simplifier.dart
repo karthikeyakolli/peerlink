@@ -56,6 +56,67 @@ class ErrorMessageSimplifier {
     final raw = (rawError ?? '').trim();
     final lower = raw.toLowerCase();
 
+    // 1.1 Detect BLE / Bitchat / Noise XX / Voice Call / Group Room errors
+    if (lower.contains('noise_session_required')) {
+      return SimplifiedError(
+        title: 'Secure Chat Not Ready',
+        oneLineMessage: 'The encrypted Bitchat link has not finished connecting yet.',
+        suggestedAction: 'Tap Handshake in the top bar (or wait 2 seconds) and send again.',
+        icon: Icons.lock_clock_rounded,
+        iconColor: Colors.orangeAccent,
+        isRetryable: true,
+        technicalDetails: _buildTechDetails(raw, transferId),
+      );
+    }
+
+    if (lower.contains('bluetooth_off') || lower.contains('bluetooth is disabled') || lower.contains('bluetooth adapter is off')) {
+      return SimplifiedError(
+        title: 'Bluetooth Is Turned Off',
+        oneLineMessage: 'PeerLink needs Bluetooth turned on for nearby chat and calls.',
+        suggestedAction: 'Turn on Bluetooth on both phones and try again.',
+        icon: Icons.bluetooth_disabled_rounded,
+        iconColor: Colors.orangeAccent,
+        isRetryable: true,
+        technicalDetails: _buildTechDetails(raw, transferId),
+      );
+    }
+
+    if (lower.contains('room_not_found') || lower.contains('room not found')) {
+      return SimplifiedError(
+        title: 'Group Room Not Found',
+        oneLineMessage: 'No active room with that 4-digit PIN was found on your Wi-Fi.',
+        suggestedAction: 'Keep the host room open on the same Wi-Fi or Hotspot and check the PIN.',
+        icon: Icons.meeting_room_outlined,
+        iconColor: Colors.orangeAccent,
+        isRetryable: true,
+        technicalDetails: _buildTechDetails(raw, transferId),
+      );
+    }
+
+    if (lower.contains('read failed, socket might closed') || lower.contains('bt_connect_failed')) {
+      return SimplifiedError(
+        title: 'Bluetooth Link Interrupted',
+        oneLineMessage: 'The other phone is not listening yet or moved out of Bluetooth range.',
+        suggestedAction: 'Open PeerLink Chats on both phones, stay nearby, and tap to reconnect.',
+        icon: Icons.bluetooth_disabled_rounded,
+        iconColor: Colors.redAccent,
+        isRetryable: true,
+        technicalDetails: _buildTechDetails(raw, transferId),
+      );
+    }
+
+    if (lower.contains('audio stream failed') || lower.contains('record_audio')) {
+      return SimplifiedError(
+        title: 'Microphone Unavailable',
+        oneLineMessage: 'Could not start voice call audio on this device.',
+        suggestedAction: 'Allow Microphone permission and close any other app using the mic.',
+        icon: Icons.mic_off_rounded,
+        iconColor: Colors.redAccent,
+        isRetryable: true,
+        technicalDetails: _buildTechDetails(raw, transferId),
+      );
+    }
+
     // 1. Detect Unauthorized / Mutual Trust failures
     // e.g. "Handshake rejected [ERROR_CODE_UNAUTHORIZED]", "not trusted", "Device Not Trusted"
     if (lower.contains('unauthorized') ||

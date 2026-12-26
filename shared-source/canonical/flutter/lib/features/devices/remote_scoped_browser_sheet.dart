@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/device_trust_service.dart';
 import '../../core/remote_access_service.dart';
-import '../../design_system/components/glass_container.dart';
 
 /// Interactive Remote Scoped File Explorer (ACCESS Mode UI).
 /// Allows browsing and downloading files from paired peers within sandboxed shares.

@@ -69,7 +69,23 @@ public class AndroidNodeFacade {
     private final List<LifecycleEventListener> lifecycleListeners = new java.util.concurrent.CopyOnWriteArrayList<>();
     private final ConcurrentMap<String, org.peerlink.core.transfer.TransferProgressTracker> activeTrackers = new ConcurrentHashMap<>();
     private volatile boolean isStarted = false;
+    private volatile String localDisplayName = null;
     private volatile NodeLifecycleState lifecycleState = NodeLifecycleState.STOPPED;
+
+    public void setLocalDisplayName(String displayName) {
+        if (displayName != null && !displayName.isBlank()) {
+            this.localDisplayName = displayName.trim();
+        }
+    }
+
+    private String getEffectiveAdvertiseName() {
+        if (localDisplayName != null && !localDisplayName.isBlank()) {
+            return localDisplayName;
+        }
+        return (android.os.Build.MODEL != null && !android.os.Build.MODEL.isBlank())
+                ? android.os.Build.MODEL
+                : "Android Device";
+    }
 
     private final java.util.concurrent.ScheduledExecutorService retryScheduler = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "peerlink-node-retry");
@@ -279,9 +295,7 @@ public class AndroidNodeFacade {
         setLifecycleState(NodeLifecycleState.DISCOVERING, "Starting discovery adapters");
         discoveryEngine.setLocalPeerId(keystoreManager.getPeerId());
         discoveryEngine.startAll();
-        String advertiseName = (android.os.Build.MODEL != null && !android.os.Build.MODEL.isBlank())
-                ? android.os.Build.MODEL
-                : "Android Device";
+        String advertiseName = getEffectiveAdvertiseName();
         discoveryEngine.startAdvertisingAll(keystoreManager.getPeerId(), advertiseName, boundPort);
 
         setLifecycleState(NodeLifecycleState.READY, "Node ready for verified sharing routes on port " + boundPort);
@@ -448,9 +462,7 @@ public class AndroidNodeFacade {
                 discoveryEngine.startAll();
             }
             int boundPort = getListeningPort();
-            String advertiseName = (android.os.Build.MODEL != null && !android.os.Build.MODEL.isBlank())
-                ? android.os.Build.MODEL
-                : "Android Device";
+            String advertiseName = getEffectiveAdvertiseName();
         discoveryEngine.startAdvertisingAll(keystoreManager.getPeerId(), advertiseName, boundPort);
         } else {
             discoveryEngine.stopAdvertisingAll();

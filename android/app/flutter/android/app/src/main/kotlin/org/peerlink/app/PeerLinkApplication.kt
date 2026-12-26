@@ -190,6 +190,13 @@ class PeerLinkApplication : Application() {
             trustStore
         )
         this.nodeFacade = facade
+        try {
+            val realName = android.provider.Settings.Global.getString(
+                contentResolver,
+                android.provider.Settings.Global.DEVICE_NAME
+            )?.takeIf { it.isNotBlank() } ?: Build.MODEL
+            facade.setLocalDisplayName(realName)
+        } catch (_: Throwable) {}
         facade.start()
 
         registerSystemBroadcastReceivers()

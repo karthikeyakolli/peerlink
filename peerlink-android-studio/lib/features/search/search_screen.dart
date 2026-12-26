@@ -1,7 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import '../../core/ai_gateway_service.dart';
-import '../../core/app_settings_service.dart';
 import '../../core/device_trust_service.dart';
 import '../../core/operation_journal_service.dart';
 import '../../core/received_files_service.dart';

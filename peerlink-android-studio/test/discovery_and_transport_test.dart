@@ -108,7 +108,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
-      expect(find.text('2 device(s) found'), findsOneWidget);
+      expect(find.text('2 nearby'), findsOneWidget);
     });
 
     testWidgets('Opens manual IP fallback dialog and triggers callback', (tester) async {

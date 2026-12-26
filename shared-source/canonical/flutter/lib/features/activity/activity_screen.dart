@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../core/app_live_sync_service.dart';
 import '../../core/node_ipc_client.dart';
 import '../../core/operation_journal_service.dart';
 import '../../design_system/components/glass_container.dart';
@@ -18,6 +20,42 @@ class ActivityScreen extends StatefulWidget {
 
 class _ActivityScreenState extends State<ActivityScreen> {
   String? _refreshErrorMessage;
+  StreamSubscription<void>? _journalSub;
+  StreamSubscription<void>? _resumeSub;
+  StreamSubscription<int>? _tabSub;
+
+  @override
+  void initState() {
+    super.initState();
+    _silentRefresh();
+    _journalSub = AppLiveSyncService.instance.journalChanged.listen((_) {
+      if (mounted) setState(() {});
+    });
+    _resumeSub = AppLiveSyncService.instance.appResumed.listen((_) {
+      if (mounted) _silentRefresh();
+    });
+    _tabSub = AppLiveSyncService.instance.tabSelected.listen((idx) {
+      if (mounted && (idx == 4 || idx == 5)) _silentRefresh();
+    });
+  }
+
+  @override
+  void dispose() {
+    _journalSub?.cancel();
+    _resumeSub?.cancel();
+    _tabSub?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _silentRefresh() async {
+    try {
+      if (PlatformCapabilities.isAndroid) {
+        await OperationJournalService.instance.reloadAuthoritativeJournal();
+      } else if (NodeIpcClient.instance.isAuthenticated) {
+        await NodeIpcClient.instance.listTransfers();
+      }
+    } catch (_) {}
+  }
 
   Future<void> _refreshJournal() async {
     setState(() {

@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../core/app_live_sync_service.dart';
 import '../../core/received_files_service.dart';
 import '../../core/file_staging_service.dart';
 import '../../core/media/playback_backend.dart';
@@ -120,6 +122,8 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
   String _sortMode = 'newest'; // newest, name, size
   bool _hasAllFilesAccess = true;
   final TextEditingController _searchController = TextEditingController();
+  StreamSubscription<void>? _filesSub;
+  StreamSubscription<void>? _resumeSub;
 
   @override
   void initState() {
@@ -135,10 +139,18 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
       }
     }
     _loadItems();
+    _filesSub = AppLiveSyncService.instance.filesChanged.listen((_) {
+      if (mounted && widget.customItems == null) _loadItems();
+    });
+    _resumeSub = AppLiveSyncService.instance.appResumed.listen((_) {
+      if (mounted && widget.customItems == null) _loadItems();
+    });
   }
 
   @override
   void dispose() {
+    _filesSub?.cancel();
+    _resumeSub?.cancel();
     _searchController.dispose();
     super.dispose();
   }
@@ -559,7 +571,7 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
                                 overflow: TextOverflow.ellipsis,
                               ),
                               Text(
-                                'Choose files to share',
+                                'Pick files to send',
                                 key: Key('send_select_subtitle'),
                                 style: TextStyle(
                                   fontSize: 11,
@@ -771,7 +783,7 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
                   const SizedBox(width: 5),
                   const Flexible(
                     child: Text(
-                      'EXIF cleaned',
+                      'EXIF clean',
                       key: Key('send_select_privacy_shield_label'),
                       style: TextStyle(
                         fontSize: 11,
@@ -914,15 +926,15 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
                       borderRadius: BorderRadius.circular(24),
                       boxShadow: [
                         BoxShadow(
-                          color: colorPrimary.withOpacity(0.3),
+                          color: colorPrimary.withValues(alpha: 0.3),
                           blurRadius: 8,
                           offset: const Offset(0, 3),
                         ),
                       ],
                     ),
-                    child: Row(
+                    child: const Row(
                       mainAxisSize: MainAxisSize.min,
-                      children: const [
+                      children: [
                         Text(
                           'Choose peer',
                           style: TextStyle(
@@ -1531,7 +1543,7 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
                       width: 22,
                       height: 22,
                       decoration: BoxDecoration(
-                        color: isChecked ? colorPrimary : Colors.black.withOpacity(0.4),
+                        color: isChecked ? colorPrimary : Colors.black.withValues(alpha: 0.4),
                         shape: BoxShape.circle,
                         border: Border.all(
                           color: Colors.white,
@@ -1551,7 +1563,7 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
                     decoration: BoxDecoration(
-                      color: Colors.black.withOpacity(0.65),
+                      color: Colors.black.withValues(alpha: 0.65),
                       borderRadius: BorderRadius.circular(4),
                     ),
                     child: Text(
@@ -1598,7 +1610,7 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
                   width: 44,
                   height: 44,
                   decoration: BoxDecoration(
-                    color: const Color(0xFF059669).withOpacity(0.12),
+                    color: const Color(0xFF059669).withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: const Center(
@@ -1791,7 +1803,7 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
                   width: 44,
                   height: 44,
                   decoration: BoxDecoration(
-                    color: badgeColor.withOpacity(0.12),
+                    color: badgeColor.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Center(

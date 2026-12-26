@@ -9,6 +9,7 @@ import io.flutter.plugin.common.MethodChannel
 import org.peerlink.app.PeerLinkApplication
 import org.peerlink.app.bluetooth.AndroidBluetoothBridge
 import org.peerlink.app.bridge.AndroidPigeonBridge
+import org.peerlink.app.mesh.MeshBridge
 
 class MainActivity : FlutterActivity() {
 
@@ -20,9 +21,11 @@ class MainActivity : FlutterActivity() {
 
     private var pigeonBridge: AndroidPigeonBridge? = null
     private var bluetoothBridge: AndroidBluetoothBridge? = null
+    private var meshBridge: MeshBridge? = null
     private var pendingPickResult: MethodChannel.Result? = null
     private var pendingDirectoryPickResult: MethodChannel.Result? = null
     private var pendingPermissionResult: MethodChannel.Result? = null
+    private var pendingSharedPayload: Map<String, Any>? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -33,6 +36,10 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        flutterEngine.platformViewsController.registry.registerViewFactory(
+            "org.peerlink/inline_video_view",
+            org.peerlink.app.media.InlineVideoViewFactory()
+        )
         val app = application as? PeerLinkApplication
         val nodeFacade = app?.nodeFacade
         if (nodeFacade != null) {
@@ -42,12 +49,18 @@ class MainActivity : FlutterActivity() {
                 directoryPicker = { result -> pickDirectoryUri(result) },
                 permissionRequester = { requested, result -> requestRequiredPermissions(requested, result) },
                 appStorageDirectoryProvider = { context.filesDir.absolutePath },
-                context = this
+                context = this,
+                pendingShareIntentConsumer = {
+                    val current = pendingSharedPayload
+                    pendingSharedPayload = null
+                    current
+                }
             )
             pigeonBridge?.register(flutterEngine)
             org.peerlink.app.share.DirectShareManager.updateShareTargetsFromTrustStore(this, nodeFacade.trustStore)
         }
         bluetoothBridge = AndroidBluetoothBridge(this).also { it.register(flutterEngine) }
+        meshBridge = MeshBridge(this).also { it.register(flutterEngine) }
         handleShareIntent(intent)
         handleIncomingTransferIntent(intent)
     }
@@ -326,10 +339,11 @@ class MainActivity : FlutterActivity() {
 
             val text = intent.getStringExtra(Intent.EXTRA_TEXT)
             if (text != null && text.isNotBlank()) {
+                val payload = mutableMapOf<String, Any>("text" to text)
+                if (targetPeerId != null) payload["targetPeerId"] = targetPeerId
+                if (peerName != null) payload["peerName"] = peerName
+                pendingSharedPayload = payload
                 flutterEngine?.dartExecutor?.binaryMessenger?.let { messenger ->
-                    val payload = mutableMapOf<String, Any>("text" to text)
-                    if (targetPeerId != null) payload["targetPeerId"] = targetPeerId
-                    if (peerName != null) payload["peerName"] = peerName
                     MethodChannel(messenger, AndroidPigeonBridge.METHOD_CHANNEL)
                         .invokeMethod("onTextSharedViaIntent", payload)
                 }
@@ -345,17 +359,18 @@ class MainActivity : FlutterActivity() {
         }
 
         if (sharedUris.isNotEmpty()) {
+            val payload = mutableMapOf<String, Any>(
+                "uris" to sharedUris,
+                "mimeType" to type
+            )
+            if (targetPeerId != null) {
+                payload["targetPeerId"] = targetPeerId
+            }
+            if (peerName != null) {
+                payload["peerName"] = peerName
+            }
+            pendingSharedPayload = payload
             flutterEngine?.dartExecutor?.binaryMessenger?.let { messenger ->
-                val payload = mutableMapOf<String, Any>(
-                    "uris" to sharedUris,
-                    "mimeType" to type
-                )
-                if (targetPeerId != null) {
-                    payload["targetPeerId"] = targetPeerId
-                }
-                if (peerName != null) {
-                    payload["peerName"] = peerName
-                }
                 MethodChannel(messenger, AndroidPigeonBridge.METHOD_CHANNEL)
                     .invokeMethod("onFilesSharedViaIntent", payload)
             }

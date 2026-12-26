@@ -1,6 +1,4 @@
-import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:peerlink/core/node_ipc_client.dart';
 import 'package:peerlink/platform/windows_node_manager.dart';
 
 void main() {

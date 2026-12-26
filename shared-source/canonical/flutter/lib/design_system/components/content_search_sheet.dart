@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/offline_full_text_search_service.dart';
 import '../../core/received_files_service.dart';
-import '../colors/peerlink_colors.dart';
 import '../../core/file_open_dispatcher.dart';
 
 /// Minimalist Light-Only Full-Text Content Search Sheet.
@@ -145,9 +144,9 @@ class _ContentSearchSheetState extends State<ContentSearchSheet> {
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(
-                    color: const Color(0xFF003FA3).withOpacity(0.10),
+                    color: const Color(0xFF003FA3).withValues(alpha: 0.10),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFF003FA3).withOpacity(0.25)),
+                    border: Border.all(color: const Color(0xFF003FA3).withValues(alpha: 0.25)),
                   ),
                   child: const Icon(Icons.manage_search_rounded, size: 22, color: Color(0xFF003FA3)),
                 ),
@@ -243,7 +242,7 @@ class _ContentSearchSheetState extends State<ContentSearchSheet> {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.article_outlined, size: 36, color: const Color(0xFF737686).withOpacity(0.5)),
+                          Icon(Icons.article_outlined, size: 36, color: const Color(0xFF737686).withValues(alpha: 0.5)),
                           const SizedBox(height: 8),
                           Text(
                             'Indexed ${_searcher.indexedDocumentCount} documents locally.',
@@ -284,9 +283,9 @@ class _ContentSearchSheetState extends State<ContentSearchSheet> {
                                   width: 38,
                                   height: 38,
                                   decoration: BoxDecoration(
-                                    color: const Color(0xFF003FA3).withOpacity(0.08),
+                                    color: const Color(0xFF003FA3).withValues(alpha: 0.08),
                                     borderRadius: BorderRadius.circular(8),
-                                    border: Border.all(color: const Color(0xFF003FA3).withOpacity(0.2)),
+                                    border: Border.all(color: const Color(0xFF003FA3).withValues(alpha: 0.2)),
                                   ),
                                   child: Center(
                                     child: Text(

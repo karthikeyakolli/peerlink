@@ -26,7 +26,6 @@ import '../../core/file_staging_service.dart';
 import '../../design_system/components/contextual_share_sheet.dart';
 import '../../design_system/components/quick_text_share_modal.dart';
 import '../../core/error_message_simplifier.dart';
-import '../../design_system/components/app_sharing_sheet.dart';
 import '../../design_system/components/web_beam_modal.dart';
 import '../../design_system/components/local_hotspot_modal.dart';
 import '../../core/feedback_sound_service.dart';

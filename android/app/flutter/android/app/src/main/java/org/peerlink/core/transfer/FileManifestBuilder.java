@@ -46,13 +46,13 @@ public final class FileManifestBuilder {
 
     public static int calculateAdaptiveChunkSize(long totalBytes) {
         if (totalBytes < 1024 * 1024) { // < 1 MB
-            return 32 * 1024; // 32 KB
-        } else if (totalBytes < 16 * 1024 * 1024) { // 1 MB - 16 MB
             return 64 * 1024; // 64 KB
-        } else if (totalBytes < 128 * 1024 * 1024) { // 16 MB - 128 MB
+        } else if (totalBytes < 16 * 1024 * 1024) { // 1 MB - 16 MB
             return 256 * 1024; // 256 KB
+        } else if (totalBytes < 128 * 1024 * 1024) { // 16 MB - 128 MB
+            return 1024 * 1024; // 1 MB
         } else { // > 128 MB
-            return 512 * 1024; // 512 KB
+            return 2 * 1024 * 1024; // 2 MB
         }
     }
 

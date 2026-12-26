@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../../core/quarantine_service.dart';
-import '../../design_system/components/glass_container.dart';
 import '../../design_system/components/interactive_glass_card.dart';
 
 /// Interactive Quarantine Vault Modal (Rule 9 & 10 Enforcement).
@@ -80,7 +79,7 @@ class _QuarantineVaultSheetState extends State<QuarantineVaultSheet> {
         ),
         content: const Text(
           'Cryptographically overwrite and shred all files currently in quarantine?',
-          style: const TextStyle(fontSize: 13),
+          style: TextStyle(fontSize: 13),
         ),
         actions: [
           TextButton(

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import '../platform/platform_capabilities.dart';
 import 'file_staging_service.dart';
@@ -162,7 +161,7 @@ class NodeWatchdogService {
     }
 
     // 4. Stale Session & Staging Scavenge
-    final cleanedSessions = 0;
+    const cleanedSessions = 0;
 
     // 5. Check crash-loop status
     final cutoff = now.subtract(restartWindow);

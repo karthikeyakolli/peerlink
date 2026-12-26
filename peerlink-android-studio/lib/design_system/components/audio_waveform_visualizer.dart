@@ -154,7 +154,7 @@ class _AudioWaveformVisualizerState extends State<AudioWaveformVisualizer>
                             boxShadow: isActive && widget.isPlaying
                                 ? [
                                     BoxShadow(
-                                      color: widget.activeColor.withOpacity(0.35),
+                                      color: widget.activeColor.withValues(alpha: 0.35),
                                       blurRadius: 3,
                                       spreadRadius: 0.5,
                                     ),

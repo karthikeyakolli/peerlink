@@ -44,7 +44,7 @@ class SubtitleSyncSheet extends StatefulWidget {
 class _SubtitleSyncSheetState extends State<SubtitleSyncSheet> {
   late int _offsetMs;
   bool _subtitlesEnabled = true;
-  String _selectedSubtitle = 'Auto-matched (.srt)';
+  final String _selectedSubtitle = 'Auto-matched (.srt)';
 
   @override
   void initState() {
@@ -124,7 +124,7 @@ class _SubtitleSyncSheetState extends State<SubtitleSyncSheet> {
                 ),
                 Switch(
                   value: _subtitlesEnabled,
-                  activeColor: const Color(0xFF2563EB),
+                  activeThumbColor: const Color(0xFF2563EB),
                   onChanged: (val) => setState(() => _subtitlesEnabled = val),
                 ),
               ],
@@ -175,7 +175,7 @@ class _SubtitleSyncSheetState extends State<SubtitleSyncSheet> {
                   border: Border.all(color: const Color(0xFFBFDBFE)),
                 ),
                 child: Text(
-                  '${_offsetMs >= 0 ? "+" : ""}${_offsetMs} ms',
+                  '${_offsetMs >= 0 ? "+" : ""}$_offsetMs ms',
                   style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF1D4ED8)),
                 ),
               ),

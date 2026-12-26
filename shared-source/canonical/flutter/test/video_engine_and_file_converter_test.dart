@@ -137,10 +137,10 @@ Opening Title
       final detected = VideoEngineController.findCompanionSubtitlePath(videoFile.path);
       expect(detected != null, isTrue);
       expect(File(detected!).existsSync(), isTrue);
-      expect(detected!.toLowerCase().endsWith('presentation.srt'), isTrue);
+      expect(detected.toLowerCase().endsWith('presentation.srt'), isTrue);
 
       final controller = VideoEngineController(duration: const Duration(seconds: 30));
-      final loaded = controller.loadSubtitleFromFileSync(detected!);
+      final loaded = controller.loadSubtitleFromFileSync(detected);
       expect(loaded, isTrue);
       expect(controller.getSubtitleAt(const Duration(seconds: 2)), 'Opening Title');
     });

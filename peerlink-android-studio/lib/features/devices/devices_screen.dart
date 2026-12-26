@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../core/app_live_sync_service.dart';
+import '../../core/bluetooth_service.dart';
 import '../../core/node_ipc_client.dart';
 import '../../core/device_trust_service.dart';
 import '../../core/pairing_invitation.dart';
-import '../../design_system/components/glass_container.dart';
 import '../../design_system/components/interactive_glass_card.dart';
 import '../../design_system/components/qr_pairing_sheet.dart';
 import '../../platform/android_node_bridge.dart';
@@ -17,7 +19,6 @@ import '../../design_system/components/webdav_status_sheet.dart';
 import '../../design_system/components/peer_room_sheet.dart';
 import '../../design_system/components/remote_presentation_sheet.dart';
 import '../../design_system/components/lan_benchmark_sheet.dart';
-import '../../core/usb_turbo_mode_service.dart';
 
 export '../../core/device_trust_service.dart' show PairedDevice, DeviceTrustLevel;
 
@@ -34,6 +35,10 @@ class _DevicesScreenState extends State<DevicesScreen> {
   final NodeIpcClient _client = NodeIpcClient.instance;
   String? _androidPeerId;
   String? _androidFingerprint;
+  String? _androidDeviceName;
+  StreamSubscription<void>? _peersSub;
+  StreamSubscription<void>? _resumeSub;
+  StreamSubscription<int>? _tabSub;
 
   @override
   void initState() {
@@ -41,16 +46,46 @@ class _DevicesScreenState extends State<DevicesScreen> {
     if (PlatformCapabilities.isAndroid) {
       _loadAndroidIdentity();
     }
+    _peersSub = AppLiveSyncService.instance.peersChanged.listen((_) {
+      if (mounted) {
+        if (PlatformCapabilities.isAndroid) _loadAndroidIdentity();
+        setState(() {});
+      }
+    });
+    _resumeSub = AppLiveSyncService.instance.appResumed.listen((_) {
+      if (mounted) {
+        if (PlatformCapabilities.isAndroid) _loadAndroidIdentity();
+        setState(() {});
+      }
+    });
+    _tabSub = AppLiveSyncService.instance.tabSelected.listen((idx) {
+      if (mounted && idx == 2) {
+        if (PlatformCapabilities.isAndroid) _loadAndroidIdentity();
+        setState(() {});
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _peersSub?.cancel();
+    _resumeSub?.cancel();
+    _tabSub?.cancel();
+    super.dispose();
   }
 
   Future<void> _loadAndroidIdentity() async {
     try {
       final pid = await AndroidNodeBridge.instance.getLocalPeerId();
       final fp = await AndroidNodeBridge.instance.getFingerprint();
+      final realName = await BluetoothService.instance.getLocalDeviceName();
       if (mounted) {
         setState(() {
           _androidPeerId = pid;
           _androidFingerprint = fp;
+          if (realName != null && realName.trim().isNotEmpty) {
+            _androidDeviceName = realName.trim();
+          }
         });
       }
     } catch (_) {}
@@ -79,7 +114,9 @@ class _DevicesScreenState extends State<DevicesScreen> {
                 onPressed: () {
                   QrPairingSheet.show(
                     context,
-                    deviceName: PlatformCapabilities.isAndroid ? 'Android Peer' : 'Desktop PC',
+                    deviceName: PlatformCapabilities.isAndroid
+                        ? (_androidDeviceName ?? 'Android Device')
+                        : 'Desktop PC',
                     peerId: _androidPeerId ?? _client.currentState.peerId ?? 'peer_node_local',
                     fingerprint: _androidFingerprint ?? 'ed25519:peerlink...node',
                     onQrScanned: (payload) {

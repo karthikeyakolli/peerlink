@@ -438,8 +438,20 @@ class AndroidPigeonBridge(
             }
             "refreshDiscovery" -> {
                 try {
-                    // Only expire peers unseen for > 60s; never wipe active peers!
+                    // Acquire MulticastLock so Android/HyperOS delivers mDNS discovery packets
+                    try {
+                        val wm = context?.applicationContext?.getSystemService(android.content.Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
+                        if (wm != null) {
+                            val lock = wm.createMulticastLock("peerlink_mdns_lock").apply {
+                                setReferenceCounted(false)
+                            }
+                            if (!lock.isHeld) lock.acquire()
+                        }
+                    } catch (_: Exception) {}
+
+                    // Expire only truly stale peers (> 60s) and cleanly restart discovery + advertising
                     nodeFacade.discoveryEngine.sweepStalePeers(60_000L)
+                    nodeFacade.discoveryEngine.stopAll()
                     nodeFacade.discoveryEngine.startAll()
                     val deviceName = try {
                         android.provider.Settings.Global.getString(

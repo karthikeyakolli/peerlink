@@ -4,8 +4,6 @@ import 'package:flutter/services.dart';
 import '../../core/bluetooth_service.dart';
 import '../../core/file_staging_service.dart';
 import '../../platform/windows_file_dialog.dart';
-import 'glass_container.dart';
-import 'interactive_glass_card.dart';
 import '../../platform/platform_capabilities.dart';
 import '../../platform/android_node_bridge.dart';
 import 'hardware_access_card.dart';
@@ -359,7 +357,7 @@ class _BluetoothShareModalState extends State<BluetoothShareModal> {
               }
 
               return DropdownButtonFormField<String>(
-                value: _selectedDeviceId != null &&
+                initialValue: _selectedDeviceId != null &&
                         devices.any((d) => d.id == _selectedDeviceId)
                     ? _selectedDeviceId
                     : devices.first.id,

@@ -9,6 +9,7 @@ import io.flutter.plugin.common.MethodChannel
 import org.peerlink.app.PeerLinkApplication
 import org.peerlink.app.bluetooth.AndroidBluetoothBridge
 import org.peerlink.app.bridge.AndroidPigeonBridge
+import org.peerlink.app.mesh.MeshBridge
 
 class MainActivity : FlutterActivity() {
 
@@ -20,6 +21,7 @@ class MainActivity : FlutterActivity() {
 
     private var pigeonBridge: AndroidPigeonBridge? = null
     private var bluetoothBridge: AndroidBluetoothBridge? = null
+    private var meshBridge: MeshBridge? = null
     private var pendingPickResult: MethodChannel.Result? = null
     private var pendingDirectoryPickResult: MethodChannel.Result? = null
     private var pendingPermissionResult: MethodChannel.Result? = null
@@ -58,6 +60,7 @@ class MainActivity : FlutterActivity() {
             org.peerlink.app.share.DirectShareManager.updateShareTargetsFromTrustStore(this, nodeFacade.trustStore)
         }
         bluetoothBridge = AndroidBluetoothBridge(this).also { it.register(flutterEngine) }
+        meshBridge = MeshBridge(this).also { it.register(flutterEngine) }
         handleShareIntent(intent)
         handleIncomingTransferIntent(intent)
     }

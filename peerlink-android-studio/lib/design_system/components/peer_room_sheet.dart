@@ -1,9 +1,9 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../core/bluetooth_service.dart';
 import '../../core/peer_room_service.dart';
 import '../../core/received_files_service.dart';
-import '../../core/file_open_dispatcher.dart';
 import '../../platform/windows_file_dialog.dart';
 import '../colors/peerlink_colors.dart';
 
@@ -39,12 +39,14 @@ class _PeerRoomSheetState extends State<PeerRoomSheet> {
 
   final PeerRoomService _roomService = PeerRoomService.instance;
   final TextEditingController _pinController = TextEditingController();
+  final TextEditingController _hostIpController = TextEditingController();
   final TextEditingController _roomNameController = TextEditingController(text: 'Team Collaboration Room');
   final TextEditingController _chatController = TextEditingController();
 
   PeerRoomSession? _currentSession;
   bool _isCreating = false;
   String? _statusMessage;
+  String? _localHostHint;
   int _selectedTab = 0; // 0: Members & Files, 1: Live Chat & Notes
 
   @override
@@ -57,6 +59,7 @@ class _PeerRoomSheetState extends State<PeerRoomSheet> {
   void dispose() {
     _roomService.removeListener(_onRoomServiceChanged);
     _pinController.dispose();
+    _hostIpController.dispose();
     _roomNameController.dispose();
     _chatController.dispose();
     super.dispose();
@@ -71,7 +74,7 @@ class _PeerRoomSheetState extends State<PeerRoomSheet> {
     }
   }
 
-  void _handleCreateRoom() {
+  Future<void> _handleCreateRoom() async {
     final name = _roomNameController.text.trim();
     if (name.isEmpty) return;
     HapticFeedback.mediumImpact();
@@ -79,32 +82,46 @@ class _PeerRoomSheetState extends State<PeerRoomSheet> {
       roomName: name,
       hostDeviceId: widget.hostDeviceId ?? 'local-host',
     );
+    final hints = await _roomService.getLocalJoinHints();
+    if (!mounted) return;
     setState(() {
       _currentSession = session;
-      _statusMessage = 'Room live! Share the 4-digit PIN with nearby peers.';
+      _localHostHint = hints.isNotEmpty ? hints.first : null;
+      _statusMessage = _localHostHint != null
+          ? 'Room live! PIN ${session.pin} • Host IP: $_localHostHint'
+          : 'Room live! Share the 4-digit PIN with nearby peers.';
       _isCreating = false;
     });
   }
 
-  void _handleJoinRoom() {
+  Future<void> _handleJoinRoom() async {
     final pin = _pinController.text.trim();
     if (pin.length != 4) {
       setState(() => _statusMessage = 'Please enter a valid 4-digit PIN.');
       return;
     }
+    final hostHint = _hostIpController.text.trim();
     HapticFeedback.mediumImpact();
-    final session = _roomService.joinRoom(
+    setState(() => _statusMessage = hostHint.isNotEmpty
+        ? 'Connecting directly to $hostHint for room $pin…'
+        : 'Searching local Wi-Fi for room $pin…');
+    final realName = await BluetoothService.instance.getLocalDeviceName();
+    final session = await _roomService.joinRoomRemote(
       pin: pin,
       deviceId: 'device-${DateTime.now().millisecondsSinceEpoch % 10000}',
-      deviceName: 'My Device (${Platform.operatingSystem})',
+      deviceName: (realName != null && realName.trim().isNotEmpty)
+          ? realName.trim()
+          : 'My Device (${Platform.operatingSystem})',
+      hostHintIp: hostHint.isNotEmpty ? hostHint : null,
     );
+    if (!mounted) return;
     if (session != null) {
       setState(() {
         _currentSession = session;
         _statusMessage = 'Connected to ${session.roomName}!';
       });
     } else {
-      setState(() => _statusMessage = 'Room not found. Check PIN and try again.');
+      setState(() => _statusMessage = 'Room not found on this Wi-Fi. Keep host room open or enter Host IP above.');
     }
   }
 
@@ -272,7 +289,7 @@ class _PeerRoomSheetState extends State<PeerRoomSheet> {
                   width: 44,
                   height: 44,
                   decoration: BoxDecoration(
-                    color: colorPrimary.withOpacity(0.12),
+                    color: colorPrimary.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: const Icon(Icons.groups_rounded, size: 24, color: colorPrimary),
@@ -302,7 +319,7 @@ class _PeerRoomSheetState extends State<PeerRoomSheet> {
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                               decoration: BoxDecoration(
-                                color: const Color(0xFF10B981).withOpacity(0.12),
+                                color: const Color(0xFF10B981).withValues(alpha: 0.12),
                                 borderRadius: BorderRadius.circular(9999),
                               ),
                               child: const Text(
@@ -468,6 +485,23 @@ class _PeerRoomSheetState extends State<PeerRoomSheet> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 10),
+                TextField(
+                  key: const Key('peerroom_host_ip_input'),
+                  controller: _hostIpController,
+                  keyboardType: TextInputType.url,
+                  decoration: InputDecoration(
+                    labelText: 'Host IP (optional fallback)',
+                    hintText: 'e.g. 192.168.1.4:45821',
+                    isDense: true,
+                    filled: true,
+                    fillColor: colorSurfaceContainerLow,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: const BorderSide(color: colorOutlineVariant),
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
@@ -611,7 +645,7 @@ class _PeerRoomSheetState extends State<PeerRoomSheet> {
                       decoration: BoxDecoration(
                         color: _selectedTab == 0 ? colorSurfaceContainerLowest : Colors.transparent,
                         borderRadius: BorderRadius.circular(10),
-                        boxShadow: _selectedTab == 0 ? [BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 4)] : null,
+                        boxShadow: _selectedTab == 0 ? [BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 4)] : null,
                       ),
                       child: Center(
                         child: Text(
@@ -634,7 +668,7 @@ class _PeerRoomSheetState extends State<PeerRoomSheet> {
                       decoration: BoxDecoration(
                         color: _selectedTab == 1 ? colorSurfaceContainerLowest : Colors.transparent,
                         borderRadius: BorderRadius.circular(10),
-                        boxShadow: _selectedTab == 1 ? [BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 4)] : null,
+                        boxShadow: _selectedTab == 1 ? [BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 4)] : null,
                       ),
                       child: Center(
                         child: Text(
@@ -775,7 +809,7 @@ class _PeerRoomSheetState extends State<PeerRoomSheet> {
                 children: [
                   CircleAvatar(
                     radius: 14,
-                    backgroundColor: colorPrimary.withOpacity(0.12),
+                    backgroundColor: colorPrimary.withValues(alpha: 0.12),
                     child: const Icon(Icons.devices_rounded, size: 16, color: colorPrimary),
                   ),
                   const SizedBox(width: 10),

@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/operation_journal_service.dart';
-import '../../core/services/resumable_transfer_service.dart';
 import '../../design_system/components/chunk_bitmask_visualizer.dart';
 import '../../design_system/components/resource_origin_badge.dart';
 import '../../design_system/components/contextual_share_sheet.dart';
@@ -143,11 +142,11 @@ class _TransferCenterScreenState extends State<TransferCenterScreen> {
             ),
           ),
           const SizedBox(width: 14),
-          Expanded(
+          const Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'Aggregated P2P Engine Throughput',
                   style: TextStyle(
                     fontSize: 12,
@@ -155,9 +154,9 @@ class _TransferCenterScreenState extends State<TransferCenterScreen> {
                     color: Color(0xFF64748B),
                   ),
                 ),
-                const SizedBox(height: 2),
+                SizedBox(height: 2),
                 Row(
-                  children: const [
+                  children: [
                     Text(
                       '42.4 MB/s',
                       style: TextStyle(
@@ -342,12 +341,12 @@ class _TransferCenterScreenState extends State<TransferCenterScreen> {
     }
 
     if (list.isEmpty) {
-      return SliverFillRemaining(
+      return const SliverFillRemaining(
         hasScrollBody: false,
         child: Center(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
-            children: const [
+            children: [
               Icon(Icons.swap_horiz_rounded, size: 40, color: Color(0xFFCBD5E1)),
               SizedBox(height: 12),
               Text(

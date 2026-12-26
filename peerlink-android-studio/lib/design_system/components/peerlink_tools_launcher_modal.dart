@@ -133,7 +133,6 @@ class _PeerLinkToolsLauncherModalState extends State<PeerLinkToolsLauncherModal>
     required String toolTitle,
     required String promptSubtitle,
     List<String>? extensions,
-    bool allowMultiple = false,
     required void Function(List<FileItem> selectedFiles) onExecute,
   }) async {
     final recent = await ReceivedFilesService.instance.getReceivedFiles();
@@ -178,7 +177,7 @@ class _PeerLinkToolsLauncherModalState extends State<PeerLinkToolsLauncherModal>
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
-                      color: colorPrimary.withOpacity(0.12),
+                      color: colorPrimary.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: const Icon(Icons.file_open_rounded, color: colorPrimary, size: 22),
@@ -766,15 +765,15 @@ class _PeerLinkToolsLauncherModalState extends State<PeerLinkToolsLauncherModal>
           // Tools List Organized by Category Sections
           Expanded(
             child: filtered.isEmpty
-                ? Center(
+                ? const Center(
                     child: Padding(
-                      padding: const EdgeInsets.all(32.0),
+                      padding: EdgeInsets.all(32.0),
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Icon(Icons.search_off_rounded, size: 48, color: colorOutlineVariant),
-                          const SizedBox(height: 12),
-                          const Text(
+                          SizedBox(height: 12),
+                          Text(
                             'No matching tools found',
                             style: TextStyle(
                               fontFamily: 'WixMadeforDisplay',
@@ -783,8 +782,8 @@ class _PeerLinkToolsLauncherModalState extends State<PeerLinkToolsLauncherModal>
                               color: colorOnSurface,
                             ),
                           ),
-                          const SizedBox(height: 4),
-                          const Text(
+                          SizedBox(height: 4),
+                          Text(
                             'Try a different keyword or reset the category filter',
                             style: TextStyle(
                               fontSize: 12,
@@ -915,7 +914,7 @@ class _PeerLinkToolsLauncherModalState extends State<PeerLinkToolsLauncherModal>
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  color: tool.color.withOpacity(0.12),
+                  color: tool.color.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(tool.icon, color: tool.color, size: 22),

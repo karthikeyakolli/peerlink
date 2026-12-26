@@ -92,7 +92,7 @@ class _MultiStreamBondingSheetState extends State<MultiStreamBondingSheet> {
                 ),
                 Switch(
                   value: _bondingEnabled,
-                  activeColor: const Color(0xFF2563EB),
+                  activeThumbColor: const Color(0xFF2563EB),
                   onChanged: (val) => setState(() => _bondingEnabled = val),
                 ),
               ],

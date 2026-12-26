@@ -50,7 +50,7 @@ class ResourceOriginBadge extends StatelessWidget {
             color: bgColor,
             borderRadius: BorderRadius.circular(5),
             border: Border.all(
-              color: color.withOpacity(0.35),
+              color: color.withValues(alpha: 0.35),
               width: 1.0,
             ),
           ),
@@ -137,7 +137,7 @@ class ResourceOriginBadge extends StatelessWidget {
             color: const Color(0xFFF0FDF4),
             borderRadius: BorderRadius.circular(5),
             border: Border.all(
-              color: const Color(0xFF16A34A).withOpacity(0.35),
+              color: const Color(0xFF16A34A).withValues(alpha: 0.35),
               width: 1.0,
             ),
           ),
@@ -174,7 +174,7 @@ class ResourceOriginBadge extends StatelessWidget {
             color: const Color(0xFFFEF2F2),
             borderRadius: BorderRadius.circular(5),
             border: Border.all(
-              color: const Color(0xFFDC2626).withOpacity(0.35),
+              color: const Color(0xFFDC2626).withValues(alpha: 0.35),
               width: 1.0,
             ),
           ),
@@ -211,7 +211,7 @@ class ResourceOriginBadge extends StatelessWidget {
             color: const Color(0xFFF0F9FF),
             borderRadius: BorderRadius.circular(5),
             border: Border.all(
-              color: const Color(0xFF0284C7).withOpacity(0.35),
+              color: const Color(0xFF0284C7).withValues(alpha: 0.35),
               width: 1.0,
             ),
           ),

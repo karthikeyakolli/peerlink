@@ -1,7 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'package:crypto/crypto.dart';
-import 'dart:convert';
 import 'device_trust_service.dart';
 import 'operation_journal_service.dart';
 

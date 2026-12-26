@@ -4,10 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit_video/media_kit_video.dart' as mkv;
 import '../../core/media/playback_backend.dart';
-import '../../core/media/media_source_models.dart';
 import '../../core/video_engine_controller.dart';
-import '../../core/models/file_item.dart';
-import '../../design_system/components/contextual_share_sheet.dart';
 
 /// Advanced Video Theater Player inspired by CPlay, VLC, and UC Browser.
 /// Powered by media_kit (libmpv hardware decoder on Windows and Android)
@@ -236,7 +233,7 @@ class _VideoTheaterPlayerState extends State<VideoTheaterPlayer> {
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                       decoration: BoxDecoration(
-                        color: Colors.black.withOpacity(0.75),
+                        color: Colors.black.withValues(alpha: 0.75),
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(

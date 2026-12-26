@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import '../../platform/platform_capabilities.dart';
 import '../../platform/android_node_bridge.dart';
 
 /// Enum representing the hardware capabilities required by PeerLink features.

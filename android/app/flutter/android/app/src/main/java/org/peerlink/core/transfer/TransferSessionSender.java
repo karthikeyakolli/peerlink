@@ -30,7 +30,7 @@ public class TransferSessionSender {
     private static final int DEFAULT_CHUNK_TIMEOUT_MS = 15000;
     private static final int DEFAULT_OFFER_TIMEOUT_MS = 45000;
     private static final int DEFAULT_COMMIT_TIMEOUT_MS = 60000;
-    private static final int PIPELINE_WINDOW_SIZE = 6;
+    private static final int PIPELINE_WINDOW_SIZE = 12;
 
     private static final class InFlightChunk {
         final int itemIndex;

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import '../platform/platform_capabilities.dart';
 import 'device_trust_service.dart';
+import 'runtime_diagnostics_log.dart';
 
 /// Represents a discovered nearby Bluetooth / BLE device record.
 class BluetoothDeviceRecord {
@@ -108,6 +109,22 @@ class BluetoothService {
 
   bool get isBluetoothSupported =>
       PlatformCapabilities.isAndroid || PlatformCapabilities.isWindows;
+
+  /// Filters out audio/wearable accessories (AirPods, Airdopes, Buds, speakers, watches, etc.)
+  /// so chat & transfer lists show phones, tablets, and laptops only.
+  static bool isChatCapableDeviceName(String name) {
+    final lower = name.toLowerCase();
+    const blocked = [
+      'airpod', 'airdope', 'buds', 'earbud', 'earphone', 'headset', 'headphone',
+      'speaker', 'soundbar', 'neckband', 'rockerz', 'tws', 'pods',
+      'watch', 'band', 'fitbit', 'keyboard', 'mouse', 'gamepad', 'controller',
+      'jbl', 'bose', 'marshall', 'boat ', 'boult', 'noise ', 'smart tv', 'car audio',
+    ];
+    for (final k in blocked) {
+      if (lower.contains(k)) return false;
+    }
+    return true;
+  }
 
   /// Reads the real local OS/hardware device name (e.g. phone name or model on Android).
   Future<String?> getLocalDeviceName() async {
@@ -264,13 +281,39 @@ class BluetoothService {
     _isAdvertising = false;
   }
 
-  /// Opens a real Bluetooth RFCOMM channel to [address] (MAC address on Android).
-  Future<bool> connectToPeer(String address) async {
+  /// Requests Android to make this phone discoverable over Bluetooth for 120s
+  /// and ensures the RFCOMM server listener is active.
+  Future<bool> makeDiscoverable() async {
     _ensureEventsAttached();
     if (!PlatformCapabilities.isAndroid) return false;
-    if (_isConnected && _connectedDeviceId == address) return true;
     try {
-      final ok = await _methodChannel.invokeMethod<bool>('connect', {'address': address});
+      final ok = await _methodChannel.invokeMethod<bool>('makeDiscoverable');
+      return ok == true;
+    } catch (e) {
+      _errorController.add(e.toString());
+      return false;
+    }
+  }
+
+  /// Opens a real Bluetooth RFCOMM channel to [address] (MAC address on Android).
+  /// Optional [peerName] lets Android match a bonded Classic BT device even if
+  /// a BLE random private address was passed.
+  Future<bool> connectToPeer(String address, {String? peerName}) async {
+    _ensureEventsAttached();
+    if (!PlatformCapabilities.isAndroid) return false;
+    if (_isConnected &&
+        (_connectedDeviceId == address ||
+            (peerName != null &&
+                peerName.trim().isNotEmpty &&
+                (_connectedDeviceName ?? '').trim().toLowerCase() ==
+                    peerName.trim().toLowerCase()))) {
+      return true;
+    }
+    try {
+      final ok = await _methodChannel.invokeMethod<bool>('connect', {
+        'address': address,
+        if (peerName != null && peerName.trim().isNotEmpty) 'peerName': peerName.trim(),
+      });
       return ok == true;
     } catch (e) {
       _errorController.add(e.toString());
@@ -318,14 +361,21 @@ class BluetoothService {
   Future<bool> sendText({
     required String targetDeviceId,
     required String text,
+    String? peerName,
   }) async {
     final cleanText = text.trim();
-    if (cleanText.isEmpty || targetDeviceId.isEmpty) return false;
+    if (cleanText.isEmpty || (targetDeviceId.isEmpty && (peerName == null || peerName.trim().isEmpty))) {
+      return false;
+    }
 
     if (PlatformCapabilities.isAndroid) {
       try {
-        if (!_isConnected || _connectedDeviceId != targetDeviceId) {
-          final connected = await connectToPeer(targetDeviceId);
+        final nameMatch = peerName != null &&
+            peerName.trim().isNotEmpty &&
+            (_connectedDeviceName ?? '').trim().toLowerCase() ==
+                peerName.trim().toLowerCase();
+        if (!_isConnected || (_connectedDeviceId != targetDeviceId && !nameMatch)) {
+          final connected = await connectToPeer(targetDeviceId, peerName: peerName);
           if (!connected) return false;
         }
         return await sendControlPacket(type: 'text', text: cleanText);
@@ -342,12 +392,17 @@ class BluetoothService {
   Future<bool> beamTextSnippet({
     required String targetDeviceId,
     required String text,
+    String? peerName,
   }) async {
-    final ok = await sendText(targetDeviceId: targetDeviceId, text: text);
+    final ok = await sendText(
+      targetDeviceId: targetDeviceId,
+      text: text,
+      peerName: peerName,
+    );
     if (ok && !PlatformCapabilities.isAndroid) {
       simulateIncomingPayload(
         senderDeviceId: targetDeviceId,
-        senderName: 'Target Device',
+        senderName: peerName ?? 'Target Device',
         text: text,
       );
     }
@@ -359,12 +414,17 @@ class BluetoothService {
     required String targetDeviceId,
     required String fileName,
     required List<int> bytes,
+    String? peerName,
   }) async {
     if (bytes.isEmpty || bytes.length > 512 * 1024) return false;
     if (PlatformCapabilities.isAndroid) {
       try {
-        if (!_isConnected || _connectedDeviceId != targetDeviceId) {
-          final connected = await connectToPeer(targetDeviceId);
+        final nameMatch = peerName != null &&
+            peerName.trim().isNotEmpty &&
+            (_connectedDeviceName ?? '').trim().toLowerCase() ==
+                peerName.trim().toLowerCase();
+        if (!_isConnected || (_connectedDeviceId != targetDeviceId && !nameMatch)) {
+          final connected = await connectToPeer(targetDeviceId, peerName: peerName);
           if (!connected) return false;
         }
         return await sendControlPacket(
@@ -386,6 +446,7 @@ class BluetoothService {
   Future<bool> beamSmallFile({
     required String targetDeviceId,
     required String filePath,
+    String? peerName,
   }) async {
     final file = File(filePath);
     if (!file.existsSync()) return false;
@@ -397,10 +458,49 @@ class BluetoothService {
       targetDeviceId: targetDeviceId,
       fileName: fileName,
       bytes: bytes,
+      peerName: peerName,
     );
   }
 
-  /// Native Android AudioRecord / AudioTrack controls for BT Call.
+  /// Native Android AudioRecord / AudioTrack controls for low-latency calls.
+  /// Optionally enable Phase 2 LAN/Wi-Fi Direct UDP transport before [startVoiceStream].
+  Future<bool> startUdpVoice(String host, {int port = 45831}) async {
+    if (!PlatformCapabilities.isAndroid || host.trim().isEmpty) return false;
+    try {
+      final ok = await _methodChannel.invokeMethod<bool>('startUdpVoice', {
+        'host': host.trim(),
+        'port': port,
+      });
+      return ok == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> stopUdpVoice() async {
+    if (!PlatformCapabilities.isAndroid) return;
+    try {
+      await _methodChannel.invokeMethod<bool>('stopUdpVoice');
+    } catch (e) {
+      RuntimeDiagnosticsLog.instance.warn('BT', 'stopUdpVoice failed: $e');
+    }
+  }
+
+  /// Returns live voice pipeline diagnostics (transport, jitterMs, drops, PLC).
+  Future<Map<String, dynamic>> getVoiceDiagnostics() async {
+    if (!PlatformCapabilities.isAndroid) {
+      return const {'transport': 'NONE', 'isVoiceRunning': false};
+    }
+    try {
+      final raw = await _methodChannel.invokeMethod<Map<dynamic, dynamic>>('getVoiceDiagnostics');
+      if (raw == null) return const {'transport': 'NONE', 'isVoiceRunning': false};
+      return raw.map((k, v) => MapEntry(k.toString(), v));
+    } catch (e) {
+      RuntimeDiagnosticsLog.instance.warn('BT', 'getVoiceDiagnostics failed: $e');
+      return const {'transport': 'NONE', 'isVoiceRunning': false};
+    }
+  }
+
   Future<bool> startVoiceStream() async {
     if (!PlatformCapabilities.isAndroid) return false;
     try {

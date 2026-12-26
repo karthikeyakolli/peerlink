@@ -1,13 +1,12 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../core/app_live_sync_service.dart';
 import '../../core/received_files_service.dart';
-import '../../core/services/resumable_transfer_service.dart';
 import '../../design_system/components/resource_origin_badge.dart';
 import '../../design_system/components/contextual_share_sheet.dart';
 import '../../design_system/components/web_beam_modal.dart';
 import '../../design_system/components/hotspot_tether_qr_sheet.dart';
-import '../media/media_hub_flow_view.dart';
 
 /// Permission access scopes for shared resources.
 enum ShareAccessScope {
@@ -58,21 +57,36 @@ class _SharedHubScreenState extends State<SharedHubScreen>
   final List<ShareGrant> _outboundGrants = [];
   final List<ShareGrant> _inboundGrants = [];
   bool _isLoading = true;
+  StreamSubscription<void>? _filesSub;
+  StreamSubscription<void>? _resumeSub;
+  StreamSubscription<int>? _tabSub;
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
-    _loadSampleGrants();
+    _loadVaultGrants();
+    _filesSub = ReceivedFilesService.instance.changes.listen((_) {
+      if (mounted) _loadVaultGrants();
+    });
+    _resumeSub = AppLiveSyncService.instance.appResumed.listen((_) {
+      if (mounted) _loadVaultGrants();
+    });
+    _tabSub = AppLiveSyncService.instance.tabSelected.listen((idx) {
+      if (mounted && idx == 3) _loadVaultGrants();
+    });
   }
 
   @override
   void dispose() {
+    _filesSub?.cancel();
+    _resumeSub?.cancel();
+    _tabSub?.cancel();
     _tabController.dispose();
     super.dispose();
   }
 
-  Future<void> _loadSampleGrants() async {
+  Future<void> _loadVaultGrants() async {
     final files = await ReceivedFilesService.instance.getReceivedFiles();
     if (mounted) {
       setState(() {
@@ -310,7 +324,7 @@ class _SharedHubScreenState extends State<SharedHubScreen>
           const SizedBox(height: 10),
           Row(
             children: [
-              Icon(Icons.schedule_rounded, size: 13, color: const Color(0xFF94A3B8)),
+              const Icon(Icons.schedule_rounded, size: 13, color: Color(0xFF94A3B8)),
               const SizedBox(width: 4),
               Text(
                 'Expires in ${grant.expiresAt.difference(DateTime.now()).inHours}h',

@@ -3,8 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/ephemeral_burner_share_service.dart';
 import '../../core/file_staging_service.dart';
-import '../../core/hotspot_tether_qr_service.dart';
-import '../../core/network_diagnostic_service.dart';
 import '../../core/received_files_service.dart';
 import '../../core/web_beam_server_service.dart';
 import '../../core/services/resumable_transfer_service.dart';
@@ -467,14 +465,14 @@ class _ShareHubFlowViewState extends State<ShareHubFlowView> {
                 child: const Icon(Icons.replay_circle_filled_rounded, color: Color(0xFF2563EB), size: 20),
               ),
               const SizedBox(width: 10),
-              Expanded(
+              const Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Resumable Bitmask Engine', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                    Text('Resumable Bitmask Engine', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
                     Text(
                       'Resilience against Wi-Fi drops • 1 MB chunk ledger',
-                      style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                      style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
                     ),
                   ],
                 ),
@@ -934,7 +932,7 @@ class _ShareHubFlowViewState extends State<ShareHubFlowView> {
               ),
               Switch(
                 value: _batteryGuardEnabled,
-                activeColor: const Color(0xFF2563EB),
+                activeThumbColor: const Color(0xFF2563EB),
                 onChanged: (val) => setState(() => _batteryGuardEnabled = val),
               ),
             ],

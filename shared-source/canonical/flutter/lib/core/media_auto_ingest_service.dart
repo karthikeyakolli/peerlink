@@ -1,8 +1,6 @@
 import 'dart:async';
 import 'dart:io';
-import 'package:crypto/crypto.dart';
 import '../platform/platform_capabilities.dart';
-import 'app_settings_service.dart';
 import 'file_staging_service.dart';
 import 'mime_magic_sniffer.dart';
 import 'operation_journal_service.dart';

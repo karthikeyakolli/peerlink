@@ -97,7 +97,11 @@ class LanMediaStreamService {
     final token = _generateToken();
     final hostIp = await NetworkUtils.getLocalIpAddress();
 
-    _server = await HttpServer.bind(InternetAddress.anyIPv4, preferredPort, shared: true);
+    try {
+      _server = await HttpServer.bind(InternetAddress.anyIPv4, preferredPort, shared: true);
+    } catch (_) {
+      _server = await HttpServer.bind(InternetAddress.anyIPv4, 0);
+    }
     final port = _server!.port;
     final shareUrl = 'http://$hostIp:$port/?token=$token';
 

@@ -342,8 +342,17 @@ class OperationJournalService {
           errorNote: notes,
         );
 
+        // Reconcile local Flutter `tx_<id>` placeholders with authoritative Java `op_send_<id>` records
+        if (opId.startsWith('op_send_')) {
+          final legacyTxId = 'tx_${opId.substring('op_send_'.length)}';
+          _operations.removeWhere((o) => o.operationId == legacyTxId);
+        }
+
         final idx = _operations.indexWhere((o) => o.operationId == opId);
         if (idx != -1) {
+          if (_operations[idx].isTerminal && !parsedOp.isTerminal) {
+            continue;
+          }
           _operations[idx] = parsedOp;
         } else {
           _operations.add(parsedOp);

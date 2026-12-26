@@ -10,7 +10,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: ThemeData.light(),
-          home: Scaffold(
+          home: const Scaffold(
             body: TransferSpeedometer(
               fileName: 'archive.tar.gz',
               currentItemIndex: 1,
@@ -41,7 +41,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: ThemeData.dark(),
-          home: Scaffold(
+          home: const Scaffold(
             body: TransferSpeedometer(
               fileName: 'photo_album.zip',
               currentItemIndex: 2,

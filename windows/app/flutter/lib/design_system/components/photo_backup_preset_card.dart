@@ -1,7 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import '../../core/photo_backup_preset_service.dart';
-import '../colors/peerlink_colors.dart';
 
 /// Preset UI card providing 1-tap camera & photo backup.
 class PhotoBackupPresetCard extends StatefulWidget {

@@ -16,9 +16,12 @@ import '../features/activity/activity_screen.dart';
 import '../features/spaces/spaces_screen.dart';
 import '../features/search/search_screen.dart';
 import '../features/settings/settings_screen.dart';
+import '../core/app_live_sync_service.dart';
 import '../core/app_settings_service.dart';
+import '../core/bluetooth_voice_call_service.dart';
 import '../core/file_staging_service.dart';
 import '../core/quick_text_service.dart';
+import '../design_system/components/bluetooth_calling_modal.dart';
 import '../platform/platform_capabilities.dart';
 import '../design_system/components/web_beam_modal.dart';
 
@@ -57,17 +60,21 @@ class MainNavigationShell extends StatefulWidget {
   State<MainNavigationShell> createState() => _MainNavigationShellState();
 }
 
-class _MainNavigationShellState extends State<MainNavigationShell> {
+class _MainNavigationShellState extends State<MainNavigationShell>
+    with WidgetsBindingObserver {
   late int _currentIndex;
   DateTime? _lastBackPressTime;
   StreamSubscription<List<String>>? _sharedIntentSub;
   StreamSubscription<List<String>>? _desktopDropSub;
   StreamSubscription<void>? _trayQuickSendSub;
+  StreamSubscription<Map<String, String>>? _incomingBtCallSub;
+  StreamSubscription<Map<dynamic, dynamic>>? _nativeEventsSub;
   late final List<Widget> _screens;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _currentIndex = widget.initialIndex;
     _screens = [
       HomeDashboardScreen(
@@ -96,7 +103,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
         onNavigate: _navigateTo,
       ),
       SpacesScreen(
-        key: const PageStorageKey('tab_spaces'),
+        key: const PageStorageKey('tab_spaces_alt'),
         onNavigate: _navigateTo,
       ),
       SearchScreen(
@@ -119,6 +126,22 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
         ContextualShareSheet.show(context);
       }
     });
+    if (PlatformCapabilities.isAndroid) {
+      BluetoothVoiceCallService.instance.ensureListening();
+      _incomingBtCallSub =
+          BluetoothVoiceCallService.instance.incomingCallStream.listen((call) {
+        if (!mounted) return;
+        BluetoothCallingModal.show(
+          context,
+          peerId: call['peerId'] ?? 'bt_peer',
+          peerName: call['peerName'] ?? 'Bluetooth Peer',
+          isIncoming: true,
+        );
+      });
+      _nativeEventsSub = AndroidNodeBridge.instance.events.listen(
+        AppLiveSyncService.instance.handleNativeEvent,
+      );
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkColdStartSharedIntent();
     });
@@ -147,16 +170,27 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      AppLiveSyncService.instance.notifyAppResumed();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _sharedIntentSub?.cancel();
     _desktopDropSub?.cancel();
     _trayQuickSendSub?.cancel();
+    _incomingBtCallSub?.cancel();
+    _nativeEventsSub?.cancel();
     super.dispose();
   }
 
   void _navigateTo(int index) {
     if (mounted && index >= 0 && index <= 8) {
       setState(() => _currentIndex = index);
+      AppLiveSyncService.instance.notifyTabSelected(index);
     }
   }
 
@@ -434,12 +468,12 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
     };
 
     return Container(
-      height: 48,
+      height: 52,
       padding: const EdgeInsets.symmetric(horizontal: 16),
       decoration: const BoxDecoration(
         color: Colors.white,
         border: Border(
-          bottom: BorderSide(color: Color(0xFFE2E8F0), width: 1.0),
+          bottom: BorderSide(color: Color(0xFFE5EAF1), width: 1.0),
         ),
       ),
       child: LayoutBuilder(
@@ -454,8 +488,8 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF0F172A),
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF202B3C),
                     letterSpacing: -0.2,
                   ),
                 ),
@@ -464,34 +498,34 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
               if (!isCompact) ...[
                 InkWell(
                   onTap: () => _navigateTo(8),
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(999),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF1F5F9),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                      color: const Color(0xFFF6F8FB),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: const Color(0xFFE5EAF1)),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.search_rounded, size: 15, color: Color(0xFF64748B)),
+                        const Icon(Icons.search_rounded, size: 15, color: Color(0xFF55647A)),
                         const SizedBox(width: 6),
                         const Text(
                           'Search...',
-                          style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                          style: TextStyle(fontSize: 11.5, color: Color(0xFF55647A)),
                         ),
                         const SizedBox(width: 8),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
                           decoration: BoxDecoration(
                             color: Colors.white,
-                            borderRadius: BorderRadius.circular(4),
-                            border: Border.all(color: const Color(0xFFCBD5E1)),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: const Color(0xFFE5EAF1)),
                           ),
                           child: const Text(
                             'Ctrl+F',
-                            style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: Color(0xFF475569)),
+                            style: TextStyle(fontSize: 9, fontWeight: FontWeight.w600, color: Color(0xFF55647A)),
                           ),
                         ),
                       ],
@@ -502,13 +536,13 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
               ],
               InkWell(
                 onTap: () => WebBeamModal.showLive(context),
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(999),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFEFF6FF),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: const Color(0xFFBFDBFE)),
+                    color: const Color(0xFFECF2FC),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: const Color(0xFFD6E4FA)),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -517,7 +551,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                         width: 7,
                         height: 7,
                         decoration: const BoxDecoration(
-                          color: Color(0xFF10B981),
+                          color: Color(0xFF059669),
                           shape: BoxShape.circle,
                         ),
                       ),
@@ -525,9 +559,9 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                       Text(
                         isCompact ? 'Web Portal' : 'Web Portal (8080)',
                         style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF1D4ED8),
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF18478F),
                         ),
                       ),
                     ],
@@ -537,11 +571,11 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
               if (!isCompact) ...[
                 const SizedBox(width: 10),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                    color: const Color(0xFFF6F8FB),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: const Color(0xFFE5EAF1)),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -549,12 +583,12 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                       Icon(
                         PlatformCapabilities.isWindows ? Icons.desktop_windows_rounded : Icons.computer_rounded,
                         size: 13,
-                        color: const Color(0xFF475569),
+                        color: const Color(0xFF55647A),
                       ),
-                      const SizedBox(width: 4),
+                      const SizedBox(width: 5),
                       Text(
                         '${PlatformCapabilities.platformName} x64',
-                        style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: Color(0xFF475569)),
+                        style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: Color(0xFF55647A)),
                       ),
                     ],
                   ),
@@ -562,8 +596,12 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
               ],
               const SizedBox(width: 6),
               IconButton(
-                icon: const Icon(Icons.share_rounded, size: 18, color: Color(0xFF2563EB)),
+                icon: const Icon(Icons.share_rounded, size: 18, color: Color(0xFF2B66BD)),
                 tooltip: 'Share & Staged Tray',
+                style: IconButton.styleFrom(
+                  backgroundColor: const Color(0xFFECF2FC),
+                  shape: const CircleBorder(),
+                ),
                 onPressed: () => ContextualShareSheet.show(context),
               ),
             ],

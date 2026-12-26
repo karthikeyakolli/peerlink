@@ -186,7 +186,7 @@ class _AudioSleepTimerSheetState extends State<AudioSleepTimerSheet> {
                 ),
                 Switch(
                   value: _fadeVolume,
-                  activeColor: const Color(0xFF2563EB),
+                  activeThumbColor: const Color(0xFF2563EB),
                   onChanged: (val) => setState(() => _fadeVolume = val),
                 ),
               ],

@@ -3,17 +3,23 @@ import 'dart:io';
 /// Platform-specific Windows file and folder selection utility.
 /// Uses native Windows OpenFileDialog / FolderBrowserDialog via PowerShell.
 class WindowsFileDialog {
+  static String _sanitizeDialogTitle(String raw) {
+    // Strip quotes, backticks, $, newlines, and control characters before PowerShell invocation
+    return raw.replaceAll(RegExp(r'[\"\x27`\$\r\n;]'), '').trim();
+  }
+
   static Future<List<String>> pickFiles({String title = 'Select Files to Send'}) async {
     if (!Platform.isWindows) {
       return [];
     }
 
     try {
+      final safeTitle = _sanitizeDialogTitle(title);
       final script = '''
 [System.Reflection.Assembly]::LoadWithPartialName("System.windows.forms") | Out-Null
 \$d = New-Object System.Windows.Forms.OpenFileDialog
 \$d.Multiselect = \$true
-\$d.Title = "$title"
+\$d.Title = "$safeTitle"
 if (\$d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
     \$d.FileNames | ForEach-Object { [Console]::WriteLine(\$_) }
 }
@@ -43,10 +49,11 @@ if (\$d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
     }
 
     try {
+      final safeTitle = _sanitizeDialogTitle(title);
       final script = '''
 [System.Reflection.Assembly]::LoadWithPartialName("System.windows.forms") | Out-Null
 \$d = New-Object System.Windows.Forms.FolderBrowserDialog
-\$d.Description = "$title"
+\$d.Description = "$safeTitle"
 if (\$d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
     [Console]::WriteLine(\$d.SelectedPath)
 }

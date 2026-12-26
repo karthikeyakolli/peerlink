@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import '../platform/platform_capabilities.dart';
 import 'file_staging_service.dart';
 
 class SharedAppInfo {

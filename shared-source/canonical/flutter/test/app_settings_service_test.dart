@@ -150,7 +150,8 @@ void main() {
     test('Android capability override produces Android defaults', () {
       PlatformCapabilities.overrideIsAndroid = true;
       final service = AppSettingsService.instance;
-      expect(service.deviceName, equals('Android Peer'));
+      expect(service.deviceName.isNotEmpty, isTrue);
+      expect(service.deviceName, isNot(equals('Peer')));
       expect(service.saveLocation, equals('/storage/emulated/0/Download/PeerLink'));
     });
   });

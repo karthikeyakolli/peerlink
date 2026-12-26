@@ -772,7 +772,7 @@ class _QrPairingSheetState extends State<QrPairingSheet> {
                     border: Border.all(color: const Color(0xFF003FA3), width: 2.5),
                     boxShadow: [
                       BoxShadow(
-                        color: const Color(0xFF003FA3).withOpacity(0.12),
+                        color: const Color(0xFF003FA3).withValues(alpha: 0.12),
                         blurRadius: 16,
                         spreadRadius: 2,
                       ),

@@ -145,7 +145,17 @@ class PeerLinkApplication : Application() {
         this.recoveryManager = recoveryManager
 
         val stagingRoot = File(filesDir, "staging").apply { mkdirs() }.toPath()
-        val destRoot = File(filesDir, "received").apply { mkdirs() }.toPath()
+        val publicDownloads = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+        val peerLinkDir = File(publicDownloads, "PeerLink")
+        val destRoot = try {
+            if (peerLinkDir.exists() || peerLinkDir.mkdirs()) {
+                peerLinkDir.toPath()
+            } else {
+                File(filesDir, "received").apply { mkdirs() }.toPath()
+            }
+        } catch (_: Throwable) {
+            File(filesDir, "received").apply { mkdirs() }.toPath()
+        }
         recoveryManager.reconcileOnStartup(stagingRoot, destRoot)
 
         val transferEngine = PeerTransferEngine(operationJournal, stagingRoot)
@@ -180,6 +190,13 @@ class PeerLinkApplication : Application() {
             trustStore
         )
         this.nodeFacade = facade
+        try {
+            val realName = android.provider.Settings.Global.getString(
+                contentResolver,
+                android.provider.Settings.Global.DEVICE_NAME
+            )?.takeIf { it.isNotBlank() } ?: Build.MODEL
+            facade.setLocalDisplayName(realName)
+        } catch (_: Throwable) {}
         facade.start()
 
         registerSystemBroadcastReceivers()

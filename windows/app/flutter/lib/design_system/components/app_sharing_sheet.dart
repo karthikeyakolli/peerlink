@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../../core/app_sharing_service.dart';
-import '../colors/peerlink_colors.dart';
 import 'glass_container.dart';
 
 /// Modal bottom sheet for browsing and selecting installed applications to send offline.

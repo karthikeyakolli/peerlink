@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../core/ai_gateway_service.dart';
+import '../../core/app_live_sync_service.dart';
 import '../../core/app_settings_service.dart';
 import '../../core/device_trust_service.dart';
 import '../../core/drop_zone_service.dart';
@@ -31,6 +32,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   StreamSubscription<NodeLifecycleStateEnum>? _androidLifecycleSub;
   StreamSubscription<void>? _settingsSub;
   StreamSubscription<List<QuarantinedItem>>? _quarantineSub;
+  StreamSubscription<void>? _resumeSub;
+  StreamSubscription<int>? _tabSub;
 
   final AppSettingsService _settings = AppSettingsService.instance;
 
@@ -55,6 +58,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _quarantineSub = QuarantineService.instance.quarantinedStream.listen((_) {
       if (mounted) setState(() {});
     });
+
+    _resumeSub = AppLiveSyncService.instance.appResumed.listen((_) {
+      if (!mounted) return;
+      if (_isAndroid) _loadAndroidNodeState();
+      setState(() {});
+    });
+
+    _tabSub = AppLiveSyncService.instance.tabSelected.listen((idx) {
+      if (!mounted || idx != 6) return;
+      if (_isAndroid) _loadAndroidNodeState();
+      setState(() {});
+    });
   }
 
   Future<void> _loadAndroidNodeState() async {
@@ -71,6 +86,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _androidLifecycleSub?.cancel();
     _settingsSub?.cancel();
     _quarantineSub?.cancel();
+    _resumeSub?.cancel();
+    _tabSub?.cancel();
     super.dispose();
   }
 

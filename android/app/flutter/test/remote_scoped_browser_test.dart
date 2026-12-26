@@ -136,7 +136,7 @@ void main() {
   });
 
   group('RemoteScopedBrowserSheet Widget & UX Navigation Tests', () {
-    final testDevice = const PairedDevice(
+    const testDevice = PairedDevice(
       id: 'peer-work-pc',
       name: 'Work Desktop',
       deviceType: 'laptop',
@@ -151,7 +151,7 @@ void main() {
       DeviceTrustService.instance.pairDevice(testDevice);
 
       await tester.pumpWidget(
-        MaterialApp(
+        const MaterialApp(
           home: Scaffold(
             body: RemoteScopedBrowserSheet(device: testDevice),
           ),
@@ -176,7 +176,7 @@ void main() {
       DeviceTrustService.instance.pairDevice(testDevice);
 
       await tester.pumpWidget(
-        MaterialApp(
+        const MaterialApp(
           home: Scaffold(
             body: RemoteScopedBrowserSheet(device: testDevice),
           ),
@@ -208,7 +208,7 @@ void main() {
       DeviceTrustService.instance.pairDevice(testDevice);
 
       await tester.pumpWidget(
-        MaterialApp(
+        const MaterialApp(
           home: Scaffold(
             body: RemoteScopedBrowserSheet(device: testDevice),
           ),
@@ -242,7 +242,7 @@ void main() {
       DeviceTrustService.instance.pairDevice(testDevice);
 
       await tester.pumpWidget(
-        MaterialApp(
+        const MaterialApp(
           home: Scaffold(
             body: RemoteScopedBrowserSheet(device: testDevice),
           ),

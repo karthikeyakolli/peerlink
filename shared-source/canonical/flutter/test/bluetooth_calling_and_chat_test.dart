@@ -99,7 +99,7 @@ void main() {
 
       await tester.pump();
       expect(find.text('Surface Laptop 5'), findsOneWidget);
-      expect(find.text('Waiting for Bluetooth RFCOMM link'), findsOneWidget);
+      expect(find.text('Waiting for BT RFCOMM...'), findsOneWidget);
 
       // Simulate incoming message
       BluetoothService.instance.simulateIncomingPayload(

@@ -4,8 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:peerlink/core/app_settings_service.dart';
 import 'package:peerlink/core/system_media_scanner_service.dart';
 import 'package:peerlink/design_system/components/dedicated_tool_page.dart';
-import 'package:peerlink/features/media/media_hub_flow_view.dart';
-import 'package:peerlink/features/share/share_hub_flow_view.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -22,9 +20,9 @@ void main() {
     musicDir = Directory('${tempDir.path}${Platform.pathSeparator}Music')..createSync();
 
     File('${picturesDir.path}${Platform.pathSeparator}vacation.jpg')
-      ..writeAsBytesSync([255, 216, 255, 224, 0, 16, 74, 70, 73, 70]);
+      .writeAsBytesSync([255, 216, 255, 224, 0, 16, 74, 70, 73, 70]);
     File('${musicDir.path}${Platform.pathSeparator}track01.mp3')
-      ..writeAsBytesSync([73, 68, 51, 3, 0, 0]);
+      .writeAsBytesSync([73, 68, 51, 3, 0, 0]);
   });
 
   tearDown(() {

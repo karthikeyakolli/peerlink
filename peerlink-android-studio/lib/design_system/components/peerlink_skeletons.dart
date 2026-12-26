@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../tokens/peerlink_tokens.dart';
 
@@ -197,21 +196,21 @@ class PeerLinkFileSkeletonList extends StatelessWidget {
             borderRadius: BorderRadius.circular(10),
             border: Border.all(color: const Color(0xFFE2E8F0)),
           ),
-          child: Row(
+          child: const Row(
             children: [
-              const PeerLinkShimmerBox(width: 40, height: 40, borderRadius: 8),
-              const SizedBox(width: 12),
+              PeerLinkShimmerBox(width: 40, height: 40, borderRadius: 8),
+              SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: const [
+                  children: [
                     PeerLinkShimmerBox(width: 160, height: 12, borderRadius: 4),
                     SizedBox(height: 6),
                     PeerLinkShimmerBox(width: 90, height: 9, borderRadius: 4),
                   ],
                 ),
               ),
-              const PeerLinkShimmerBox(width: 24, height: 24, borderRadius: 6),
+              PeerLinkShimmerBox(width: 24, height: 24, borderRadius: 6),
             ],
           ),
         ),
@@ -323,10 +322,10 @@ class _PeerLinkSpaceTransitionOverlayState extends State<PeerLinkSpaceTransition
                   decoration: BoxDecoration(
                     color: const Color(0xFF131522),
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: personality.primaryColor.withOpacity(0.4), width: 1.5),
+                    border: Border.all(color: personality.primaryColor.withValues(alpha: 0.4), width: 1.5),
                     boxShadow: [
                       BoxShadow(
-                        color: personality.primaryColor.withOpacity(0.35),
+                        color: personality.primaryColor.withValues(alpha: 0.35),
                         blurRadius: 36,
                         spreadRadius: 2,
                       ),
@@ -338,9 +337,9 @@ class _PeerLinkSpaceTransitionOverlayState extends State<PeerLinkSpaceTransition
                       Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: personality.primaryColor.withOpacity(0.18),
+                          color: personality.primaryColor.withValues(alpha: 0.18),
                           shape: BoxShape.circle,
-                          border: Border.all(color: personality.primaryColor.withOpacity(0.5)),
+                          border: Border.all(color: personality.primaryColor.withValues(alpha: 0.5)),
                         ),
                         child: Icon(icon, size: 36, color: personality.primaryColor),
                       ),
@@ -481,9 +480,9 @@ class _PeerLinkCinematicIntroState extends State<PeerLinkCinematicIntro> with Ti
                           shape: BoxShape.circle,
                           gradient: RadialGradient(
                             colors: [
-                              const Color(0xFF3B82F6).withOpacity(0.22 * glow),
-                              const Color(0xFF8B5CF6).withOpacity(0.18 * glow),
-                              const Color(0xFF10B981).withOpacity(0.12 * glow),
+                              const Color(0xFF3B82F6).withValues(alpha: 0.22 * glow),
+                              const Color(0xFF8B5CF6).withValues(alpha: 0.18 * glow),
+                              const Color(0xFF10B981).withValues(alpha: 0.12 * glow),
                               Colors.transparent,
                             ],
                             stops: const [0.0, 0.35, 0.65, 1.0],
@@ -516,7 +515,7 @@ class _PeerLinkCinematicIntroState extends State<PeerLinkCinematicIntro> with Ti
                             ),
                             boxShadow: [
                               BoxShadow(
-                                color: const Color(0xFF6366F1).withOpacity(0.55 * glow),
+                                color: const Color(0xFF6366F1).withValues(alpha: 0.55 * glow),
                                 blurRadius: 28,
                                 spreadRadius: 4,
                               ),
@@ -536,7 +535,7 @@ class _PeerLinkCinematicIntroState extends State<PeerLinkCinematicIntro> with Ti
                             letterSpacing: spacing,
                             shadows: [
                               Shadow(
-                                color: const Color(0xFF38BDF8).withOpacity(0.8),
+                                color: const Color(0xFF38BDF8).withValues(alpha: 0.8),
                                 blurRadius: 20,
                               ),
                             ],
@@ -565,7 +564,7 @@ class _PeerLinkCinematicIntroState extends State<PeerLinkCinematicIntro> with Ti
                       opacity: 0.5,
                       child: Text(
                         'Tap anywhere to skip',
-                        style: TextStyle(color: Colors.white.withOpacity(0.6), fontSize: 11),
+                        style: TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 11),
                       ),
                     ),
                   ),

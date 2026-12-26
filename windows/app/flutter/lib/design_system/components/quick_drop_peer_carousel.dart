@@ -1,11 +1,8 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import '../../core/device_trust_service.dart';
 import '../../core/file_staging_service.dart';
 import '../../platform/android_node_bridge.dart';
 import '../../platform/platform_capabilities.dart';
-import '../colors/peerlink_colors.dart';
-import 'glass_container.dart';
 
 /// Represents a peer entry in the Quick-Drop Proximity Carousel.
 class QuickDropPeerItem {
@@ -344,12 +341,12 @@ class QuickDropPeerCarousel extends StatelessWidget {
             child: const Icon(Icons.wifi_tethering_rounded, color: Color(0xFF2563EB), size: 18),
           ),
           const SizedBox(width: 10),
-          Expanded(
+          const Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Text(
+                Text(
                   'Scanning nearby Wi-Fi...',
                   style: TextStyle(
                     fontWeight: FontWeight.w600,
@@ -359,7 +356,7 @@ class QuickDropPeerCarousel extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-                const Text(
+                Text(
                   'Ensure devices are on same Wi-Fi.',
                   style: TextStyle(
                     fontSize: 10,

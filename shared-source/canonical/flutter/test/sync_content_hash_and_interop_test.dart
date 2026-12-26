@@ -118,7 +118,7 @@ void main() {
       expect(File('${tempVault.path}/hack.txt').existsSync(), isFalse);
 
       // 2. Authorized upload with path traversal attempt MUST land safely inside Vault
-      final payload = 'Hello from Windows PC over Wi-Fi!';
+      const payload = 'Hello from Windows PC over Wi-Fi!';
       final okReq = await client.postUrl(
         Uri.parse('http://127.0.0.1:${state.port}/upload?token=${state.token}&name=../../windows_note.txt'),
       );

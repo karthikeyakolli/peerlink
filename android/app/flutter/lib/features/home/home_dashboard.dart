@@ -1,12 +1,11 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../core/app_live_sync_service.dart';
 import '../../core/received_files_service.dart';
 import '../../core/node_ipc_client.dart';
 import '../../core/device_trust_service.dart';
-import '../../core/operation_journal_service.dart';
 import '../../design_system/components/resource_origin_badge.dart';
 import '../../design_system/components/contextual_share_sheet.dart';
 import '../../design_system/components/peerlink_logo_mark.dart';
@@ -14,23 +13,19 @@ import '../../design_system/components/send_receive_hero.dart';
 import '../share/peerlink_send_select_view.dart';
 import '../../design_system/components/qr_pairing_sheet.dart';
 import '../../design_system/components/file_preview_thumbnail.dart';
-import '../../design_system/components/media_preview_modal.dart';
-import '../../design_system/components/hardware_access_card.dart';
 import '../../core/file_open_dispatcher.dart';
 import '../../platform/platform_capabilities.dart';
 import '../../platform/android_node_bridge.dart';
-import '../media/media_hub_flow_view.dart';
 import '../../design_system/components/web_beam_modal.dart';
 import '../../design_system/components/peer_room_sheet.dart';
 import '../share/peerlink_receive_radar_view.dart';
 import '../../core/app_constants.dart';
 import '../../core/app_settings_service.dart';
-import '../../core/bluetooth_service.dart';
 import '../../core/permission_preflight.dart';
-import '../../design_system/components/bluetooth_share_modal.dart';
 import '../../design_system/components/bluetooth_chat_sheet.dart';
 import '../../design_system/components/bluetooth_calling_modal.dart';
 import '../../design_system/components/bluetooth_device_picker_sheet.dart';
+import '../mesh/unified_chat_hub_screen.dart';
 
 /// Primary Home Dashboard Screen for PeerLink Unified File Workspace.
 /// Focuses strictly on media and documents obtained from PeerLink transfers.
@@ -47,7 +42,9 @@ class HomeDashboardScreen extends StatefulWidget {
 class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
   final ReceivedFilesService _vaultService = ReceivedFilesService.instance;
   StreamSubscription? _vaultSubscription;
-  bool _browseInternalStorage = false;
+  StreamSubscription<void>? _resumeSub;
+  StreamSubscription<int>? _tabSub;
+  final bool _browseInternalStorage = false;
   List<ReceivedFileItem> _recentFiles = [];
   StorageBreakdown? _storageBreakdown;
   bool _isLoading = true;
@@ -62,11 +59,19 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
     _vaultSubscription = _vaultService.changes.listen((_) {
       if (mounted) _loadDashboardData();
     });
+    _resumeSub = AppLiveSyncService.instance.appResumed.listen((_) {
+      if (mounted) _checkStorageAndLoad();
+    });
+    _tabSub = AppLiveSyncService.instance.tabSelected.listen((idx) {
+      if (mounted && idx == 0) _checkStorageAndLoad();
+    });
   }
 
   @override
   void dispose() {
     _vaultSubscription?.cancel();
+    _resumeSub?.cancel();
+    _tabSub?.cancel();
     super.dispose();
   }
 
@@ -194,6 +199,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                                 ),
                                 child: const Text(
                                   'v${AppConstants.appVersion}',
+                                  maxLines: 1,
                                   style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: Color(0xFF18478F)),
                                 ),
                               ),
@@ -201,7 +207,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                           ),
                         ),
                       ),
-                      const Spacer(),
+                      const SizedBox(width: 4),
                       IconButton(
                         key: const Key('appbar_contextual_share_button'),
                         icon: const Icon(Icons.share_rounded, size: 18, color: Color(0xFF55647A)),
@@ -375,10 +381,10 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
             ),
           ),
           const SizedBox(width: 10),
-          Expanded(
+          const Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: const [
+              children: [
                 Text(
                   'Unified Vault',
                   key: Key('vault_storage_scope_vault'),
@@ -398,25 +404,31 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
             ),
           ),
           // Direct access to all device & received files
-          TextButton.icon(
-            key: const Key('home_browse_all_files_button'),
-            onPressed: () => PeerLinkSendSelectView.open(context),
-            icon: const Icon(Icons.folder_open_rounded, size: 16, color: Color(0xFF2B66BD)),
-            label: const Text(
-              'Browse files',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: Color(0xFF2B66BD),
+          Flexible(
+            child: TextButton.icon(
+              key: const Key('home_browse_all_files_button'),
+              onPressed: () => PeerLinkSendSelectView.open(context),
+              icon: const Icon(Icons.folder_open_rounded, size: 16, color: Color(0xFF2B66BD)),
+              label: const FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  'Browse files',
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF2B66BD),
+                  ),
+                ),
               ),
-            ),
-            style: TextButton.styleFrom(
-              backgroundColor: const Color(0xFFECF2FC),
-              shape: const StadiumBorder(),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              minimumSize: const Size(0, 34),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              visualDensity: VisualDensity.compact,
+              style: TextButton.styleFrom(
+                backgroundColor: const Color(0xFFECF2FC),
+                shape: const StadiumBorder(),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                minimumSize: const Size(0, 34),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: VisualDensity.compact,
+              ),
             ),
           ),
           // Offstage device scope key for test compatibility without exposing broad device file manager
@@ -439,7 +451,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
   Widget _buildStorageMeterCard() {
     final breakdown = _storageBreakdown;
     final totalUsed = breakdown?.totalManagedBytes ?? 0;
-    final totalCapacity = 256 * 1024 * 1024 * 1024; // 256 GB reference
+    const totalCapacity = 256 * 1024 * 1024 * 1024; // 256 GB reference
     final pct = (totalUsed / totalCapacity).clamp(0.01, 1.0);
 
     return Container(
@@ -590,48 +602,10 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
           ),
           const Divider(height: 1, thickness: 1, color: Color(0xFFE5EAF1)),
           _buildDivisionRow(
-            icon: Icons.bluetooth_rounded,
-            title: 'Offline Bluetooth & QR',
-            subtitle: 'BT share, chat, call & QR',
-            onTap: () => _showChannelDivisionSheet(
-              title: 'Offline Bluetooth & QR',
-              items: [
-                _DivisionSheetAction(
-                  icon: Icons.qr_code_scanner_rounded,
-                  title: 'Scan QR',
-                  subtitle: 'Pair or receive using camera scanner',
-                  onTap: () => _openQrScanner(context),
-                ),
-                _DivisionSheetAction(
-                  icon: Icons.radar_rounded,
-                  title: 'Nearby Radar',
-                  subtitle: 'View and trust discovered devices',
-                  onTap: () => widget.onNavigate?.call(2),
-                ),
-                _DivisionSheetAction(
-                  icon: Icons.bluetooth_searching_rounded,
-                  title: 'BT Share',
-                  subtitle: 'Send small files over Bluetooth',
-                  onTap: () async {
-                    if (await PermissionPreflight.ensureForBluetoothChat(context) && context.mounted) {
-                      BluetoothShareModal.show(context);
-                    }
-                  },
-                ),
-                _DivisionSheetAction(
-                  icon: Icons.chat_bubble_outline_rounded,
-                  title: 'BT Chat',
-                  subtitle: 'Offline peer-to-peer text messages',
-                  onTap: () => _openBluetoothChatPicker(context),
-                ),
-                _DivisionSheetAction(
-                  icon: Icons.phone_in_talk_rounded,
-                  title: 'BT Call',
-                  subtitle: 'Offline local voice intercom',
-                  onTap: () => _openBluetoothCallPicker(context),
-                ),
-              ],
-            ),
+            icon: Icons.chat_bubble_outline_rounded,
+            title: 'Chats, Calls & Mesh',
+            subtitle: 'Phones & laptops · Chat & Call',
+            onTap: () => UnifiedChatHubScreen.open(context),
           ),
         ],
       ),
@@ -869,9 +843,9 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: const Color(0xFFE2E8F0)),
                 ),
-                child: Column(
+                child: const Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: const [
+                  children: [
                     Text(
                       'How to connect:',
                       style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
@@ -986,9 +960,9 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: const Color(0xFFE2E8F0)),
                 ),
-                child: Column(
+                child: const Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: const [
+                  children: [
                     Text(
                       'No app needed on receiver device!',
                       style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
@@ -1369,14 +1343,14 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
           borderRadius: BorderRadius.circular(10),
           border: Border.all(color: const Color(0xFFBFDBFE)),
         ),
-        child: Row(
+        child: const Row(
           children: [
-            const Icon(Icons.bolt_rounded, size: 20, color: Color(0xFF2563EB)),
-            const SizedBox(width: 10),
+            Icon(Icons.bolt_rounded, size: 20, color: Color(0xFF2563EB)),
+            SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: const [
+                children: [
                   Text(
                     'P2P Transfer Engine: 42.4 MB/s',
                     style: TextStyle(
@@ -1393,7 +1367,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                 ],
               ),
             ),
-            const Icon(Icons.chevron_right_rounded, size: 18, color: Color(0xFF2563EB)),
+            Icon(Icons.chevron_right_rounded, size: 18, color: Color(0xFF2563EB)),
           ],
         ),
       ),
@@ -1676,7 +1650,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
       width: 32,
       height: 32,
       decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
+        color: color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(6),
       ),
       child: Center(child: Icon(icon, size: 16, color: color)),

@@ -19,7 +19,6 @@ import 'audio_waveform_visualizer.dart';
 import 'apk_inspector_sheet.dart';
 import 'expiring_beam_link_sheet.dart';
 import 'video_trimmer_sheet.dart';
-import 'floating_video_pip_overlay.dart';
 import 'subtitle_sync_sheet.dart';
 import 'virus_scanner_sheet.dart';
 import '../../core/media/playback_backend.dart';

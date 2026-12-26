@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/media/media_source_models.dart';
 import '../../core/media/media_library_service.dart';
-import '../../core/models/file_item.dart';
 import '../../design_system/components/contextual_share_sheet.dart';
 
 /// Professional Full-Screen Image Viewer inspired by Aves and Immich.

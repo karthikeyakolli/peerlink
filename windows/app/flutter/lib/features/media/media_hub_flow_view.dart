@@ -9,23 +9,17 @@ import '../../core/models/file_item.dart';
 import '../../core/media/media_source_models.dart';
 import '../../core/media/media_library_service.dart';
 import '../../core/media/playback_backend.dart';
-import '../../design_system/tokens/peerlink_tokens.dart';
 import '../../design_system/components/peerlink_controls.dart';
 import '../../design_system/components/peerlink_skeletons.dart';
 import 'professional_image_viewer.dart';
 import 'video_theater_player.dart';
 import '../../core/file_open_dispatcher.dart';
-import '../../design_system/components/media_preview_modal.dart';
-import '../../design_system/components/floating_audio_mini_player.dart';
 import '../../design_system/components/dedicated_tool_page.dart';
-import '../../design_system/components/video_trimmer_sheet.dart';
-import '../../design_system/components/subtitle_sync_sheet.dart';
 import '../../design_system/components/audio_sleep_timer_sheet.dart';
 import '../../design_system/components/audio_equalizer_sheet.dart';
 import '../../design_system/components/similar_photo_grouper_sheet.dart';
 import '../../design_system/components/torrent_downloader_sheet.dart';
 import '../../design_system/components/virus_scanner_sheet.dart';
-import '../../design_system/components/contextual_share_sheet.dart';
 import '../../platform/windows_file_dialog.dart';
 import '../../core/file_staging_service.dart';
 
@@ -916,7 +910,7 @@ class _MediaHubFlowViewState extends State<MediaHubFlowView> {
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(16),
                 boxShadow: [
-                  BoxShadow(color: Colors.black.withOpacity(0.12), blurRadius: 16, offset: const Offset(0, 4)),
+                  BoxShadow(color: Colors.black.withValues(alpha: 0.12), blurRadius: 16, offset: const Offset(0, 4)),
                 ],
                 border: Border.all(color: const Color(0xFFE2E8F0)),
               ),
@@ -975,7 +969,7 @@ class _MediaHubFlowViewState extends State<MediaHubFlowView> {
               Container(
                 padding: const EdgeInsets.all(5),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF7C3AED).withOpacity(0.12),
+                  color: const Color(0xFF7C3AED).withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: const Icon(Icons.history_rounded, size: 16, color: Color(0xFF7C3AED)),
@@ -1074,8 +1068,8 @@ class _MediaHubFlowViewState extends State<MediaHubFlowView> {
                                     padding: const EdgeInsets.all(7),
                                     decoration: BoxDecoration(
                                       shape: BoxShape.circle,
-                                      color: Colors.black.withOpacity(0.55),
-                                      border: Border.all(color: const Color(0xFF38BDF8).withOpacity(0.4)),
+                                      color: Colors.black.withValues(alpha: 0.55),
+                                      border: Border.all(color: const Color(0xFF38BDF8).withValues(alpha: 0.4)),
                                     ),
                                     child: const Icon(
                                       Icons.play_arrow_rounded,
@@ -1100,7 +1094,7 @@ class _MediaHubFlowViewState extends State<MediaHubFlowView> {
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
                         decoration: BoxDecoration(
-                          color: Colors.black.withOpacity(0.75),
+                          color: Colors.black.withValues(alpha: 0.75),
                           borderRadius: BorderRadius.circular(3),
                         ),
                         child: Text(
@@ -1212,8 +1206,8 @@ class _MediaHubFlowViewState extends State<MediaHubFlowView> {
                                     padding: const EdgeInsets.all(10),
                                     decoration: BoxDecoration(
                                       shape: BoxShape.circle,
-                                      color: Colors.black.withOpacity(0.5),
-                                      border: Border.all(color: const Color(0xFF38BDF8).withOpacity(0.4)),
+                                      color: Colors.black.withValues(alpha: 0.5),
+                                      border: Border.all(color: const Color(0xFF38BDF8).withValues(alpha: 0.4)),
                                     ),
                                     child: const Icon(
                                       Icons.play_arrow_rounded,
@@ -1242,7 +1236,7 @@ class _MediaHubFlowViewState extends State<MediaHubFlowView> {
                         height: 22,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: isSelected ? const Color(0xFF2563EB) : Colors.black.withOpacity(0.4),
+                          color: isSelected ? const Color(0xFF2563EB) : Colors.black.withValues(alpha: 0.4),
                           border: Border.all(color: Colors.white, width: 2),
                         ),
                         child: isSelected
@@ -1259,7 +1253,7 @@ class _MediaHubFlowViewState extends State<MediaHubFlowView> {
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                         decoration: BoxDecoration(
-                          color: Colors.black.withOpacity(0.75),
+                          color: Colors.black.withValues(alpha: 0.75),
                           borderRadius: BorderRadius.circular(4),
                         ),
                         child: Row(

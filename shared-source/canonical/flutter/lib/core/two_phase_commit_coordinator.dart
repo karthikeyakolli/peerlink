@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'operation_journal_service.dart';
 
 enum TwoPhaseCommitState {
   initial,
@@ -117,7 +116,7 @@ class TwoPhaseCommitCoordinator {
     }
 
     if (tx.state == TwoPhaseCommitState.committed) {
-      return ReconcileResult(
+      return const ReconcileResult(
         isSuccess: true,
         finalState: TwoPhaseCommitState.committed,
         message: 'Reconciliation verified: payload is already committed at target destination.',
@@ -128,7 +127,7 @@ class TwoPhaseCommitCoordinator {
       // Safe to finalize commit because staging was verified before disconnect
       tx.state = TwoPhaseCommitState.committed;
       tx.updatedAt = DateTime.now();
-      return ReconcileResult(
+      return const ReconcileResult(
         isSuccess: true,
         finalState: TwoPhaseCommitState.committed,
         message: 'Reconciliation success: Verified PREPARED state; atomic commit finalized safely.',
@@ -138,7 +137,7 @@ class TwoPhaseCommitCoordinator {
     // Never reached prepared -> must abort to avoid indeterminate state
     tx.state = TwoPhaseCommitState.aborted;
     tx.updatedAt = DateTime.now();
-    return ReconcileResult(
+    return const ReconcileResult(
       isSuccess: false,
       finalState: TwoPhaseCommitState.aborted,
       message: 'Reconciliation aborted: Preconditions incomplete before severance. Duplicate commit avoided.',

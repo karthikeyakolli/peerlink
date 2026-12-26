@@ -73,6 +73,8 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
   StreamSubscription<Map<dynamic, dynamic>>? _nodeEventSub;
   JournalOperation? _activeOp;
   int _progressPercent = 0;
+  DateTime? _transferStartTime;
+  double _speedMbPerSec = 0.0;
 
   // Baseline peers fixture only active in automated widget test environment
   static final List<RadarPeerInfo> _mockPeers = Platform.environment['FLUTTER_TEST'] == 'true'
@@ -126,12 +128,20 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
         final done = (event['transferredBytes'] as num?)?.toInt() ?? 0;
         final total = (event['totalBytes'] as num?)?.toInt() ?? 0;
         OperationJournalService.instance.updateProgress(txId!, done, total);
+        final started = _transferStartTime ?? DateTime.now();
+        final elapsedSec = DateTime.now().difference(started).inMilliseconds / 1000.0;
+        final instSpeed = elapsedSec > 0.2 ? (done / (1024 * 1024)) / elapsedSec : 0.0;
+        final smoothed = _speedMbPerSec > 0 ? (_speedMbPerSec * 0.7 + instSpeed * 0.3) : instSpeed;
+        final remainMb = total > done ? (total - done) / (1024 * 1024) : 0.0;
+        final etaSec = smoothed > 0.05 ? (remainMb / smoothed).ceil() : 0;
+        final etaStr = etaSec > 0 ? ' · ETA ${etaSec}s' : '';
         setState(() {
           _progressPercent = pct.clamp(0, 100);
+          _speedMbPerSec = smoothed;
           _isSending = true;
           _sendFailed = false;
           _statusMessage = total > 0
-              ? 'Sending to ${_activePeerName ?? 'peer'} · $pct% (${(done / (1024 * 1024)).toStringAsFixed(1)}/${(total / (1024 * 1024)).toStringAsFixed(1)} MB)'
+              ? 'Sending · $pct% · ${smoothed.toStringAsFixed(1)} MB/s$etaStr'
               : 'Sending to ${_activePeerName ?? 'peer'} · $pct%';
         });
       } else if (type == 'transferCompleted') {
@@ -218,6 +228,8 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
       _isSending = true;
       _sendFailed = false;
       _progressPercent = 0;
+      _speedMbPerSec = 0.0;
+      _transferStartTime = DateTime.now();
       _activePeerName = peer.name;
       _activeOp = null;
       _statusMessage = 'Connecting to ${peer.name}...';
@@ -540,7 +552,7 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
                       shape: BoxShape.circle,
                       boxShadow: [
                         BoxShadow(
-                          color: colorPrimary.withOpacity(0.25),
+                          color: colorPrimary.withValues(alpha: 0.25),
                           blurRadius: 16,
                           spreadRadius: 4,
                         ),
@@ -559,13 +571,13 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                       decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.9),
+                        color: Colors.white.withValues(alpha: 0.9),
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(color: colorOutlineVariant),
                       ),
-                      child: Row(
+                      child: const Row(
                         mainAxisSize: MainAxisSize.min,
-                        children: const [
+                        children: [
                           SizedBox(
                             width: 10,
                             height: 10,
@@ -1040,7 +1052,7 @@ class _RadarWavePainter extends CustomPainter {
       final opacity = (1.0 - currentProgress).clamp(0.0, 1.0);
 
       final paint = Paint()
-        ..color = color.withOpacity(opacity * 0.35)
+        ..color = color.withValues(alpha: opacity * 0.35)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2.0;
 

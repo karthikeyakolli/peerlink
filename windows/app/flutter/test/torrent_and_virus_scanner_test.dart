@@ -7,8 +7,6 @@ import 'package:peerlink/core/services/virus_scanner_service.dart';
 import 'package:peerlink/core/services/torrent_download_service.dart';
 import 'package:peerlink/design_system/components/torrent_downloader_sheet.dart';
 import 'package:peerlink/design_system/components/virus_scanner_sheet.dart';
-import 'package:peerlink/design_system/components/media_preview_modal.dart';
-import 'package:peerlink/core/received_files_service.dart';
 import 'package:peerlink/features/media/media_hub_flow_view.dart';
 
 void main() {

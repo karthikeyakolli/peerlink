@@ -95,6 +95,10 @@ class AndroidNsdAdapter(private val context: Context) : NsdDiscoveryAdapter(true
 
                         override fun onServiceResolved(serviceInfo: NsdServiceInfo) {
                             val host: InetAddress = serviceInfo.host
+                            val hostAddr = host.hostAddress ?: return
+                            if (host.isLoopbackAddress || isLocalDeviceAddress(hostAddr)) {
+                                return
+                            }
                             val port: Int = serviceInfo.port
                             val peerIdAttr = serviceInfo.attributes["peerId"]?.let { String(it) }
                                 ?: serviceInfo.serviceName
@@ -104,7 +108,7 @@ class AndroidNsdAdapter(private val context: Context) : NsdDiscoveryAdapter(true
                             notifyPeerDiscovered(
                                 PeerId.newBuilder().setValue(peerIdAttr).build(),
                                 nameAttr,
-                                host.hostAddress ?: "127.0.0.1",
+                                hostAddr,
                                 port,
                                 listOf("QUIC", "TCP_TLS")
                             )
@@ -153,5 +157,24 @@ class AndroidNsdAdapter(private val context: Context) : NsdDiscoveryAdapter(true
             Thread.currentThread().interrupt()
         }
         lastCallback?.let { startDiscovery(it) }
+    }
+
+    private fun isLocalDeviceAddress(address: String): Boolean {
+        return try {
+            val interfaces = java.net.NetworkInterface.getNetworkInterfaces() ?: return false
+            while (interfaces.hasMoreElements()) {
+                val iface = interfaces.nextElement()
+                val addrs = iface.inetAddresses
+                while (addrs.hasMoreElements()) {
+                    val addr = addrs.nextElement()
+                    if (addr.hostAddress == address) {
+                        return true
+                    }
+                }
+            }
+            false
+        } catch (_: Throwable) {
+            false
+        }
     }
 }

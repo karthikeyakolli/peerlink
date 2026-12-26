@@ -462,9 +462,9 @@ class SimulatedPlaybackBackend implements MediaPlaybackBackend {
 
   Duration _position = Duration.zero;
   Duration _duration = const Duration(minutes: 2);
-  Duration _buffer = const Duration(minutes: 2);
+  final Duration _buffer = const Duration(minutes: 2);
   bool _isPlaying = false;
-  bool _isBuffering = false;
+  final bool _isBuffering = false;
   bool _isCompleted = false;
   double _volume = 1.0;
   double _rate = 1.0;

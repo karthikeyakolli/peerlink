@@ -104,9 +104,9 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: PeerLinkTheme.lightTheme,
-          home: Scaffold(
+          home: const Scaffold(
             body: WebBeamModal(
-              initialPaths: const [],
+              initialPaths: [],
             ),
           ),
         ),

@@ -44,7 +44,12 @@ class WebDavServerService {
     _password = password;
 
     try {
-      _server = await HttpServer.bind(InternetAddress.anyIPv4, port);
+      try {
+        _server = await HttpServer.bind(InternetAddress.anyIPv4, port);
+      } catch (_) {
+        if (port == 0) rethrow;
+        _server = await HttpServer.bind(InternetAddress.anyIPv4, 0);
+      }
       _server!.listen(_handleHttpRequest);
 
       return WebDavStartResult(

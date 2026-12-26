@@ -638,7 +638,7 @@ class WebBeamServerService {
     buffer.writeln('<body>');
     buffer.writeln('<div class="wrap">');
     buffer.writeln('<div class="hdr">');
-    buffer.writeln('  <div class="badge"><div class="dot"></div>PeerLink Web Beam Portal 2.0' + (_state.burnAfterDownload ? ' • Burn After Download' : '') + '</div>');
+    buffer.writeln('  <div class="badge"><div class="dot"></div>PeerLink Web Beam Portal 2.0${_state.burnAfterDownload ? ' • Burn After Download' : ''}</div>');
     buffer.writeln('  <h1>Zero-Install Local File Sharing</h1>');
     buffer.writeln('  <p class="sub">High-speed direct Wi-Fi file transfer &amp; streaming between your browser and PeerLink device.</p>');
     buffer.writeln('  <div id="deviceBadge" class="device-pill">Detecting device...</div>');
@@ -720,7 +720,7 @@ class WebBeamServerService {
     buffer.writeln('    <div class="fname" style="margin-bottom:12px;font-size:16px;">Connection &amp; Privacy Details</div>');
     buffer.writeln('    <div class="info-row"><span class="info-label">Host LAN IP</span><span class="info-val">$escapedHostIp</span></div>');
     buffer.writeln('    <div class="info-row"><span class="info-label">Web Portal Port</span><span class="info-val">${_state.port}</span></div>');
-    buffer.writeln('    <div class="info-row"><span class="info-label">Security Token</span><span class="info-val">${_state.token.length >= 8 ? _state.token.substring(0, 8) + '...' : 'Protected'}</span></div>');
+    buffer.writeln('    <div class="info-row"><span class="info-label">Security Token</span><span class="info-val">${_state.token.length >= 8 ? '${_state.token.substring(0, 8)}...' : 'Protected'}</span></div>');
     buffer.writeln('    <div class="info-row"><span class="info-label">Encryption</span><span class="info-val">128-bit Token Guard</span></div>');
     buffer.writeln('    <div class="info-row"><span class="info-label">Cloud Storage</span><span class="info-val" style="color:var(--success);">0% (Zero Cloud)</span></div>');
     buffer.writeln('    <div class="info-row"><span class="info-label">Rule 5 Guarantee</span><span class="info-val" style="color:var(--success);">Strict Local Storage Only</span></div>');

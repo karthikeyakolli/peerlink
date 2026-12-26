@@ -1,6 +1,5 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
-import 'models/file_item.dart';
 import 'received_files_service.dart';
 
 enum DeviceMediaFilter {

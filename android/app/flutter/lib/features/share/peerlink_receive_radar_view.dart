@@ -57,6 +57,8 @@ class _PeerLinkReceiveRadarViewState extends State<PeerLinkReceiveRadarView>
   String _localDeviceName = '';
   String? _lastReceivedLabel;
   int _liveRxPercent = 0;
+  DateTime? _rxStartTime;
+  double _rxSpeedMbPerSec = 0.0;
   bool _isReceivingNow = false;
   bool _lastRxSuccess = false;
 
@@ -76,13 +78,21 @@ class _PeerLinkReceiveRadarViewState extends State<PeerLinkReceiveRadarView>
             _isReceivingNow = true;
             _lastRxSuccess = false;
             _liveRxPercent = 0;
+            _rxSpeedMbPerSec = 0.0;
+            _rxStartTime = DateTime.now();
             _lastReceivedLabel = event['fileName']?.toString() ?? 'Incoming file';
           });
         } else if (type == 'transferProgress') {
           final pct = (event['percent'] as num?)?.toInt() ?? 0;
+          final done = (event['transferredBytes'] as num?)?.toInt() ?? 0;
+          final started = _rxStartTime ?? DateTime.now();
+          final elapsedSec = DateTime.now().difference(started).inMilliseconds / 1000.0;
+          final instSpeed = elapsedSec > 0.2 ? (done / (1024 * 1024)) / elapsedSec : 0.0;
+          final smoothed = _rxSpeedMbPerSec > 0 ? (_rxSpeedMbPerSec * 0.7 + instSpeed * 0.3) : instSpeed;
           setState(() {
             _isReceivingNow = true;
             _liveRxPercent = pct.clamp(0, 100);
+            _rxSpeedMbPerSec = smoothed;
           });
         } else if (type == 'transferCompleted') {
           final ok = event['success'] == true;
@@ -209,10 +219,10 @@ class _PeerLinkReceiveRadarViewState extends State<PeerLinkReceiveRadarView>
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Expanded(
+                  const Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      children: const [
+                      children: [
                         Text(
                           'Receive Files',
                           key: Key('receive_radar_title'),
@@ -337,7 +347,7 @@ class _PeerLinkReceiveRadarViewState extends State<PeerLinkReceiveRadarView>
                         Expanded(
                           child: Text(
                             _isReceivingNow
-                                ? 'Receiving ${_lastReceivedLabel ?? 'file'} · $_liveRxPercent%'
+                                ? 'Receiving ${_lastReceivedLabel ?? 'file'} · $_liveRxPercent%${_rxSpeedMbPerSec > 0.05 ? ' · ${_rxSpeedMbPerSec.toStringAsFixed(1)} MB/s' : ''}'
                                 : (_lastRxSuccess
                                     ? 'Received: ${_lastReceivedLabel ?? 'File saved to Downloads/PeerLink'}'
                                     : (_activeTransfers.isNotEmpty
@@ -440,9 +450,9 @@ class _PeerLinkReceiveRadarViewState extends State<PeerLinkReceiveRadarView>
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.08),
+        color: color.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: color.withOpacity(0.25)),
+        border: Border.all(color: color.withValues(alpha: 0.25)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

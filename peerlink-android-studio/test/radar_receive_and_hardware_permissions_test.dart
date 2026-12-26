@@ -81,7 +81,7 @@ void main() {
       // Prominent Scan QR button under radar
       final scanQrButton = find.byKey(const Key('radar_scan_qr_button'));
       expect(scanQrButton, findsOneWidget);
-      expect(find.text('Scan Sender QR Code to Pair & Receive'), findsOneWidget);
+      expect(find.text('Scan Sender QR'), findsOneWidget);
 
       // Secondary action options under radar
       final showMyQrButton = find.byKey(const Key('radar_show_my_qr_button'));
@@ -135,7 +135,7 @@ void main() {
 
       // Scan Sender QR button under radar is present
       expect(find.byKey(const Key('radar_scan_qr_button')), findsOneWidget);
-      expect(find.text('Scan Sender QR Code to Pair & Receive'), findsOneWidget);
+      expect(find.text('Scan Sender QR'), findsOneWidget);
     });
 
     testWidgets('HardwareAccessStatusBadge renders Verified, Requesting, and Action Required correctly',
@@ -312,7 +312,7 @@ void main() {
     testWidgets('QrPairingSheet scanner tab surfaces camera hardware verified status badge',
         (tester) async {
       await tester.pumpWidget(
-        MaterialApp(
+        const MaterialApp(
           home: Scaffold(
             body: SizedBox(
               width: 500,

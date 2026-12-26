@@ -55,7 +55,7 @@ void main() {
 
     test('stageAppForSending stages apk path in FileStagingService', () {
       FileStagingService.instance.clear();
-      final targetApp = const SharedAppInfo(
+      const targetApp = SharedAppInfo(
         packageName: 'com.example.test',
         appName: 'Test App',
         versionName: '1.0',

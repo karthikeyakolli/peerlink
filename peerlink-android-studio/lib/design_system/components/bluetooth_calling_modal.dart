@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import '../../core/bluetooth_voice_call_service.dart';
+import '../../features/share/peerlink_send_select_view.dart';
 
 /// Offline Bluetooth Classic (RFCOMM) Voice Intercom Call Modal.
 /// Styled in the unified PeerLink Stitch Light-Only design system.
@@ -9,12 +10,16 @@ class BluetoothCallingModal extends StatefulWidget {
   final String peerId;
   final String peerName;
   final bool isIncoming;
+  final CallTransportPreference preferredTransport;
+  final String? peerIp;
 
   const BluetoothCallingModal({
     super.key,
     required this.peerId,
     required this.peerName,
     this.isIncoming = false,
+    this.preferredTransport = CallTransportPreference.auto,
+    this.peerIp,
   });
 
   static Future<void> show(
@@ -22,6 +27,8 @@ class BluetoothCallingModal extends StatefulWidget {
     required String peerId,
     required String peerName,
     bool isIncoming = false,
+    CallTransportPreference preferredTransport = CallTransportPreference.auto,
+    String? peerIp,
   }) {
     return showModalBottomSheet(
       context: context,
@@ -31,6 +38,8 @@ class BluetoothCallingModal extends StatefulWidget {
         peerId: peerId,
         peerName: peerName,
         isIncoming: isIncoming,
+        preferredTransport: preferredTransport,
+        peerIp: peerIp,
       ),
     );
   }
@@ -44,6 +53,7 @@ class _BluetoothCallingModalState extends State<BluetoothCallingModal>
   final BluetoothVoiceCallService _callService = BluetoothVoiceCallService.instance;
   late final AnimationController _pulseController;
   Timer? _autoCloseTimer;
+  bool _showDiagnostics = false;
 
   @override
   void initState() {
@@ -54,14 +64,18 @@ class _BluetoothCallingModalState extends State<BluetoothCallingModal>
     )..repeat(reverse: true);
 
     if (widget.isIncoming) {
-      _callService.handleIncomingCall(
-        fromPeerId: widget.peerId,
-        fromPeerName: widget.peerName,
-      );
+      if (_callService.state == BluetoothCallState.idle) {
+        _callService.handleIncomingCall(
+          fromPeerId: widget.peerId,
+          fromPeerName: widget.peerName,
+        );
+      }
     } else {
       _callService.startCall(
         targetPeerId: widget.peerId,
         targetPeerName: widget.peerName,
+        peerIp: widget.peerIp,
+        preferredTransport: widget.preferredTransport,
       );
     }
   }
@@ -109,7 +123,9 @@ class _BluetoothCallingModalState extends State<BluetoothCallingModal>
                     : (isEnded ? 'Call ended' : 'Connecting via Bluetooth RFCOMM...')));
 
         return Container(
-          height: MediaQuery.of(context).size.height * 0.72,
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(context).size.height * 0.85,
+          ),
           decoration: const BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
@@ -117,11 +133,13 @@ class _BluetoothCallingModalState extends State<BluetoothCallingModal>
               top: BorderSide(color: Color(0xFFE5EAF1), width: 1.0),
             ),
           ),
-          padding: const EdgeInsets.fromLTRB(24, 14, 24, 32),
+          padding: const EdgeInsets.fromLTRB(24, 14, 24, 24),
           child: SafeArea(
             top: false,
-            child: Column(
-              children: [
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
                 // Drag handle
                 Center(
                   child: Container(
@@ -201,7 +219,86 @@ class _BluetoothCallingModalState extends State<BluetoothCallingModal>
                     fontFamily: isConnected ? 'monospace' : null,
                   ),
                 ),
-                const Spacer(),
+                // Honest Call Quality / Transport Indicator + Expandable Diagnostics
+                GestureDetector(
+                  onTap: () => setState(() => _showDiagnostics = !_showDiagnostics),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: _callService.quality == CallQuality.hdLan
+                          ? const Color(0xFFECFDF5)
+                          : (_callService.quality == CallQuality.weak
+                              ? const Color(0xFFFFFBEB)
+                              : const Color(0xFFECF2FC)),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      _callService.quality == CallQuality.hdLan
+                          ? 'HD Wi-Fi · LAN UDP ▾'
+                          : (_callService.quality == CallQuality.weak
+                              ? 'Weak signal · Tap stats ▾'
+                              : 'Bluetooth · Low-latency ▾'),
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: _callService.quality == CallQuality.hdLan
+                            ? const Color(0xFF047857)
+                            : (_callService.quality == CallQuality.weak
+                                ? const Color(0xFFB45309)
+                                : const Color(0xFF1D4ED8)),
+                      ),
+                    ),
+                  ),
+                ),
+                if (_showDiagnostics) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                    ),
+                    child: Text(
+                      'Transport: ${_callService.activeTransport} · '
+                      'Jitter: ${((_callService.lastDiagnostics['jitterMs'] as num?)?.toDouble() ?? 0).toStringAsFixed(0)} ms · '
+                      'Delay: ${((_callService.lastDiagnostics['targetDelayMs'] as num?)?.toDouble() ?? 0).toStringAsFixed(0)} ms',
+                      style: const TextStyle(fontSize: 11, color: Color(0xFF475569)),
+                    ),
+                  ),
+                ],
+                if (_callService.pendingSwitchOffer != null) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEFF6FF),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFFBFDBFE)),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _callService.pendingSwitchOffer == 'lanUdp'
+                                ? 'Switch to faster HD Wi-Fi?'
+                                : 'Switch to offline Bluetooth?',
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: _callService.declineTransportSwitch,
+                          child: const Text('Keep'),
+                        ),
+                        FilledButton(
+                          onPressed: _callService.approveTransportSwitch,
+                          child: const Text('Switch'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 16),
 
                 // Animated Pulsing Cobalt/Green Avatar
                 AnimatedBuilder(
@@ -279,7 +376,86 @@ class _BluetoothCallingModalState extends State<BluetoothCallingModal>
                     ),
                   ),
                 ],
-                const Spacer(),
+                // Honest Call Quality / Transport Indicator + Expandable Diagnostics
+                GestureDetector(
+                  onTap: () => setState(() => _showDiagnostics = !_showDiagnostics),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: _callService.quality == CallQuality.hdLan
+                          ? const Color(0xFFECFDF5)
+                          : (_callService.quality == CallQuality.weak
+                              ? const Color(0xFFFFFBEB)
+                              : const Color(0xFFECF2FC)),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      _callService.quality == CallQuality.hdLan
+                          ? 'HD Wi-Fi · LAN UDP ▾'
+                          : (_callService.quality == CallQuality.weak
+                              ? 'Weak signal · Tap stats ▾'
+                              : 'Bluetooth · Low-latency ▾'),
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: _callService.quality == CallQuality.hdLan
+                            ? const Color(0xFF047857)
+                            : (_callService.quality == CallQuality.weak
+                                ? const Color(0xFFB45309)
+                                : const Color(0xFF1D4ED8)),
+                      ),
+                    ),
+                  ),
+                ),
+                if (_showDiagnostics) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                    ),
+                    child: Text(
+                      'Transport: ${_callService.activeTransport} · '
+                      'Jitter: ${((_callService.lastDiagnostics['jitterMs'] as num?)?.toDouble() ?? 0).toStringAsFixed(0)} ms · '
+                      'Delay: ${((_callService.lastDiagnostics['targetDelayMs'] as num?)?.toDouble() ?? 0).toStringAsFixed(0)} ms',
+                      style: const TextStyle(fontSize: 11, color: Color(0xFF475569)),
+                    ),
+                  ),
+                ],
+                if (_callService.pendingSwitchOffer != null) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEFF6FF),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFFBFDBFE)),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _callService.pendingSwitchOffer == 'lanUdp'
+                                ? 'Switch to faster HD Wi-Fi?'
+                                : 'Switch to offline Bluetooth?',
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: _callService.declineTransportSwitch,
+                          child: const Text('Keep'),
+                        ),
+                        FilledButton(
+                          onPressed: _callService.approveTransportSwitch,
+                          child: const Text('Switch'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 18),
 
                 // Call Controls (Stitch Light Circular Buttons)
                 if (isRinging) ...[
@@ -352,10 +528,19 @@ class _BluetoothCallingModalState extends State<BluetoothCallingModal>
                         label: _callService.isSpeakerOn ? 'Speaker' : 'Earpiece',
                         onTap: _callService.toggleSpeaker,
                       ),
+                      _buildActionButton(
+                        icon: Icons.attach_file_rounded,
+                        bgColor: const Color(0xFFF6F8FB),
+                        fgColor: const Color(0xFF202B3C),
+                        borderColor: const Color(0xFFE5EAF1),
+                        label: 'File',
+                        onTap: () => PeerLinkSendSelectView.open(context),
+                      ),
                     ],
                   ),
                 ],
-              ],
+                ],
+              ),
             ),
           ),
         );

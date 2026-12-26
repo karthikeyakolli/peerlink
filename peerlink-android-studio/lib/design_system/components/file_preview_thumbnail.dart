@@ -541,9 +541,9 @@ class _PeerLinkFilePreviewThumbnailState extends State<PeerLinkFilePreviewThumbn
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: fallbackColor.withOpacity(0.12),
+        color: fallbackColor.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: fallbackColor.withOpacity(0.3)),
+        border: Border.all(color: fallbackColor.withValues(alpha: 0.3)),
       ),
       child: Center(
         child: Column(
