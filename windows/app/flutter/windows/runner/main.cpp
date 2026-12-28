@@ -40,7 +40,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   Win32Window::Point origin(originX, originY);
   Win32Window::Size size(windowWidth, windowHeight);
-  if (!window.Create(L"PeerLink — Decentralized Personal Data Network", origin, size)) {
+  if (!window.Create(L"PeerLink \u2014 Decentralized Personal Data Network", origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);

@@ -561,7 +561,12 @@ class WebBeamServerService {
 
   /// Strips directory separators, traversal segments, and illegal characters from browser upload names.
   static String sanitizeUploadFileName(String raw) {
-    final decoded = Uri.decodeComponent(raw).trim();
+    String decoded;
+    try {
+      decoded = Uri.decodeComponent(raw).trim();
+    } catch (_) {
+      decoded = raw.trim();
+    }
     final base = decoded.split(RegExp(r'[\\/]')).where((s) => s.isNotEmpty && s != '.' && s != '..').toList();
     final candidate = base.isNotEmpty ? base.last : 'uploaded_file.bin';
     final cleaned = candidate.replaceAll(RegExp(r'[<>:"|?*\x00-\x1F]'), '_').trim();

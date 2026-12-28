@@ -528,6 +528,7 @@ class PeerRoomService extends ChangeNotifier {
 
   Future<void> _handleHttpRequest(HttpRequest req) async {
     try {
+      req.response.headers.set('X-Content-Type-Options', 'nosniff');
       final segs = req.uri.pathSegments;
       if (segs.length >= 2 && segs[0] == 'room') {
         final pin = segs[1];
@@ -606,6 +607,12 @@ class PeerRoomService extends ChangeNotifier {
           return;
         }
         if (req.method == 'POST' && segs.length == 4 && segs[2] == 'stream' && segs[3] == 'state') {
+          if (!_isValidStreamToken(req, session)) {
+            req.response.statusCode = HttpStatus.forbidden;
+            req.response.write(jsonEncode({'error': 'INVALID_TOKEN'}));
+            await req.response.close();
+            return;
+          }
           final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>;
           updateStreamPlayback(
             pin: pin,
@@ -628,6 +635,12 @@ class PeerRoomService extends ChangeNotifier {
           return;
         }
         if (req.method == 'DELETE' && segs.length == 3 && segs[2] == 'stream') {
+          if (!_isValidStreamToken(req, session)) {
+            req.response.statusCode = HttpStatus.forbidden;
+            req.response.write(jsonEncode({'error': 'INVALID_TOKEN'}));
+            await req.response.close();
+            return;
+          }
           stopVideoStream(pin: pin, propagateRemote: false);
           req.response.headers.contentType = ContentType.json;
           req.response.write(jsonEncode({'ok': true}));
@@ -815,7 +828,12 @@ class PeerRoomService extends ChangeNotifier {
       unawaited(() async {
         try {
           final client = HttpClient()..connectionTimeout = const Duration(seconds: 2);
-          final req = await client.postUrl(remoteHost.replace(path: '/room/$cleanPin/stream/state'));
+          final tok = session.streamToken;
+          final uri = remoteHost.replace(
+            path: '/room/$cleanPin/stream/state',
+            queryParameters: (tok != null && tok.isNotEmpty) ? {'token': tok} : null,
+          );
+          final req = await client.postUrl(uri);
           req.headers.contentType = ContentType.json;
           req.write(jsonEncode({'isPlaying': isPlaying, 'positionMs': positionMs}));
           final resp = await req.close();
@@ -840,7 +858,12 @@ class PeerRoomService extends ChangeNotifier {
       unawaited(() async {
         try {
           final client = HttpClient()..connectionTimeout = const Duration(seconds: 2);
-          final req = await client.deleteUrl(remoteHost.replace(path: '/room/$cleanPin/stream'));
+          final tok = session.streamToken;
+          final uri = remoteHost.replace(
+            path: '/room/$cleanPin/stream',
+            queryParameters: (tok != null && tok.isNotEmpty) ? {'token': tok} : null,
+          );
+          final req = await client.deleteUrl(uri);
           final resp = await req.close();
           await resp.drain();
           client.close();
@@ -893,7 +916,14 @@ class PeerRoomService extends ChangeNotifier {
     final expected = session.streamToken;
     if (expected == null || expected.isEmpty) return true;
     final provided = req.uri.queryParameters['token'] ?? '';
-    return provided == expected;
+    final a = utf8.encode(provided);
+    final b = utf8.encode(expected);
+    if (a.length != b.length) return false;
+    var diff = 0;
+    for (var i = 0; i < a.length; i++) {
+      diff |= a[i] ^ b[i];
+    }
+    return diff == 0;
   }
 
   String _tokenQuery(PeerRoomSession session) {

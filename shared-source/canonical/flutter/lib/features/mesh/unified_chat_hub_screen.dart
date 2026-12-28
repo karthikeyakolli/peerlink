@@ -713,8 +713,8 @@ class _UnifiedConversationScreenState extends State<UnifiedConversationScreen> {
               switch (value) {
                 case 'retain_7d':
                   await _history.setRetentionMode(ChatRetentionMode.sevenDays);
-                  if (mounted) {
-                    setState(() {});
+                  if (mounted) setState(() {});
+                  if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(content: Text('Chats auto-clean after 7 days')),
                     );
@@ -722,8 +722,8 @@ class _UnifiedConversationScreenState extends State<UnifiedConversationScreen> {
                   break;
                 case 'retain_forever':
                   await _history.setRetentionMode(ChatRetentionMode.untilCleared);
-                  if (mounted) {
-                    setState(() {});
+                  if (mounted) setState(() {});
+                  if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(content: Text('Chats kept until you clear them')),
                     );

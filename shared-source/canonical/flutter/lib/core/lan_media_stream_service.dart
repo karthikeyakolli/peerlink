@@ -288,6 +288,17 @@ class LanMediaStreamService {
     final normRoot = _normalizePath(root.absolute.path);
     final normCand = _normalizePath(candidate.absolute.path);
     if (normCand != normRoot && !normCand.startsWith('$normRoot/')) return null;
+    try {
+      if (candidate.existsSync()) {
+        final resolved = _normalizePath(candidate.resolveSymbolicLinksSync());
+        final rootResolved = _normalizePath(root.resolveSymbolicLinksSync());
+        if (resolved != rootResolved && !resolved.startsWith('$rootResolved/')) {
+          return null;
+        }
+      }
+    } catch (_) {
+      return null;
+    }
     return candidate;
   }
 
@@ -302,6 +313,17 @@ class LanMediaStreamService {
     final normRoot = _normalizePath(root.absolute.path);
     final normCand = _normalizePath(candidate.absolute.path);
     if (normCand != normRoot && !normCand.startsWith('$normRoot/')) return null;
+    try {
+      if (candidate.existsSync()) {
+        final resolved = _normalizePath(candidate.resolveSymbolicLinksSync());
+        final rootResolved = _normalizePath(root.resolveSymbolicLinksSync());
+        if (resolved != rootResolved && !resolved.startsWith('$rootResolved/')) {
+          return null;
+        }
+      }
+    } catch (_) {
+      return null;
+    }
     return candidate;
   }
 

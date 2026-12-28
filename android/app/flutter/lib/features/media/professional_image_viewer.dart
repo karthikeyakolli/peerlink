@@ -103,8 +103,8 @@ class _ProfessionalImageViewerState extends State<ProfessionalImageViewer> {
       final x = -position.dx * (2.5 - 1.0);
       final y = -position.dy * (2.5 - 1.0);
       final zoomed = Matrix4.identity()
-        ..translate(x, y)
-        ..scale(2.5);
+        ..translateByDouble(x, y, 0.0, 1.0)
+        ..scaleByDouble(2.5, 2.5, 1.0, 1.0);
       _transformController.value = zoomed;
     }
   }

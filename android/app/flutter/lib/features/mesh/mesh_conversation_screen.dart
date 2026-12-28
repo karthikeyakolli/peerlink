@@ -128,7 +128,7 @@ class _MeshConversationScreenState extends State<MeshConversationScreen> {
             TextButton(
               onPressed: () async {
                 final ok = await _service.startNoiseHandshake(widget.peerId);
-                if (!mounted) return;
+                if (!context.mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(content: Text(ok ? 'Noise XX handshake initiated' : 'Peer not connected')),
                 );

@@ -2769,7 +2769,7 @@ class _MediaPreviewModalState extends State<MediaPreviewModal> {
     if (confirmed == true && mounted) {
       await ReceivedFilesService.instance.deleteFile(item.path);
       widget.onFileDeleted?.call();
-      if (mounted) Navigator.pop(context);
+      if (context.mounted) Navigator.pop(context);
     }
   }
 

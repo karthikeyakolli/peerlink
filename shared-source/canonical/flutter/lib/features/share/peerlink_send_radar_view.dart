@@ -849,7 +849,7 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
                   Switch.adaptive(
                     key: const Key('send_radar_exif_toggle'),
                     value: _stripExifMetadata,
-                    activeColor: colorPrimary,
+                    activeThumbColor: colorPrimary,
                     onChanged: (val) => setState(() => _stripExifMetadata = val),
                   ),
                 ],
