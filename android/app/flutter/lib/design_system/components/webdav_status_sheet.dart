@@ -47,8 +47,8 @@ class _WebDavStatusSheetState extends State<WebDavStatusSheet> {
 
   String _generateRandomPassword() {
     const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
-    final rng = Random();
-    return List.generate(8, (_) => chars[rng.nextInt(chars.length)]).join();
+    final rng = Random.secure();
+    return List.generate(12, (_) => chars[rng.nextInt(chars.length)]).join();
   }
 
   Future<void> _toggleServer() async {

@@ -180,12 +180,20 @@ class ArchiveExtractorService {
         // Built-in Windows tar.exe unpacks standard zip/tar archives
         final res = await Process.run('tar.exe', ['-xf', archivePath, '-C', destDir.path]);
         if (res.exitCode != 0) {
-          // Fallback to powershell Expand-Archive
-          await Process.run('powershell.exe', [
-            '-NoProfile',
-            '-Command',
-            'Expand-Archive -LiteralPath "${archivePath.replaceAll('"', '`"')}" -DestinationPath "${destDir.path.replaceAll('"', '`"')}" -Force'
-          ]);
+          // Fallback to PowerShell Expand-Archive using env vars to avoid command injection
+          await Process.run(
+            'powershell.exe',
+            [
+              '-NoProfile',
+              '-NonInteractive',
+              '-Command',
+              r'Expand-Archive -LiteralPath $env:PEERLINK_SRC -DestinationPath $env:PEERLINK_DST -Force',
+            ],
+            environment: {
+              'PEERLINK_SRC': archivePath,
+              'PEERLINK_DST': destDir.path,
+            },
+          );
         }
       } else if (Platform.isLinux || Platform.isAndroid || Platform.isMacOS) {
         final res = await Process.run('unzip', ['-q', '-o', archivePath, '-d', destDir.path]);
@@ -215,14 +223,23 @@ class ArchiveExtractorService {
             final nameStart = offset + 30;
             if (nameStart + fileNameLen <= len) {
               final rawName = utf8.decode(bytes.sublist(nameStart, nameStart + fileNameLen), allowMalformed: true);
-              final cleanName = rawName.replaceAll('..', '_').replaceAll('\\', '/');
+              final cleanName = rawName.replaceAll('\\', '/').trim();
               final payloadStart = nameStart + fileNameLen + extraLen;
-              if (method == 0 && payloadStart + compSize <= len && !cleanName.endsWith('/')) {
-                final targetFile = File('${destDir.path}/$cleanName');
-                if (!targetFile.parent.existsSync()) {
-                  targetFile.parent.createSync(recursive: true);
+              final isUnsafe = cleanName.isEmpty ||
+                  cleanName.contains('\x00') ||
+                  cleanName.startsWith('/') ||
+                  RegExp(r'^[a-zA-Z]:').hasMatch(cleanName) ||
+                  cleanName.split('/').any((s) => s == '..');
+              if (!isUnsafe && method == 0 && payloadStart + compSize <= len && !cleanName.endsWith('/')) {
+                final targetFile = File('${destDir.path}${Platform.pathSeparator}${cleanName.replaceAll('/', Platform.pathSeparator)}');
+                final rootNorm = destDir.absolute.path.replaceAll('\\', '/').toLowerCase();
+                final targetNorm = targetFile.absolute.path.replaceAll('\\', '/').toLowerCase();
+                if (targetNorm.startsWith('$rootNorm/')) {
+                  if (!targetFile.parent.existsSync()) {
+                    targetFile.parent.createSync(recursive: true);
+                  }
+                  targetFile.writeAsBytesSync(bytes.sublist(payloadStart, payloadStart + compSize));
                 }
-                targetFile.writeAsBytesSync(bytes.sublist(payloadStart, payloadStart + compSize));
               }
             }
             offset = nameStart + fileNameLen + extraLen + compSize;

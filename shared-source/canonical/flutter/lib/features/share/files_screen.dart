@@ -19,6 +19,7 @@ import '../../design_system/components/burn_viewer_modal.dart';
 import '../../design_system/components/desktop_dropzone.dart';
 import '../../platform/windows_file_dialog.dart';
 import '../../platform/android_node_bridge.dart';
+import '../../platform/desktop_shell_bridge.dart';
 import '../../platform/platform_capabilities.dart';
 import '../../design_system/components/media_category_sheet.dart';
 import '../../core/transfer/transfer_progress_model.dart' show TransferProgressModel;
@@ -1179,7 +1180,7 @@ class _FilesScreenState extends State<FilesScreen> {
   Future<void> _openFile(String path) async {
     try {
       if (Platform.isWindows) {
-        await Process.run('cmd', ['/c', 'start', '', path]);
+        await DesktopShellBridge.instance.openWithNativeApp(path);
       } else if (Platform.isAndroid) {
         await AndroidNodeBridge.instance.openFile(path);
       }

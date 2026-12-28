@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import '../platform/desktop_shell_bridge.dart';
 
 enum SmartContentType {
   url,
@@ -218,17 +219,24 @@ class SmartContentSniffer {
     return null;
   }
 
-  /// Platform-safe URL launcher using OS built-ins without unapproved 3rd party plugins.
+  /// Platform-safe URL launcher restricted to http/https schemes without invoking a shell.
   Future<bool> openUrl(String url) async {
+    final trimmed = url.trim();
+    final parsed = Uri.tryParse(trimmed);
+    if (parsed == null ||
+        (parsed.scheme != 'http' && parsed.scheme != 'https') ||
+        parsed.host.isEmpty) {
+      return false;
+    }
+    final safeUrl = parsed.toString();
     try {
       if (Platform.isWindows) {
-        await Process.run('cmd', ['/c', 'start', '', url]);
-        return true;
+        return await DesktopShellBridge.instance.openWithNativeApp(safeUrl);
       } else if (Platform.isLinux) {
-        await Process.run('xdg-open', [url]);
+        await Process.run('xdg-open', [safeUrl]);
         return true;
       } else if (Platform.isMacOS) {
-        await Process.run('open', [url]);
+        await Process.run('open', [safeUrl]);
         return true;
       }
     } catch (_) {}

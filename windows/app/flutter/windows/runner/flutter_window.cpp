@@ -92,6 +92,30 @@ bool FlutterWindow::OnCreate() {
             return;
           }
           std::wstring wide = Utf8ToWide(path);
+          auto lower = wide;
+          for (auto& ch : lower) ch = static_cast<wchar_t>(towlower(ch));
+          bool is_http_url =
+              lower.rfind(L"http://", 0) == 0 || lower.rfind(L"https://", 0) == 0;
+          if (!is_http_url) {
+            // Rule 10: Never auto-execute dangerous received file types.
+            DWORD attrs = GetFileAttributesW(wide.c_str());
+            if (attrs == INVALID_FILE_ATTRIBUTES) {
+              result->Success(flutter::EncodableValue(false));
+              return;
+            }
+            static const wchar_t* const kBlockedExts[] = {
+                L".exe", L".bat", L".cmd", L".ps1", L".vbs", L".vbe", L".js",
+                L".jse", L".wsf", L".wsh", L".msi", L".msp", L".hta", L".scr",
+                L".pif", L".com", L".lnk", L".reg", L".dll"};
+            for (const wchar_t* ext : kBlockedExts) {
+              size_t ext_len = wcslen(ext);
+              if (lower.size() >= ext_len &&
+                  lower.compare(lower.size() - ext_len, ext_len, ext) == 0) {
+                result->Success(flutter::EncodableValue(false));
+                return;
+              }
+            }
+          }
           HINSTANCE h = ShellExecuteW(nullptr, L"open", wide.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
           result->Success(flutter::EncodableValue(reinterpret_cast<INT_PTR>(h) > 32));
         } else if (method == "isRunAtStartupEnabled") {

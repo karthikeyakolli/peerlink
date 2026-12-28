@@ -86,11 +86,11 @@ class WebDavServerService {
   void _handleHttpRequest(HttpRequest request) async {
     final response = request.response;
 
-    // Rule 12: Authenticate every request
+    // Rule 12: Authenticate every request (constant-time comparison)
     final authHeader = request.headers.value('Authorization');
     final expectedAuth = 'Basic ${base64Encode(utf8.encode('$_username:$_password'))}';
 
-    if (authHeader == null || authHeader != expectedAuth) {
+    if (authHeader == null || !_constantTimeEquals(authHeader, expectedAuth)) {
       response.statusCode = HttpStatus.unauthorized;
       response.headers.set('WWW-Authenticate', 'Basic realm="PeerLink WebDAV Vault"');
       response.headers.set('Content-Type', 'text/plain');
@@ -99,9 +99,23 @@ class WebDavServerService {
       return;
     }
 
+    response.headers.set('X-Content-Type-Options', 'nosniff');
     final method = request.method.toUpperCase();
-    final path = Uri.decodeComponent(request.uri.path);
-    final targetEntity = _resolvePath(path);
+    final String path;
+    try {
+      path = Uri.decodeComponent(request.uri.path);
+    } catch (_) {
+      response.statusCode = HttpStatus.badRequest;
+      await response.close();
+      return;
+    }
+    final targetEntity = _safeResolvePath(path);
+    if (targetEntity == null) {
+      response.statusCode = HttpStatus.forbidden;
+      response.write('403 Forbidden: Path traversal rejected.');
+      await response.close();
+      return;
+    }
 
     try {
       switch (method) {
@@ -152,11 +166,60 @@ class WebDavServerService {
     }
   }
 
-  FileSystemEntity _resolvePath(String relativePath) {
-    var clean = relativePath.trim();
+  FileSystemEntity? _safeResolvePath(String relativePath) {
+    if (_rootDir == null) return null;
+    if (relativePath.contains('\x00')) return null;
+
+    var clean = relativePath.replaceAll('\\', '/').trim();
     if (clean.startsWith('/')) clean = clean.substring(1);
     if (clean.isEmpty) return _rootDir!;
-    return File('${_rootDir!.path}${Platform.pathSeparator}${clean.replaceAll('/', Platform.pathSeparator)}');
+
+    // Reject Windows drive prefixes or traversal segments before touching disk.
+    if (RegExp(r'^[a-zA-Z]:').hasMatch(clean)) return null;
+    final segments = clean.split('/');
+    if (segments.any((s) => s == '..')) return null;
+
+    final rootAbs = _normalizeForCompare(_rootDir!.absolute.path);
+    final candidatePath = '${_rootDir!.path}${Platform.pathSeparator}${clean.replaceAll('/', Platform.pathSeparator)}';
+    final candidate = File(candidatePath);
+    final candAbs = _normalizeForCompare(candidate.absolute.path);
+    if (candAbs != rootAbs && !candAbs.startsWith('$rootAbs/')) {
+      return null;
+    }
+
+    // Reject symlinks escaping root when the target already exists.
+    try {
+      if (candidate.existsSync() || FileSystemEntity.isDirectorySync(candidate.path)) {
+        final resolved = _normalizeForCompare(candidate.resolveSymbolicLinksSync());
+        final rootResolved = _normalizeForCompare(_rootDir!.resolveSymbolicLinksSync());
+        if (resolved != rootResolved && !resolved.startsWith('$rootResolved/')) {
+          return null;
+        }
+      }
+    } catch (_) {
+      return null;
+    }
+
+    return candidate;
+  }
+
+  String _normalizeForCompare(String p) {
+    var norm = p.replaceAll('\\', '/');
+    while (norm.length > 1 && norm.endsWith('/')) {
+      norm = norm.substring(0, norm.length - 1);
+    }
+    return Platform.isWindows ? norm.toLowerCase() : norm;
+  }
+
+  bool _constantTimeEquals(String a, String b) {
+    final aBytes = utf8.encode(a);
+    final bBytes = utf8.encode(b);
+    if (aBytes.length != bBytes.length) return false;
+    var diff = 0;
+    for (var i = 0; i < aBytes.length; i++) {
+      diff |= aBytes[i] ^ bBytes[i];
+    }
+    return diff == 0;
   }
 
   Future<void> _handlePropfind(
@@ -178,7 +241,7 @@ class WebDavServerService {
       final name = entity.uri.pathSegments.where((s) => s.isNotEmpty).lastOrNull ?? '';
 
       xml.writeln('  <D:response>');
-      xml.writeln('    <D:href>$href</D:href>');
+      xml.writeln('    <D:href>${_escapeXml(href)}</D:href>');
       xml.writeln('    <D:propstat>');
       xml.writeln('      <D:prop>');
       xml.writeln('        <D:displayname>${_escapeXml(name)}</D:displayname>');
@@ -256,6 +319,11 @@ class WebDavServerService {
   Future<void> _handleDelete(HttpResponse response, FileSystemEntity target) async {
     if (!target.existsSync()) {
       response.statusCode = HttpStatus.notFound;
+    } else if (_rootDir != null &&
+        _normalizeForCompare(target.absolute.path) ==
+            _normalizeForCompare(_rootDir!.absolute.path)) {
+      response.statusCode = HttpStatus.forbidden;
+      response.write('403 Forbidden: Cannot delete vault root directory.');
     } else {
       if (FileSystemEntity.isDirectorySync(target.path)) {
         Directory(target.path).deleteSync(recursive: true);
@@ -280,8 +348,27 @@ class WebDavServerService {
       return;
     }
 
-    final destUri = Uri.parse(destHeader);
-    final destEntity = _resolvePath(destUri.path);
+    final destUri = Uri.tryParse(destHeader);
+    if (destUri == null) {
+      response.statusCode = HttpStatus.badRequest;
+      await response.close();
+      return;
+    }
+    final String destPath;
+    try {
+      destPath = Uri.decodeComponent(destUri.path);
+    } catch (_) {
+      response.statusCode = HttpStatus.badRequest;
+      await response.close();
+      return;
+    }
+    final destEntity = _safeResolvePath(destPath);
+    if (destEntity == null) {
+      response.statusCode = HttpStatus.forbidden;
+      response.write('403 Forbidden: Destination path traversal rejected.');
+      await response.close();
+      return;
+    }
 
     if (isMove) {
       if (FileSystemEntity.isDirectorySync(target.path)) {
@@ -304,7 +391,7 @@ class WebDavServerService {
 
   void _copyDirectorySync(Directory src, Directory dst) {
     if (!dst.existsSync()) dst.createSync(recursive: true);
-    for (final it in src.listSync(recursive: false)) {
+    for (final it in src.listSync(recursive: false, followLinks: false)) {
       final name = it.uri.pathSegments.where((s) => s.isNotEmpty).last;
       if (it is Directory) {
         _copyDirectorySync(it, Directory('${dst.path}/$name'));

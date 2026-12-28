@@ -332,25 +332,29 @@ class WindowsNodeManager {
     if (!Platform.isWindows) return false;
     try {
       final exe = Platform.resolvedExecutable;
-      final script = '''
-\$exe = "$exe"
-\$fileKey = "HKCU:\\Software\\Classes\\*\\shell\\PeerLink"
-New-Item -Path \$fileKey -Force | Out-Null
-Set-ItemProperty -Path \$fileKey -Name "(Default)" -Value "Send with PeerLink"
-Set-ItemProperty -Path \$fileKey -Name "Icon" -Value "`"\$exe`",0"
-\$fileCmd = "\$fileKey\\command"
-New-Item -Path \$fileCmd -Force | Out-Null
-Set-ItemProperty -Path \$fileCmd -Name "(Default)" -Value "`"\$exe`" `"%1`""
+      const script = r'''
+$exe = $env:PEERLINK_EXE
+$fileKey = "HKCU:\Software\Classes\*\shell\PeerLink"
+New-Item -Path $fileKey -Force | Out-Null
+Set-ItemProperty -Path $fileKey -Name "(Default)" -Value "Send with PeerLink"
+Set-ItemProperty -Path $fileKey -Name "Icon" -Value "`"$exe`",0"
+$fileCmd = "$fileKey\command"
+New-Item -Path $fileCmd -Force | Out-Null
+Set-ItemProperty -Path $fileCmd -Name "(Default)" -Value "`"$exe`" `"%1`""
 
-\$dirKey = "HKCU:\\Software\\Classes\\Directory\\shell\\PeerLink"
-New-Item -Path \$dirKey -Force | Out-Null
-Set-ItemProperty -Path \$dirKey -Name "(Default)" -Value "Send folder with PeerLink"
-Set-ItemProperty -Path \$dirKey -Name "Icon" -Value "`"\$exe`",0"
-\$dirCmd = "\$dirKey\\command"
-New-Item -Path \$dirCmd -Force | Out-Null
-Set-ItemProperty -Path \$dirCmd -Name "(Default)" -Value "`"\$exe`" `"%1`""
+$dirKey = "HKCU:\Software\Classes\Directory\shell\PeerLink"
+New-Item -Path $dirKey -Force | Out-Null
+Set-ItemProperty -Path $dirKey -Name "(Default)" -Value "Send folder with PeerLink"
+Set-ItemProperty -Path $dirKey -Name "Icon" -Value "`"$exe`",0"
+$dirCmd = "$dirKey\command"
+New-Item -Path $dirCmd -Force | Out-Null
+Set-ItemProperty -Path $dirCmd -Name "(Default)" -Value "`"$exe`" `"%1`""
 ''';
-      final res = await Process.run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script]);
+      final res = await Process.run(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-Command', script],
+        environment: {'PEERLINK_EXE': exe},
+      );
       return res.exitCode == 0;
     } catch (_) {
       return false;

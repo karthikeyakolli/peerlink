@@ -6,6 +6,7 @@ import 'app_settings_service.dart';
 import 'archive_extractor_service.dart';
 import '../platform/platform_capabilities.dart';
 import '../platform/android_node_bridge.dart';
+import '../platform/desktop_shell_bridge.dart';
 
 class TrashItem {
   final String trashPath;
@@ -816,8 +817,7 @@ class ReceivedFilesService {
   Future<bool> openFileWithDefaultApp(String path) async {
     try {
       if (Platform.isWindows) {
-        await Process.run('cmd', ['/c', 'start', '', path]);
-        return true;
+        return await DesktopShellBridge.instance.openWithNativeApp(path);
       } else if (Platform.isLinux) {
         await Process.run('xdg-open', [path]);
         return true;

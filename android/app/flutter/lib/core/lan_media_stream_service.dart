@@ -162,8 +162,10 @@ class LanMediaStreamService {
 
   Future<void> _handleRequest(HttpRequest req, Directory rootDir, String expectedToken) async {
     try {
+      req.response.headers.set('X-Content-Type-Options', 'nosniff');
+      req.response.headers.set('Cache-Control', 'no-store');
       final providedToken = req.uri.queryParameters['token'] ?? '';
-      if (providedToken != expectedToken) {
+      if (!_constantTimeEquals(providedToken, expectedToken)) {
         req.response.statusCode = HttpStatus.forbidden;
         req.response.write('403 Forbidden: Invalid or missing PeerLink stream token.');
         await req.response.close();
@@ -277,24 +279,49 @@ class LanMediaStreamService {
   }
 
   Directory? _safeResolveSubDir(Directory root, String sub) {
+    if (sub.contains('\x00')) return null;
     final clean = sub.replaceAll('\\', '/').trim();
-    if (clean.contains('..')) return null;
     if (clean.isEmpty) return root;
+    if (clean.startsWith('/') || RegExp(r'^[a-zA-Z]:').hasMatch(clean)) return null;
+    if (clean.split('/').any((s) => s == '..')) return null;
     final candidate = Directory('${root.path}${Platform.pathSeparator}$clean');
-    final normRoot = root.absolute.path.replaceAll('\\', '/').toLowerCase();
-    final normCand = candidate.absolute.path.replaceAll('\\', '/').toLowerCase();
-    if (!normCand.startsWith(normRoot)) return null;
+    final normRoot = _normalizePath(root.absolute.path);
+    final normCand = _normalizePath(candidate.absolute.path);
+    if (normCand != normRoot && !normCand.startsWith('$normRoot/')) return null;
     return candidate;
   }
 
   File? _safeResolveFile(Directory root, String rel) {
+    if (rel.contains('\x00')) return null;
     final clean = rel.replaceAll('\\', '/').trim();
-    if (clean.isEmpty || clean.contains('..')) return null;
+    if (clean.isEmpty || clean.startsWith('/') || RegExp(r'^[a-zA-Z]:').hasMatch(clean)) {
+      return null;
+    }
+    if (clean.split('/').any((s) => s == '..')) return null;
     final candidate = File('${root.path}${Platform.pathSeparator}$clean');
-    final normRoot = root.absolute.path.replaceAll('\\', '/').toLowerCase();
-    final normCand = candidate.absolute.path.replaceAll('\\', '/').toLowerCase();
-    if (!normCand.startsWith(normRoot)) return null;
+    final normRoot = _normalizePath(root.absolute.path);
+    final normCand = _normalizePath(candidate.absolute.path);
+    if (normCand != normRoot && !normCand.startsWith('$normRoot/')) return null;
     return candidate;
+  }
+
+  String _normalizePath(String p) {
+    var norm = p.replaceAll('\\', '/');
+    while (norm.length > 1 && norm.endsWith('/')) {
+      norm = norm.substring(0, norm.length - 1);
+    }
+    return Platform.isWindows ? norm.toLowerCase() : norm;
+  }
+
+  bool _constantTimeEquals(String a, String b) {
+    final aBytes = utf8.encode(a);
+    final bBytes = utf8.encode(b);
+    if (aBytes.length != bBytes.length) return false;
+    var diff = 0;
+    for (var i = 0; i < aBytes.length; i++) {
+      diff |= aBytes[i] ^ bBytes[i];
+    }
+    return diff == 0;
   }
 
   String _mimeType(String ext) => switch (ext) {
