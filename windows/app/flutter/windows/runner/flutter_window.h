@@ -11,6 +11,7 @@
 
 #include "win32_window.h"
 #include "windows_bluetooth_bridge.h"
+#include "windows_mesh_bridge.h"
 
 // A window that hosts the Flutter view with native Windows Explorer drag-and-drop
 // (WM_DROPFILES) and System Tray Quick-Send support.
@@ -53,6 +54,9 @@ class FlutterWindow : public Win32Window {
 
   // Native Win32/Winsock Bluetooth Classic (RFCOMM) bridge.
   std::unique_ptr<WindowsBluetoothBridge> bluetooth_bridge_;
+
+  // Honest Win32 BLE Mesh runtime status contract bridge (org.peerlink/mesh).
+  std::unique_ptr<WindowsMeshBridge> mesh_bridge_;
 
   bool IsRunAtStartupEnabled();
   bool SetRunAtStartupEnabled(bool enable);

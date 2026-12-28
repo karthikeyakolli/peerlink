@@ -197,6 +197,10 @@ bool FlutterWindow::OnCreate() {
                               conversation_id);
       });
 
+  // Initialize honest Win32 BLE Mesh runtime status bridge (org.peerlink/mesh)
+  mesh_bridge_ = std::make_unique<WindowsMeshBridge>(
+      flutter_controller_->engine()->messenger());
+
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
   });
@@ -215,6 +219,10 @@ void FlutterWindow::OnDestroy() {
     hotkey_registered_ = false;
   }
   RemoveTrayIcon();
+  if (mesh_bridge_) {
+    mesh_bridge_->Dispose();
+    mesh_bridge_ = nullptr;
+  }
   if (bluetooth_bridge_) {
     bluetooth_bridge_->Dispose();
     bluetooth_bridge_ = nullptr;
