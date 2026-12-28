@@ -1,23 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../core/bluetooth_service.dart';
 import 'dedicated_tool_page.dart';
 
 /// Modal sheet for P2P Local Encrypted Walkie-Talkie & Push-to-Talk (PTT) Intercom.
+/// Wired directly to real Bluetooth RFCOMM PLV1 encrypted voice streaming.
 class LocalWalkieTalkieSheet extends StatefulWidget {
   final String peerName;
   final bool isPage;
 
   const LocalWalkieTalkieSheet({
     super.key,
-    this.peerName = 'Paired Laptop (DESKTOP-OMEN)',
+    this.peerName = 'Connected Bluetooth Peer',
     this.isPage = false,
   });
 
-  static Future<void> show(BuildContext context, {String peerName = 'Paired Laptop (DESKTOP-OMEN)'}) {
+  static Future<void> show(BuildContext context, {String peerName = 'Connected Bluetooth Peer'}) {
     return DedicatedToolPage.open(
       context,
-      title: 'Local Encrypted Walkie-Talkie',
-      subtitle: 'Zero-Latency Push-to-Talk (PTT) Audio Intercom',
+      title: 'Push-to-Talk (PTT)',
+      subtitle: 'Encrypted Bluetooth Voice Intercom',
       icon: Icons.mic_rounded,
       child: LocalWalkieTalkieSheet(peerName: peerName, isPage: true),
     );
@@ -29,15 +31,32 @@ class LocalWalkieTalkieSheet extends StatefulWidget {
 
 class _LocalWalkieTalkieSheetState extends State<LocalWalkieTalkieSheet> {
   bool _isTalking = false;
+  String? _statusNote;
 
-  void _onPressDown(PointerDownEvent event) {
+  Future<void> _onPressDown(PointerDownEvent event) async {
     HapticFeedback.heavyImpact();
-    setState(() => _isTalking = true);
+    setState(() {
+      _isTalking = true;
+      _statusNote = 'Transmitting encrypted audio…';
+    });
+    final ok = await BluetoothService.instance.startVoiceStream();
+    if (!mounted) return;
+    if (!ok) {
+      setState(() {
+        _isTalking = false;
+        _statusNote = 'Connect to a Bluetooth peer and allow Microphone permission first.';
+      });
+    }
   }
 
-  void _onPressUp(PointerUpEvent event) {
+  Future<void> _onPressUp(PointerUpEvent event) async {
     HapticFeedback.mediumImpact();
-    setState(() => _isTalking = false);
+    await BluetoothService.instance.stopVoiceStream();
+    if (!mounted) return;
+    setState(() {
+      _isTalking = false;
+      _statusNote = 'Hold the mic button to talk';
+    });
   }
 
   @override
@@ -160,10 +179,11 @@ class _LocalWalkieTalkieSheetState extends State<LocalWalkieTalkieSheet> {
             ),
           ),
           const SizedBox(height: 20),
-          const Text(
-            'Push and hold the button to broadcast voice.\nRelease to listen. 100% offline, zero internet.',
+          Text(
+            _statusNote ??
+                'Push and hold the button to broadcast voice.\nRelease to listen. 100% offline, zero internet.',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 12, color: Color(0xFF64748B), height: 1.4),
+            style: const TextStyle(fontSize: 12, color: Color(0xFF64748B), height: 1.4),
           ),
           const SizedBox(height: 12),
         ],

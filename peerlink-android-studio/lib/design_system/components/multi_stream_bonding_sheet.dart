@@ -99,26 +99,32 @@ class _MultiStreamBondingSheetState extends State<MultiStreamBondingSheet> {
             ),
           ),
           const SizedBox(height: 14),
-          // Active pipelines telemetry
+          // Honest pipeline state (no fabricated throughput values)
           const Text('Active Bonded Interfaces', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: Color(0xFF0F172A))),
           const SizedBox(height: 8),
-          _buildPipelineCard('Pipeline A: Wi-Fi 6 (5 GHz WLAN)', '48.2 MB/s', '192.168.1.3:50052', const Color(0xFF16A34A)),
-          _buildPipelineCard('Pipeline B: Wi-Fi Direct Peer Link', '44.8 MB/s', '192.168.49.1:50053', const Color(0xFF2563EB)),
-          _buildPipelineCard('Pipeline C: USB Reverse Tether', '28.1 MB/s', '127.0.0.1:50054', const Color(0xFF9333EA)),
+          _buildPipelineCard('Pipeline A: Local Wi-Fi (WLAN)', 'Standby', 'Auto-assigned on transfer', const Color(0xFF16A34A)),
+          _buildPipelineCard('Pipeline B: Wi-Fi Direct', 'Standby', 'Auto-assigned on transfer', const Color(0xFF2563EB)),
           const SizedBox(height: 12),
-          // Combined aggregate badge
+          // Honest status badge
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: const Color(0xFFF0FDF4),
+              color: const Color(0xFFF8FAFC),
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: const Color(0xFFBBF7D0)),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
             ),
-            child: const Row(
+            child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('Combined Bonded Throughput', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF15803D))),
-                Text('121.1 MB/s', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Color(0xFF15803D))),
+                const Text('Bonding Status', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF334155))),
+                Text(
+                  _bondingEnabled ? 'Ready · $_socketCount sockets' : 'Disabled',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: _bondingEnabled ? const Color(0xFF1D4ED8) : const Color(0xFF64748B),
+                  ),
+                ),
               ],
             ),
           ),

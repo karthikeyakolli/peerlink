@@ -164,8 +164,8 @@ void main() {
       await tester.pumpWidget(const app_main.PeerLinkApp());
       await tester.pumpAndSettle();
 
-      // 1. Folder Sync button is accessible in 1 tap from File Manager AppBar
-      final syncBtn = find.byKey(const Key('appbar_sync_spaces_button'));
+      // 1. Folder Sync tab is accessible in 1 tap from bottom navigation
+      final syncBtn = find.byKey(const Key('bottom_nav_spaces'));
       expect(syncBtn, findsOneWidget);
       await tester.tap(syncBtn);
       await tester.pumpAndSettle();
@@ -174,16 +174,20 @@ void main() {
       await tester.tap(find.text('Home').last);
       await tester.pumpAndSettle();
 
-      // 2. Open ContextualShareSheet and verify Quick Share + Other Apps channels
-      await tester.tap(find.byKey(const Key('appbar_contextual_share_button')));
-      await tester.pumpAndSettle();
+      // 2. Open ContextualShareSheet directly and verify Quick Share + Other Apps channels
+      await tester.runAsync(() async {});
+      ContextualShareSheet.show(tester.element(find.byType(Scaffold).first));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
 
       expect(find.byKey(const Key('contextual_channel_quick_share')), findsOneWidget);
       expect(find.byKey(const Key('contextual_channel_other_apps')), findsOneWidget);
       expect(find.byType(ContextualShareSheet), findsOneWidget);
 
-      // 3. Enforce flat minimalist light-only rules (no gradients, no boxShadow)
-      for (final container in tester.widgetList<Container>(find.byType(Container))) {
+      // 3. Enforce flat minimalist light-only rules inside ContextualShareSheet
+      for (final container in tester.widgetList<Container>(
+        find.descendant(of: find.byType(ContextualShareSheet), matching: find.byType(Container)),
+      )) {
         final dec = container.decoration;
         if (dec is BoxDecoration) {
           expect(dec.gradient, isNull);

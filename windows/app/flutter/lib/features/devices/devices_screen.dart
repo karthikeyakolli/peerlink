@@ -17,9 +17,7 @@ import '../../design_system/components/local_hotspot_modal.dart';
 import '../../design_system/components/remote_stream_browser_sheet.dart';
 import '../../design_system/components/universal_clipboard_sheet.dart';
 import '../../design_system/components/webdav_status_sheet.dart';
-import '../../design_system/components/peer_room_sheet.dart';
 import '../../design_system/components/remote_presentation_sheet.dart';
-import '../../design_system/components/lan_benchmark_sheet.dart';
 
 export '../../core/device_trust_service.dart' show PairedDevice, DeviceTrustLevel;
 
@@ -843,8 +841,62 @@ class _DevicesScreenState extends State<DevicesScreen> {
     );
   }
 
+  void _showBlockedDevicesSheet(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final blocked = DeviceTrustService.instance.blockedDeviceIds.toList();
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Blocked Devices',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Color(0xFF202B3C)),
+                  ),
+                  const SizedBox(height: 10),
+                  if (blocked.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 16),
+                      child: Text(
+                        'No blocked devices.',
+                        style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                      ),
+                    )
+                  else
+                    for (final id in blocked)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.block_rounded, color: Color(0xFFDC2626)),
+                        title: Text(id, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                        trailing: TextButton(
+                          onPressed: () {
+                            DeviceTrustService.instance.unblockDevice(id);
+                            setSheetState(() {});
+                          },
+                          child: const Text('Unblock'),
+                        ),
+                      ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   void _showDeviceToolsSheet(BuildContext context) {
-    final items = <({String keyName, IconData icon, String title, String subtitle, VoidCallback onTap})>[
+    final blockedCount = DeviceTrustService.instance.blockedDeviceIds.length;
+    final trustedTools = <({String keyName, IconData icon, String title, String subtitle, VoidCallback onTap})>[
       (
         keyName: 'devices_universal_clipboard_button',
         icon: Icons.content_paste_go_rounded,
@@ -866,13 +918,19 @@ class _DevicesScreenState extends State<DevicesScreen> {
         subtitle: 'Mount shared folders as a local drive',
         onTap: () => WebDavStatusSheet.show(context),
       ),
+    ];
+
+    final safetyTools = <({String keyName, IconData icon, String title, String subtitle, VoidCallback onTap})>[
       (
-        keyName: 'devices_peerroom_button',
-        icon: Icons.groups_rounded,
-        title: 'PeerRoom Drop',
-        subtitle: 'Broadcast files to a local peer group',
-        onTap: () => PeerRoomSheet.show(context),
+        keyName: 'devices_blocked_list_button',
+        icon: Icons.block_rounded,
+        title: 'Blocked Devices',
+        subtitle: blockedCount == 0 ? 'No devices blocked' : '$blockedCount blocked — tap to manage',
+        onTap: () => _showBlockedDevicesSheet(context),
       ),
+    ];
+
+    final moreTools = <({String keyName, IconData icon, String title, String subtitle, VoidCallback onTap})>[
       (
         keyName: 'devices_remote_controller_button',
         icon: Icons.cast_for_education_rounded,
@@ -880,14 +938,99 @@ class _DevicesScreenState extends State<DevicesScreen> {
         subtitle: 'Control slides on a connected computer',
         onTap: () => RemotePresentationSheet.show(context),
       ),
-      (
-        keyName: 'devices_lan_benchmark_button',
-        icon: Icons.speed_rounded,
-        title: 'Speed Test',
-        subtitle: 'Measure local Wi-Fi transfer throughput',
-        onTap: () => LanBenchmarkSheet.show(context),
-      ),
     ];
+
+    Widget buildSection(
+      BuildContext sheetCtx,
+      String heading,
+      List<({String keyName, IconData icon, String title, String subtitle, VoidCallback onTap})> sectionItems,
+    ) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(left: 4, bottom: 6, top: 4),
+            child: Text(
+              heading,
+              style: const TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF64748B),
+                letterSpacing: 0.3,
+              ),
+            ),
+          ),
+          Container(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFE5EAF1)),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (int i = 0; i < sectionItems.length; i++) ...[
+                  if (i > 0) const Divider(height: 1, thickness: 1, color: Color(0xFFE5EAF1)),
+                  InkWell(
+                    key: Key(sectionItems[i].keyName),
+                    onTap: () {
+                      Navigator.pop(sheetCtx);
+                      sectionItems[i].onTap();
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 38,
+                            height: 38,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFEFF3F9),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Icon(sectionItems[i].icon, size: 19, color: const Color(0xFF2B66BD)),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  sectionItems[i].title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                    color: Color(0xFF202B3C),
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  sectionItems[i].subtitle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: Color(0xFF55647A),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Icon(Icons.chevron_right_rounded, size: 20, color: Color(0xFF55647A)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      );
+    }
 
     showModalBottomSheet<void>(
       context: context,
@@ -906,7 +1049,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
                 child: Container(
                   width: 36,
                   height: 4,
-                  margin: const EdgeInsets.only(bottom: 14),
+                  margin: const EdgeInsets.only(bottom: 12),
                   decoration: BoxDecoration(
                     color: const Color(0xFFE5EAF1),
                     borderRadius: BorderRadius.circular(999),
@@ -917,80 +1060,16 @@ class _DevicesScreenState extends State<DevicesScreen> {
                 'Device tools & utilities',
                 style: TextStyle(
                   fontSize: 16,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w700,
                   color: Color(0xFF202B3C),
                 ),
               ),
+              const SizedBox(height: 10),
+              buildSection(sheetCtx, 'TRUSTED DEVICE UTILITIES', trustedTools),
               const SizedBox(height: 12),
-              Container(
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFFE5EAF1)),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (int i = 0; i < items.length; i++) ...[
-                      if (i > 0)
-                        const Divider(height: 1, thickness: 1, color: Color(0xFFE5EAF1)),
-                      InkWell(
-                        key: Key(items[i].keyName),
-                        onTap: () {
-                          Navigator.pop(sheetCtx);
-                          items[i].onTap();
-                        },
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 40,
-                                height: 40,
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFEFF3F9),
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Icon(items[i].icon, size: 20, color: const Color(0xFF2B66BD)),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      items[i].title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w600,
-                                        color: Color(0xFF202B3C),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      items[i].subtitle,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 12.5,
-                                        color: Color(0xFF55647A),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const Icon(Icons.chevron_right_rounded, size: 20, color: Color(0xFF55647A)),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
+              buildSection(sheetCtx, 'SAFETY & ACCESS', safetyTools),
+              const SizedBox(height: 12),
+              buildSection(sheetCtx, 'MORE TOOLS', moreTools),
             ],
           ),
         ),

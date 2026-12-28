@@ -141,6 +141,7 @@ class _PeerLinkToolsLauncherModalState extends State<PeerLinkToolsLauncherModal>
       final ext = f.extension.toLowerCase();
       return extensions.contains(ext);
     }).toList();
+    if (!context.mounted) return;
 
     await showModalBottomSheet(
       context: context,

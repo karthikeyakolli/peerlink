@@ -10,6 +10,7 @@ import '../../platform/android_node_bridge.dart';
 import '../../platform/platform_capabilities.dart';
 import '../../design_system/components/qr_pairing_sheet.dart';
 import '../../design_system/components/radar_sonar_view.dart';
+import 'file_transfer_progress_screen.dart';
 
 /// Dedicated Full-Screen "Android Receive Radar" view replicating
 /// SHAREit's ReceiveActivity.
@@ -74,14 +75,27 @@ class _PeerLinkReceiveRadarViewState extends State<PeerLinkReceiveRadarView>
         if (!mounted) return;
         final type = event['type']?.toString();
         if (type == 'incomingTransferOffer') {
+          final offerTxId = event['transferId']?.toString() ?? '';
+          final offerPeerId = event['peerId']?.toString() ?? '';
+          final offerPeerName = event['peerName']?.toString() ?? 'Nearby Peer';
+          final offerFileName = event['fileName']?.toString() ?? 'Incoming file';
           setState(() {
             _isReceivingNow = true;
             _lastRxSuccess = false;
             _liveRxPercent = 0;
             _rxSpeedMbPerSec = 0.0;
             _rxStartTime = DateTime.now();
-            _lastReceivedLabel = event['fileName']?.toString() ?? 'Incoming file';
+            _lastReceivedLabel = offerFileName;
           });
+          if (offerTxId.isNotEmpty && mounted) {
+            FileTransferProgressScreen.openForIncoming(
+              context,
+              transferId: offerTxId,
+              peerId: offerPeerId,
+              peerName: offerPeerName,
+              fileName: offerFileName,
+            );
+          }
         } else if (type == 'transferProgress') {
           final pct = (event['percent'] as num?)?.toInt() ?? 0;
           final done = (event['transferredBytes'] as num?)?.toInt() ?? 0;

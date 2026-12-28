@@ -77,14 +77,28 @@ class SendReceiveHero extends StatelessWidget {
                   ],
                 ),
               ),
-              Text(
-                subLabel,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: PeerLinkColors.lightTextSecondary,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
+              Tooltip(
+                message: subLabel,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.wifi_rounded,
+                      size: 16,
+                      color: Color(0xFF1D4ED8),
+                    ),
+                    if (discoveredPeersCount > 0) ...[
+                      const SizedBox(width: 4),
+                      Text(
+                        '$discoveredPeersCount',
+                        style: const TextStyle(
+                          color: PeerLinkColors.lightTextSecondary,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ],

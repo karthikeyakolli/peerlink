@@ -10,16 +10,12 @@ class BluetoothCallingModal extends StatefulWidget {
   final String peerId;
   final String peerName;
   final bool isIncoming;
-  final CallTransportPreference preferredTransport;
-  final String? peerIp;
 
   const BluetoothCallingModal({
     super.key,
     required this.peerId,
     required this.peerName,
     this.isIncoming = false,
-    this.preferredTransport = CallTransportPreference.auto,
-    this.peerIp,
   });
 
   static Future<void> show(
@@ -27,8 +23,6 @@ class BluetoothCallingModal extends StatefulWidget {
     required String peerId,
     required String peerName,
     bool isIncoming = false,
-    CallTransportPreference preferredTransport = CallTransportPreference.auto,
-    String? peerIp,
   }) {
     return showModalBottomSheet(
       context: context,
@@ -38,8 +32,6 @@ class BluetoothCallingModal extends StatefulWidget {
         peerId: peerId,
         peerName: peerName,
         isIncoming: isIncoming,
-        preferredTransport: preferredTransport,
-        peerIp: peerIp,
       ),
     );
   }
@@ -74,8 +66,6 @@ class _BluetoothCallingModalState extends State<BluetoothCallingModal>
       _callService.startCall(
         targetPeerId: widget.peerId,
         targetPeerName: widget.peerName,
-        peerIp: widget.peerIp,
-        preferredTransport: widget.preferredTransport,
       );
     }
   }
@@ -219,33 +209,27 @@ class _BluetoothCallingModalState extends State<BluetoothCallingModal>
                     fontFamily: isConnected ? 'monospace' : null,
                   ),
                 ),
-                // Honest Call Quality / Transport Indicator + Expandable Diagnostics
+                // Honest Bluetooth-only Call Quality Indicator + Expandable Diagnostics
                 GestureDetector(
                   onTap: () => setState(() => _showDiagnostics = !_showDiagnostics),
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                     decoration: BoxDecoration(
-                      color: _callService.quality == CallQuality.hdLan
-                          ? const Color(0xFFECFDF5)
-                          : (_callService.quality == CallQuality.weak
-                              ? const Color(0xFFFFFBEB)
-                              : const Color(0xFFECF2FC)),
+                      color: _callService.quality == CallQuality.weak
+                          ? const Color(0xFFFFFBEB)
+                          : const Color(0xFFECF2FC),
                       borderRadius: BorderRadius.circular(999),
                     ),
                     child: Text(
-                      _callService.quality == CallQuality.hdLan
-                          ? 'HD Wi-Fi · LAN UDP ▾'
-                          : (_callService.quality == CallQuality.weak
-                              ? 'Weak signal · Tap stats ▾'
-                              : 'Bluetooth · Low-latency ▾'),
+                      _callService.quality == CallQuality.weak
+                          ? 'Weak Bluetooth · Tap stats ▾'
+                          : 'Bluetooth · Low-latency ▾',
                       style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w700,
-                        color: _callService.quality == CallQuality.hdLan
-                            ? const Color(0xFF047857)
-                            : (_callService.quality == CallQuality.weak
-                                ? const Color(0xFFB45309)
-                                : const Color(0xFF1D4ED8)),
+                        color: _callService.quality == CallQuality.weak
+                            ? const Color(0xFFB45309)
+                            : const Color(0xFF1D4ED8),
                       ),
                     ),
                   ),
@@ -260,41 +244,10 @@ class _BluetoothCallingModalState extends State<BluetoothCallingModal>
                       border: Border.all(color: const Color(0xFFE2E8F0)),
                     ),
                     child: Text(
-                      'Transport: ${_callService.activeTransport} · '
+                      'Transport: Bluetooth RFCOMM · '
                       'Jitter: ${((_callService.lastDiagnostics['jitterMs'] as num?)?.toDouble() ?? 0).toStringAsFixed(0)} ms · '
                       'Delay: ${((_callService.lastDiagnostics['targetDelayMs'] as num?)?.toDouble() ?? 0).toStringAsFixed(0)} ms',
                       style: const TextStyle(fontSize: 11, color: Color(0xFF475569)),
-                    ),
-                  ),
-                ],
-                if (_callService.pendingSwitchOffer != null) ...[
-                  const SizedBox(height: 10),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEFF6FF),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFBFDBFE)),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            _callService.pendingSwitchOffer == 'lanUdp'
-                                ? 'Switch to faster HD Wi-Fi?'
-                                : 'Switch to offline Bluetooth?',
-                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: _callService.declineTransportSwitch,
-                          child: const Text('Keep'),
-                        ),
-                        FilledButton(
-                          onPressed: _callService.approveTransportSwitch,
-                          child: const Text('Switch'),
-                        ),
-                      ],
                     ),
                   ),
                 ],
@@ -382,28 +335,53 @@ class _BluetoothCallingModalState extends State<BluetoothCallingModal>
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                     decoration: BoxDecoration(
-                      color: _callService.quality == CallQuality.hdLan
-                          ? const Color(0xFFECFDF5)
-                          : (_callService.quality == CallQuality.weak
-                              ? const Color(0xFFFFFBEB)
-                              : const Color(0xFFECF2FC)),
+                      color: _callService.quality == CallQuality.weak
+                          ? const Color(0xFFFFFBEB)
+                          : const Color(0xFFECF2FC),
                       borderRadius: BorderRadius.circular(999),
                     ),
-                    child: Text(
-                      _callService.quality == CallQuality.hdLan
-                          ? 'HD Wi-Fi · LAN UDP ▾'
-                          : (_callService.quality == CallQuality.weak
-                              ? 'Weak signal · Tap stats ▾'
-                              : 'Bluetooth · Low-latency ▾'),
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: _callService.quality == CallQuality.hdLan
-                            ? const Color(0xFF047857)
-                            : (_callService.quality == CallQuality.weak
-                                ? const Color(0xFFB45309)
-                                : const Color(0xFF1D4ED8)),
-                      ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.bluetooth_rounded,
+                          size: 14,
+                          color: _callService.quality == CallQuality.weak
+                              ? const Color(0xFFB45309)
+                              : const Color(0xFF1D4ED8),
+                        ),
+                        const SizedBox(width: 4),
+                        if (_callService.lastDiagnostics['encrypted'] == true) ...[
+                          const Tooltip(
+                            message: 'Encrypted (AES-256-GCM)',
+                            child: Icon(
+                              Icons.lock_rounded,
+                              size: 13,
+                              color: Color(0xFF047857),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                        ],
+                        Icon(
+                          _callService.quality == CallQuality.weak
+                              ? Icons.signal_cellular_alt_1_bar_rounded
+                              : Icons.signal_cellular_alt_rounded,
+                          size: 14,
+                          color: _callService.quality == CallQuality.weak
+                              ? const Color(0xFFB45309)
+                              : const Color(0xFF1D4ED8),
+                        ),
+                        const SizedBox(width: 3),
+                        Icon(
+                          _showDiagnostics
+                              ? Icons.keyboard_arrow_up_rounded
+                              : Icons.keyboard_arrow_down_rounded,
+                          size: 15,
+                          color: _callService.quality == CallQuality.weak
+                              ? const Color(0xFFB45309)
+                              : const Color(0xFF1D4ED8),
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -417,41 +395,11 @@ class _BluetoothCallingModalState extends State<BluetoothCallingModal>
                       border: Border.all(color: const Color(0xFFE2E8F0)),
                     ),
                     child: Text(
-                      'Transport: ${_callService.activeTransport} · '
+                      'Transport: ${_callService.activeTransport}'
+                      '${_callService.lastDiagnostics['encrypted'] == true ? ' · AES-256-GCM' : ''} · '
                       'Jitter: ${((_callService.lastDiagnostics['jitterMs'] as num?)?.toDouble() ?? 0).toStringAsFixed(0)} ms · '
                       'Delay: ${((_callService.lastDiagnostics['targetDelayMs'] as num?)?.toDouble() ?? 0).toStringAsFixed(0)} ms',
                       style: const TextStyle(fontSize: 11, color: Color(0xFF475569)),
-                    ),
-                  ),
-                ],
-                if (_callService.pendingSwitchOffer != null) ...[
-                  const SizedBox(height: 10),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEFF6FF),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFBFDBFE)),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            _callService.pendingSwitchOffer == 'lanUdp'
-                                ? 'Switch to faster HD Wi-Fi?'
-                                : 'Switch to offline Bluetooth?',
-                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: _callService.declineTransportSwitch,
-                          child: const Text('Keep'),
-                        ),
-                        FilledButton(
-                          onPressed: _callService.approveTransportSwitch,
-                          child: const Text('Switch'),
-                        ),
-                      ],
                     ),
                   ),
                 ],

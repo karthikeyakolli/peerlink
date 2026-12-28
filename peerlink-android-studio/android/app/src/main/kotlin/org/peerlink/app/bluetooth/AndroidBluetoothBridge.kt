@@ -30,13 +30,14 @@ import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONObject
+import org.peerlink.app.mesh.MeshMessageNotifier
 import org.peerlink.core.mesh.voice.AdaptiveJitterBuffer
 import org.peerlink.core.mesh.voice.ImaAdpcmCodec
-import org.peerlink.core.mesh.voice.UdpVoiceTransport
-import org.peerlink.core.mesh.voice.VoiceActivityDetector
+import org.peerlink.core.mesh.voice.Plv1VoiceCrypto
 import org.peerlink.core.mesh.voice.VoiceCodecAdapter
 import org.peerlink.core.mesh.voice.VoiceFramePacket
 import org.peerlink.core.mesh.voice.VoiceMeshRelay
+import java.security.SecureRandom
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.IOException
@@ -91,16 +92,38 @@ class AndroidBluetoothBridge(private val activity: Activity) :
     @Volatile private var connectedName: String? = null
     @Volatile private var connectedAddress: String? = null
     private var discoveryReceiverRegistered = false
+    private var btStateReceiverRegistered = false
+
+    private val btStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != BluetoothAdapter.ACTION_STATE_CHANGED) return
+            val state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)
+            val adapter = bluetoothAdapter ?: return
+            when (state) {
+                BluetoothAdapter.STATE_ON -> {
+                    if (hasConnectPermission()) {
+                        startRfcommServer(adapter)
+                    }
+                }
+                BluetoothAdapter.STATE_OFF, BluetoothAdapter.STATE_TURNING_OFF -> {
+                    isServerRunning.set(false)
+                    try { serverSocket?.close() } catch (_: Exception) {}
+                    serverSocket = null
+                    closeActiveSocket()
+                }
+            }
+        }
+    }
 
     private val isServerRunning = AtomicBoolean(false)
     private val isVoiceRunning = AtomicBoolean(false)
+    @Volatile private var activeVoiceKey: ByteArray? = null
+    private val voiceKeyRng = SecureRandom()
     private val isMuted = AtomicBoolean(false)
     private val voiceStreamId = AtomicInteger(1)
     private val voiceSeq = AtomicInteger(0)
     private val codecAdapter = VoiceCodecAdapter()
-    private val vad = VoiceActivityDetector()
     private val jitterBuffer = AdaptiveJitterBuffer()
-    @Volatile private var udpVoice: UdpVoiceTransport? = null
     @Volatile private var lastDecodedPcm: ByteArray? = null
     private var audioRecord: AudioRecord? = null
     private var audioTrack: AudioTrack? = null
@@ -190,10 +213,47 @@ class AndroidBluetoothBridge(private val activity: Activity) :
         eventChannel = EventChannel(flutterEngine.dartExecutor.binaryMessenger, EVENT_CHANNEL).also {
             it.setStreamHandler(this)
         }
+        if (!btStateReceiverRegistered) {
+            try {
+                val stateFilter = IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    activity.registerReceiver(btStateReceiver, stateFilter, Context.RECEIVER_EXPORTED)
+                } else {
+                    activity.registerReceiver(btStateReceiver, stateFilter)
+                }
+                btStateReceiverRegistered = true
+            } catch (_: Exception) {}
+        }
+        // Automatically listen for incoming Bluetooth Classic messages in real time on launch
+        // so WhatsApp-style notifications arrive even before opening the Chat/Bluetooth screen.
+        bluetoothAdapter?.let { adapter ->
+            if (adapter.isEnabled && hasConnectPermission()) {
+                startRfcommServer(adapter)
+            }
+        }
+        org.peerlink.app.mesh.ChatNotificationActionReceiver.replyHandler = { convId, text ->
+            val currentAddr = connectedAddress
+            if (currentAddr != null && convId == "bt:$currentAddr" && activeSocket?.isConnected == true) {
+                val json = JSONObject().apply {
+                    put("type", "text")
+                    put("text", text)
+                    put("timestamp", System.currentTimeMillis())
+                    put("sizeBytes", text.toByteArray(Charsets.UTF_8).size)
+                }
+                writeFrame(FRAME_JSON, json.toString().toByteArray(Charsets.UTF_8))
+            } else {
+                false
+            }
+        }
     }
 
     override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
         eventSink = events
+        bluetoothAdapter?.let { adapter ->
+            if (adapter.isEnabled && hasConnectPermission()) {
+                startRfcommServer(adapter)
+            }
+        }
     }
 
     override fun onCancel(arguments: Any?) {
@@ -415,6 +475,14 @@ class AndroidBluetoothBridge(private val activity: Activity) :
                     put("type", type)
                     put("text", text)
                     put("timestamp", System.currentTimeMillis())
+                    if (type == "call_offer") {
+                        val key = ByteArray(Plv1VoiceCrypto.KEY_BYTES)
+                        voiceKeyRng.nextBytes(key)
+                        activeVoiceKey = key
+                        put("voiceKey", Base64.encodeToString(key, Base64.NO_WRAP))
+                    } else if (type == "call_end" || type == "call_decline") {
+                        activeVoiceKey = null
+                    }
                     if (!fileName.isNullOrBlank()) put("fileName", fileName)
                     if (bytes != null) {
                         put("sizeBytes", bytes.size)
@@ -428,52 +496,18 @@ class AndroidBluetoothBridge(private val activity: Activity) :
                     mainHandler.post { result.success(ok) }
                 }
             }
-            "startUdpVoice" -> {
-                val host = call.argument<String>("host")
-                val port = call.argument<Int>("port") ?: UdpVoiceTransport.DEFAULT_PORT
-                if (host.isNullOrBlank()) {
-                    result.success(false)
-                    return
-                }
-                ioExecutor.execute {
-                    try {
-                        udpVoice?.close()
-                        val transport = UdpVoiceTransport(UdpVoiceTransport.DEFAULT_PORT)
-                        transport.setRemoteTarget(host, port)
-                        transport.startReceiving { pkt ->
-                            if (isVoiceRunning.get()) {
-                                jitterBuffer.offer(pkt, System.currentTimeMillis())
-                            }
-                        }
-                        udpVoice = transport
-                        mainHandler.post { result.success(true) }
-                    } catch (e: Exception) {
-                        mainHandler.post { result.success(false) }
-                    }
-                }
-            }
-            "stopUdpVoice" -> {
-                try { udpVoice?.close() } catch (_: Exception) {}
-                udpVoice = null
-                result.success(true)
-            }
             "getVoiceDiagnostics" -> {
-                val hasUdp = udpVoice?.hasRemoteTarget() == true
                 val hasRfcomm = activeSocket?.isConnected == true
-                val transport = when {
-                    hasUdp -> "UDP"
-                    hasRfcomm -> "RFCOMM"
-                    else -> "NONE"
-                }
                 result.success(mapOf(
-                    "transport" to transport,
+                    "transport" to if (hasRfcomm) "RFCOMM" else "NONE",
                     "isVoiceRunning" to isVoiceRunning.get(),
                     "jitterMs" to jitterBuffer.jitterMs,
                     "targetDelayMs" to jitterBuffer.targetDelayMs,
                     "droppedLate" to jitterBuffer.droppedLate,
                     "droppedOverflow" to jitterBuffer.droppedOverflow,
                     "concealedCount" to jitterBuffer.concealedCount,
-                    "streamId" to (voiceStreamId.get() and 0xFFFF)
+                    "streamId" to (voiceStreamId.get() and 0xFFFF),
+                    "encrypted" to (activeVoiceKey != null)
                 ))
             }
             "startVoiceStream" -> {
@@ -481,9 +515,8 @@ class AndroidBluetoothBridge(private val activity: Activity) :
                     result.error("PERMISSION_DENIED", "RECORD_AUDIO permission required for Bluetooth voice calls", null)
                     return
                 }
-                val hasUdp = udpVoice?.hasRemoteTarget() == true
-                if (!hasUdp && (activeSocket == null || activeSocket?.isConnected != true)) {
-                    result.error("NOT_CONNECTED", "Connect to a peer first", null)
+                if (activeSocket == null || activeSocket?.isConnected != true) {
+                    result.error("NOT_CONNECTED", "Connect to a Bluetooth peer first", null)
                     return
                 }
                 startVoiceLoop()
@@ -516,14 +549,19 @@ class AndroidBluetoothBridge(private val activity: Activity) :
         if (isServerRunning.getAndSet(true)) return
         ioExecutor.execute {
             try {
-                serverSocket = adapter.listenUsingRfcommWithServiceRecord(SERVICE_NAME, SERVICE_UUID)
-                while (isServerRunning.get()) {
-                    val socket = try {
-                        serverSocket?.accept()
-                    } catch (_: IOException) {
-                        break
-                    } ?: break
-                    handleConnectedSocket(socket)
+                while (isServerRunning.get() && adapter.isEnabled) {
+                    try {
+                        if (serverSocket == null) {
+                            serverSocket = adapter.listenUsingRfcommWithServiceRecord(SERVICE_NAME, SERVICE_UUID)
+                        }
+                        val socket = serverSocket?.accept() ?: continue
+                        handleConnectedSocket(socket)
+                    } catch (e: IOException) {
+                        if (!isServerRunning.get()) break
+                        try { serverSocket?.close() } catch (_: Exception) {}
+                        serverSocket = null
+                        try { Thread.sleep(600) } catch (_: InterruptedException) { break }
+                    }
                 }
             } catch (e: Exception) {
                 emit(mapOf("event" to "error", "message" to "RFCOMM server error: ${e.message}"))
@@ -589,11 +627,16 @@ class AndroidBluetoothBridge(private val activity: Activity) :
                     }
                     return@execute
                 }
-                // Try secure RFCOMM first, fall back to insecure RFCOMM if OEM stack rejects SDP lookup
+                // Try secure RFCOMM -> insecure RFCOMM -> reflection channel 1 fallback (cross-OEM rescue)
                 val socket = try {
                     device.createRfcommSocketToServiceRecord(SERVICE_UUID).also { it.connect() }
                 } catch (_: IOException) {
-                    device.createInsecureRfcommSocketToServiceRecord(SERVICE_UUID).also { it.connect() }
+                    try {
+                        device.createInsecureRfcommSocketToServiceRecord(SERVICE_UUID).also { it.connect() }
+                    } catch (_: IOException) {
+                        val method = device.javaClass.getMethod("createRfcommSocket", Int::class.javaPrimitiveType)
+                        (method.invoke(device, 1) as BluetoothSocket).also { it.connect() }
+                    }
                 }
                 // Register activeSocket BEFORE resolving result.success(true) so immediate sendPacket() never sees null!
                 attachConnectedSocket(socket)
@@ -689,22 +732,43 @@ class AndroidBluetoothBridge(private val activity: Activity) :
             val fromName = connectedName ?: "Bluetooth Peer"
 
             when (type) {
-                "text", "file" -> emit(mapOf(
-                    "event" to "payload",
-                    "id" to "bt_${System.currentTimeMillis()}",
-                    "senderDeviceId" to fromId,
-                    "senderName" to fromName,
-                    "text" to text,
-                    "fileName" to json.optString("fileName", null),
-                    "sizeBytes" to json.optInt("sizeBytes", text.length),
-                    "timestamp" to json.optLong("timestamp", System.currentTimeMillis())
-                ))
-                "call_offer", "call_accept", "call_decline", "call_end" -> emit(mapOf(
-                    "event" to "call_signal",
-                    "signal" to type,
-                    "senderDeviceId" to fromId,
-                    "senderName" to fromName
-                ))
+                "text", "file" -> {
+                    emit(mapOf(
+                        "event" to "payload",
+                        "id" to "bt_${System.currentTimeMillis()}",
+                        "senderDeviceId" to fromId,
+                        "senderName" to fromName,
+                        "text" to text,
+                        "fileName" to json.optString("fileName", null),
+                        "sizeBytes" to json.optInt("sizeBytes", text.length),
+                        "timestamp" to json.optLong("timestamp", System.currentTimeMillis())
+                    ))
+                    // Post WhatsApp-style Android notification for every incoming BT message
+                    val notifBody = if (type == "file") "Sent file: ${json.optString("fileName", text)}" else text
+                    if (notifBody.isNotBlank()) {
+                        MeshMessageNotifier.showMessage(activity, fromName, notifBody, "bt:$fromId")
+                    }
+                }
+                "call_offer", "call_accept", "call_decline", "call_end" -> {
+                    if (type == "call_offer") {
+                        val vkB64 = json.optString("voiceKey", "")
+                        activeVoiceKey = if (vkB64.isNotEmpty()) {
+                            try {
+                                val decoded = Base64.decode(vkB64, Base64.NO_WRAP)
+                                if (decoded.size == Plv1VoiceCrypto.KEY_BYTES) decoded else null
+                            } catch (_: Throwable) { null }
+                        } else null
+                    } else if (type == "call_end" || type == "call_decline") {
+                        activeVoiceKey = null
+                    }
+                    emit(mapOf(
+                        "event" to "call_signal",
+                        "signal" to type,
+                        "senderDeviceId" to fromId,
+                        "senderName" to fromName,
+                        "encrypted" to (activeVoiceKey != null)
+                    ))
+                }
             }
         } catch (_: Exception) {}
     }
@@ -832,7 +896,6 @@ class AndroidBluetoothBridge(private val activity: Activity) :
 
             val activeCodec = codecAdapter.selectBest(false)
             activeCodec.reset()
-            vad.reset()
             jitterBuffer.clear()
             lastDecodedPcm = null
             val currentStreamId = voiceStreamId.incrementAndGet() and 0xFFFF
@@ -854,19 +917,19 @@ class AndroidBluetoothBridge(private val activity: Activity) :
                                 val pcm = codec?.decodeToPcm16k(plv1.payload) ?: ImaAdpcmCodec.decodeAdpcm8kToPcm16k(plv1.payload)
                                 if (pcm.isNotEmpty()) {
                                     lastDecodedPcm = pcm
-                                    audioTrack?.write(pcm, 0, pcm.size, AudioTrack.WRITE_NON_BLOCKING)
+                                    audioTrack?.write(pcm, 0, pcm.size, AudioTrack.WRITE_BLOCKING)
                                 }
                             }
                         } else {
                             // Non-blocking check for legacy raw PCM so PLC is never delayed by 20 ms!
                             val legacyFrame = pcmPlaybackQueue.poll()
                             if (legacyFrame != null) {
-                                audioTrack?.write(legacyFrame, 0, legacyFrame.size, AudioTrack.WRITE_NON_BLOCKING)
+                                audioTrack?.write(legacyFrame, 0, legacyFrame.size, AudioTrack.WRITE_BLOCKING)
                             } else if (jitterBuffer.size() > 0) {
                                 val plc = AdaptiveJitterBuffer.concealFadeOut(lastDecodedPcm)
                                 if (plc.isNotEmpty()) {
                                     lastDecodedPcm = plc
-                                    audioTrack?.write(plc, 0, plc.size, AudioTrack.WRITE_NON_BLOCKING)
+                                    audioTrack?.write(plc, 0, plc.size, AudioTrack.WRITE_BLOCKING)
                                 }
                             }
                         }
@@ -898,52 +961,35 @@ class AndroidBluetoothBridge(private val activity: Activity) :
                             emit(mapOf("event" to "audio_level", "level" to level))
                         }
                         if (!isMuted.get()) {
+                            // Stream continuous compressed frames (83 B * 50/s = ~4.1 KB/s) on 1-to-1
+                            // live calls to avoid VAD cut-in/cut-out and sequence-jump radio static.
                             val seq = voiceSeq.getAndIncrement() and 0xFFFF
-                            // Force the first 5 frames through as keyframes so receiver jitter
-                            // buffer locks immediately even before loud speech starts.
-                            val forceSync = seq < 5
-                            val decision = if (forceSync) {
-                                VoiceActivityDetector.Decision.TRANSMIT_SPEECH
-                            } else {
-                                vad.classify(level)
-                            }
-                            if (decision == VoiceActivityDetector.Decision.SUPPRESS_SILENCE) continue
-                            val packet = if (decision == VoiceActivityDetector.Decision.TRANSMIT_KEEPALIVE) {
-                                VoiceFramePacket(
-                                    VoiceFramePacket.VERSION,
-                                    VoiceFramePacket.FLAG_SILENCE_KEEPALIVE.toInt(),
-                                    activeCodec.codecId,
-                                    currentStreamId,
-                                    VoiceMeshRelay.DEFAULT_MAX_TTL,
-                                    0,
-                                    seq,
-                                    now,
-                                    ByteArray(0)
-                                )
-                            } else {
-                                val encoded = activeCodec.encodePcm16k(buf, read)
-                                val flags = if (forceSync) VoiceFramePacket.FLAG_KEYFRAME.toInt() else 0
-                                VoiceFramePacket(
-                                    VoiceFramePacket.VERSION,
-                                    flags,
-                                    activeCodec.codecId,
-                                    currentStreamId,
-                                    VoiceMeshRelay.DEFAULT_MAX_TTL,
-                                    0,
-                                    seq,
-                                    now,
+                            val encoded = activeCodec.encodePcm16k(buf, read)
+                            var flags = if (seq < 5) VoiceFramePacket.FLAG_KEYFRAME.toInt() else 0
+                            val key = activeVoiceKey
+                            val outPayload = if (key != null) {
+                                try {
+                                    val enc = Plv1VoiceCrypto.encryptPayload(key, encoded)
+                                    flags = flags or VoiceFramePacket.FLAG_ENCRYPTED.toInt()
+                                    enc
+                                } catch (_: Throwable) {
                                     encoded
-                                )
-                            }
-                            // Phase 2: prefer zero-HoL UDP over LAN/Wi-Fi Direct when configured, else compressed RFCOMM
-                            val udp = udpVoice
-                            if (udp != null && udp.hasRemoteTarget()) {
-                                if (!udp.send(packet) && activeSocket?.isConnected == true) {
-                                    writeFrame(FRAME_PLV1, packet.encode())
                                 }
                             } else {
-                                if (!writeFrame(FRAME_PLV1, packet.encode())) break
+                                encoded
                             }
+                            val packet = VoiceFramePacket(
+                                VoiceFramePacket.VERSION,
+                                flags,
+                                activeCodec.codecId,
+                                currentStreamId,
+                                VoiceMeshRelay.DEFAULT_MAX_TTL,
+                                0,
+                                seq,
+                                now,
+                                outPayload
+                            )
+                            if (!writeFrame(FRAME_PLV1, packet.encode())) break
                         }
                     }
                 }
@@ -961,9 +1007,27 @@ class AndroidBluetoothBridge(private val activity: Activity) :
         if (!isVoiceRunning.get()) return
         try {
             val pkt = VoiceFramePacket.decode(data)
-            jitterBuffer.offer(pkt, System.currentTimeMillis())
-        } catch (_: IllegalArgumentException) {
-            // Reject malformed voice frame safely
+            val isEnc = (pkt.flags and VoiceFramePacket.FLAG_ENCRYPTED.toInt()) != 0
+            val finalPkt = if (isEnc) {
+                val key = activeVoiceKey ?: return
+                val plain = Plv1VoiceCrypto.decryptPayload(key, pkt.payload)
+                VoiceFramePacket(
+                    pkt.version,
+                    pkt.flags and VoiceFramePacket.FLAG_ENCRYPTED.toInt().inv(),
+                    pkt.codec,
+                    pkt.streamId,
+                    pkt.ttl,
+                    pkt.hopCount,
+                    pkt.seq,
+                    pkt.timestampMs,
+                    plain
+                )
+            } else {
+                pkt
+            }
+            jitterBuffer.offer(finalPkt, System.currentTimeMillis())
+        } catch (_: Throwable) {
+            // Reject malformed or unauthenticated voice frame safely
         }
     }
 
@@ -1010,6 +1074,7 @@ class AndroidBluetoothBridge(private val activity: Activity) :
 
     private fun closeActiveSocket() {
         stopVoiceLoop()
+        activeVoiceKey = null
         val prevId = connectedAddress
         val prevName = connectedName
         activeOutStream = null
@@ -1032,12 +1097,15 @@ class AndroidBluetoothBridge(private val activity: Activity) :
         closeActiveSocket()
         try { serverSocket?.close() } catch (_: Exception) {}
         serverSocket = null
-        try { udpVoice?.close() } catch (_: Exception) {}
-        udpVoice = null
         if (discoveryReceiverRegistered) {
             try { activity.unregisterReceiver(discoveryReceiver) } catch (_: Exception) {}
             discoveryReceiverRegistered = false
         }
+        if (btStateReceiverRegistered) {
+            try { activity.unregisterReceiver(btStateReceiver) } catch (_: Exception) {}
+            btStateReceiverRegistered = false
+        }
+        org.peerlink.app.mesh.ChatNotificationActionReceiver.replyHandler = null
         methodChannel?.setMethodCallHandler(null)
         eventChannel?.setStreamHandler(null)
         ioExecutor.shutdownNow()

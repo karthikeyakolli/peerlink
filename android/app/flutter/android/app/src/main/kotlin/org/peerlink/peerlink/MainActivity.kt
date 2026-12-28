@@ -26,6 +26,8 @@ class MainActivity : FlutterActivity() {
     private var pendingDirectoryPickResult: MethodChannel.Result? = null
     private var pendingPermissionResult: MethodChannel.Result? = null
     private var pendingSharedPayload: Map<String, Any>? = null
+    private var pendingConversationId: String? = null
+    private var chatDeepLinkChannel: MethodChannel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -61,8 +63,41 @@ class MainActivity : FlutterActivity() {
         }
         bluetoothBridge = AndroidBluetoothBridge(this).also { it.register(flutterEngine) }
         meshBridge = MeshBridge(this).also { it.register(flutterEngine) }
+        chatDeepLinkChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "org.peerlink/chat_deeplink").apply {
+            setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "consumePendingConversation" -> {
+                        val id = pendingConversationId
+                        pendingConversationId = null
+                        result.success(id)
+                    }
+                    "isIgnoringBatteryOptimizations" -> {
+                        val pm = getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
+                        result.success(pm?.isIgnoringBatteryOptimizations(packageName) == true)
+                    }
+                    "requestIgnoreBatteryOptimizations" -> {
+                        try {
+                            val intent = Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                                data = Uri.parse("package:$packageName")
+                            }
+                            startActivity(intent)
+                            result.success(true)
+                        } catch (_: Exception) {
+                            try {
+                                startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                                result.success(true)
+                            } catch (_: Exception) {
+                                result.success(false)
+                            }
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
         handleShareIntent(intent)
         handleIncomingTransferIntent(intent)
+        handleChatNotificationIntent(intent)
     }
 
     fun pickContentUris(result: MethodChannel.Result, category: String? = null) {
@@ -300,6 +335,14 @@ class MainActivity : FlutterActivity() {
         setIntent(intent)
         handleShareIntent(intent)
         handleIncomingTransferIntent(intent)
+        handleChatNotificationIntent(intent)
+    }
+
+    private fun handleChatNotificationIntent(intent: Intent?) {
+        val convId = intent?.getStringExtra("conversationId") ?: return
+        if (convId.isBlank()) return
+        pendingConversationId = convId
+        chatDeepLinkChannel?.invokeMethod("openConversation", mapOf("conversationId" to convId))
     }
 
     private fun handleIncomingTransferIntent(intent: Intent?) {

@@ -10,10 +10,16 @@
 
 namespace {
 constexpr UINT kTrayIconCallbackMessage = WM_APP + 101;
+constexpr UINT kBtUiDispatchMessage = WM_APP + 102;
 constexpr UINT kTrayIconId = 1001;
 constexpr UINT_PTR kTrayMenuOpen = 2001;
 constexpr UINT_PTR kTrayMenuQuickSend = 2002;
 constexpr UINT_PTR kTrayMenuExit = 2003;
+constexpr int kQuickSendHotkeyId = 3001;
+constexpr wchar_t kRunKeyPath[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+constexpr wchar_t kRunValueName[] = L"PeerLink";
+constexpr wchar_t kContextMenuKeyPath[] = L"Software\\Classes\\*\\shell\\PeerLinkSend";
+constexpr wchar_t kContextMenuCmdPath[] = L"Software\\Classes\\*\\shell\\PeerLinkSend\\command";
 
 std::string WideToUtf8(const std::wstring& wide) {
   if (wide.empty()) return {};
@@ -24,6 +30,17 @@ std::string WideToUtf8(const std::wstring& wide) {
   std::string result(size_needed, '\0');
   WideCharToMultiByte(CP_UTF8, 0, wide.c_str(), static_cast<int>(wide.size()),
                       result.data(), size_needed, nullptr, nullptr);
+  return result;
+}
+
+std::wstring Utf8ToWide(const std::string& utf8) {
+  if (utf8.empty()) return {};
+  int size_needed = MultiByteToWideChar(
+      CP_UTF8, 0, utf8.c_str(), static_cast<int>(utf8.size()), nullptr, 0);
+  if (size_needed <= 0) return {};
+  std::wstring result(size_needed, L'\0');
+  MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(), static_cast<int>(utf8.size()),
+                      result.data(), size_needed);
   return result;
 }
 }  // namespace
@@ -57,12 +74,128 @@ bool FlutterWindow::OnCreate() {
           flutter_controller_->engine()->messenger(),
           "org.peerlink/desktop_shell",
           &flutter::StandardMethodCodec::GetInstance());
+  desktop_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+        const auto& method = call.method_name();
+        if (method == "openWithNativeApp") {
+          const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+          std::string path;
+          if (args) {
+            auto it = args->find(flutter::EncodableValue("path"));
+            if (it != args->end()) {
+              if (const auto* s = std::get_if<std::string>(&it->second)) path = *s;
+            }
+          }
+          if (path.empty()) {
+            result->Success(flutter::EncodableValue(false));
+            return;
+          }
+          std::wstring wide = Utf8ToWide(path);
+          HINSTANCE h = ShellExecuteW(nullptr, L"open", wide.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+          result->Success(flutter::EncodableValue(reinterpret_cast<INT_PTR>(h) > 32));
+        } else if (method == "isRunAtStartupEnabled") {
+          result->Success(flutter::EncodableValue(IsRunAtStartupEnabled()));
+        } else if (method == "setRunAtStartupEnabled") {
+          bool enable = false;
+          if (const auto* args = std::get_if<flutter::EncodableMap>(call.arguments())) {
+            auto it = args->find(flutter::EncodableValue("enabled"));
+            if (it != args->end()) {
+              if (const auto* b = std::get_if<bool>(&it->second)) enable = *b;
+            }
+          }
+          result->Success(flutter::EncodableValue(SetRunAtStartupEnabled(enable)));
+        } else if (method == "isExplorerContextMenuEnabled") {
+          result->Success(flutter::EncodableValue(IsExplorerContextMenuEnabled()));
+        } else if (method == "setExplorerContextMenuEnabled") {
+          bool enable = false;
+          if (const auto* args = std::get_if<flutter::EncodableMap>(call.arguments())) {
+            auto it = args->find(flutter::EncodableValue("enabled"));
+            if (it != args->end()) {
+              if (const auto* b = std::get_if<bool>(&it->second)) enable = *b;
+            }
+          }
+          result->Success(flutter::EncodableValue(SetExplorerContextMenuEnabled(enable)));
+        } else if (method == "openFirewallSettings") {
+          HINSTANCE h = ShellExecuteW(
+              nullptr, L"open", L"ms-settings:network-status", nullptr, nullptr, SW_SHOWNORMAL);
+          result->Success(flutter::EncodableValue(reinterpret_cast<INT_PTR>(h) > 32));
+        } else {
+          result->NotImplemented();
+        }
+      });
+
+  // Set up MethodChannel for Windows toast/balloon notifications & deep-link parity
+  chat_deeplink_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(),
+          "org.peerlink/chat_deeplink",
+          &flutter::StandardMethodCodec::GetInstance());
+  chat_deeplink_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+        const auto& method = call.method_name();
+        if (method == "consumePendingConversation") {
+          if (pending_conversation_id_.empty()) {
+            result->Success(flutter::EncodableValue());
+          } else {
+            std::string id = pending_conversation_id_;
+            pending_conversation_id_.clear();
+            result->Success(flutter::EncodableValue(id));
+          }
+        } else if (method == "isIgnoringBatteryOptimizations" ||
+                   method == "requestIgnoreBatteryOptimizations") {
+          result->Success(flutter::EncodableValue(true));
+        } else if (method == "showNotification") {
+          const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+          std::string title = "PeerLink";
+          std::string body;
+          std::string conv_id;
+          if (args) {
+            auto it_t = args->find(flutter::EncodableValue("title"));
+            if (it_t != args->end()) {
+              if (const auto* s = std::get_if<std::string>(&it_t->second)) title = *s;
+            }
+            auto it_b = args->find(flutter::EncodableValue("body"));
+            if (it_b != args->end()) {
+              if (const auto* s = std::get_if<std::string>(&it_b->second)) body = *s;
+            }
+            auto it_c = args->find(flutter::EncodableValue("conversationId"));
+            if (it_c != args->end()) {
+              if (const auto* s = std::get_if<std::string>(&it_c->second)) conv_id = *s;
+            }
+          }
+          ShowToastNotification(GetHandle(), Utf8ToWide(title), Utf8ToWide(body), conv_id);
+          result->Success(flutter::EncodableValue(true));
+        } else {
+          result->NotImplemented();
+        }
+      });
 
   // Enable Windows Explorer drag-and-drop directly onto the PeerLink window
   DragAcceptFiles(GetHandle(), TRUE);
 
   // Register minimalist Windows System Tray icon for Quick-Send
   SetupTrayIcon(GetHandle());
+
+  // Register global hotkey Ctrl+Shift+S for Quick-Send
+  hotkey_registered_ = RegisterHotKey(
+      GetHandle(), kQuickSendHotkeyId,
+      MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, 'S') == TRUE;
+
+  // Initialize native Win32 Bluetooth Classic (RFCOMM) bridge
+  bluetooth_bridge_ = std::make_unique<WindowsBluetoothBridge>(
+      flutter_controller_->engine()->messenger());
+  HWND win_handle = GetHandle();
+  bluetooth_bridge_->SetUiPostCallback([win_handle]() {
+    PostMessageW(win_handle, kBtUiDispatchMessage, 0, 0);
+  });
+  bluetooth_bridge_->SetNotificationCallback(
+      [this](const std::string& title, const std::string& body,
+             const std::string& conversation_id) {
+        ShowToastNotification(GetHandle(), Utf8ToWide(title), Utf8ToWide(body),
+                              conversation_id);
+      });
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
@@ -77,7 +210,16 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  if (hotkey_registered_) {
+    UnregisterHotKey(GetHandle(), kQuickSendHotkeyId);
+    hotkey_registered_ = false;
+  }
   RemoveTrayIcon();
+  if (bluetooth_bridge_) {
+    bluetooth_bridge_->Dispose();
+    bluetooth_bridge_ = nullptr;
+  }
+  chat_deeplink_channel_ = nullptr;
   desktop_channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
@@ -106,6 +248,21 @@ void FlutterWindow::RemoveTrayIcon() {
     Shell_NotifyIconW(NIM_DELETE, &tray_icon_data_);
     tray_icon_added_ = false;
   }
+}
+
+void FlutterWindow::ShowToastNotification(HWND hwnd,
+                                          const std::wstring& title,
+                                          const std::wstring& body,
+                                          const std::string& conversation_id) {
+  if (!tray_icon_added_) return;
+  last_toast_conversation_id_ = conversation_id;
+  NOTIFYICONDATAW nid = tray_icon_data_;
+  nid.uFlags = NIF_INFO;
+  nid.dwInfoFlags = NIIF_INFO;
+  wcsncpy_s(nid.szInfoTitle, title.c_str(), _TRUNCATE);
+  wcsncpy_s(nid.szInfo, body.c_str(), _TRUNCATE);
+  Shell_NotifyIconW(NIM_MODIFY, &nid);
+  (void)hwnd;
 }
 
 void FlutterWindow::RestoreAndFocusWindow(HWND hwnd) {
@@ -141,9 +298,91 @@ void FlutterWindow::ShowTrayContextMenu(HWND hwnd) {
       desktop_channel_->InvokeMethod("onTrayQuickSend", nullptr);
     }
   } else if (cmd == kTrayMenuExit) {
+    force_exit_ = true;
     RemoveTrayIcon();
     PostQuitMessage(0);
   }
+}
+
+std::wstring FlutterWindow::GetExecutablePath() {
+  wchar_t buf[MAX_PATH]{};
+  DWORD len = GetModuleFileNameW(nullptr, buf, MAX_PATH);
+  return std::wstring(buf, len);
+}
+
+bool FlutterWindow::IsRunAtStartupEnabled() {
+  HKEY hkey = nullptr;
+  if (RegOpenKeyExW(HKEY_CURRENT_USER, kRunKeyPath, 0, KEY_READ, &hkey) != ERROR_SUCCESS) {
+    return false;
+  }
+  DWORD type = 0;
+  DWORD size = 0;
+  LONG rc = RegQueryValueExW(hkey, kRunValueName, nullptr, &type, nullptr, &size);
+  RegCloseKey(hkey);
+  return rc == ERROR_SUCCESS && type == REG_SZ && size > 0;
+}
+
+bool FlutterWindow::SetRunAtStartupEnabled(bool enable) {
+  HKEY hkey = nullptr;
+  if (RegCreateKeyExW(HKEY_CURRENT_USER, kRunKeyPath, 0, nullptr, 0,
+                      KEY_SET_VALUE, nullptr, &hkey, nullptr) != ERROR_SUCCESS) {
+    return false;
+  }
+  LONG rc = ERROR_SUCCESS;
+  if (enable) {
+    std::wstring val = L"\"" + GetExecutablePath() + L"\"";
+    rc = RegSetValueExW(
+        hkey, kRunValueName, 0, REG_SZ,
+        reinterpret_cast<const BYTE*>(val.c_str()),
+        static_cast<DWORD>((val.size() + 1) * sizeof(wchar_t)));
+  } else {
+    rc = RegDeleteValueW(hkey, kRunValueName);
+    if (rc == ERROR_FILE_NOT_FOUND) rc = ERROR_SUCCESS;
+  }
+  RegCloseKey(hkey);
+  return rc == ERROR_SUCCESS;
+}
+
+bool FlutterWindow::IsExplorerContextMenuEnabled() {
+  HKEY hkey = nullptr;
+  if (RegOpenKeyExW(HKEY_CURRENT_USER, kContextMenuKeyPath, 0, KEY_READ, &hkey) != ERROR_SUCCESS) {
+    return false;
+  }
+  RegCloseKey(hkey);
+  return true;
+}
+
+bool FlutterWindow::SetExplorerContextMenuEnabled(bool enable) {
+  if (!enable) {
+    RegDeleteKeyW(HKEY_CURRENT_USER, kContextMenuCmdPath);
+    LONG rc = RegDeleteKeyW(HKEY_CURRENT_USER, kContextMenuKeyPath);
+    return rc == ERROR_SUCCESS || rc == ERROR_FILE_NOT_FOUND;
+  }
+  HKEY hkey = nullptr;
+  if (RegCreateKeyExW(HKEY_CURRENT_USER, kContextMenuKeyPath, 0, nullptr, 0,
+                      KEY_SET_VALUE, nullptr, &hkey, nullptr) != ERROR_SUCCESS) {
+    return false;
+  }
+  const wchar_t* label = L"Send with PeerLink";
+  RegSetValueExW(hkey, nullptr, 0, REG_SZ,
+                 reinterpret_cast<const BYTE*>(label),
+                 static_cast<DWORD>((wcslen(label) + 1) * sizeof(wchar_t)));
+  std::wstring icon = GetExecutablePath() + L",0";
+  RegSetValueExW(hkey, L"Icon", 0, REG_SZ,
+                 reinterpret_cast<const BYTE*>(icon.c_str()),
+                 static_cast<DWORD>((icon.size() + 1) * sizeof(wchar_t)));
+  RegCloseKey(hkey);
+
+  if (RegCreateKeyExW(HKEY_CURRENT_USER, kContextMenuCmdPath, 0, nullptr, 0,
+                      KEY_SET_VALUE, nullptr, &hkey, nullptr) != ERROR_SUCCESS) {
+    return false;
+  }
+  std::wstring cmd = L"\"" + GetExecutablePath() + L"\" \"%1\"";
+  LONG rc = RegSetValueExW(hkey, nullptr, 0, REG_SZ,
+                           reinterpret_cast<const BYTE*>(cmd.c_str()),
+                           static_cast<DWORD>((cmd.size() + 1) * sizeof(wchar_t)));
+  RegCloseKey(hkey);
+  return rc == ERROR_SUCCESS;
 }
 
 void FlutterWindow::HandleDroppedFiles(HWND hwnd, HDROP hdrop) {
@@ -193,9 +432,40 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     case WM_DROPFILES:
       HandleDroppedFiles(hwnd, reinterpret_cast<HDROP>(wparam));
       return 0;
+    case WM_HOTKEY:
+      if (wparam == kQuickSendHotkeyId) {
+        RestoreAndFocusWindow(hwnd);
+        if (desktop_channel_) {
+          desktop_channel_->InvokeMethod("onTrayQuickSend", nullptr);
+        }
+        return 0;
+      }
+      break;
+    case WM_CLOSE:
+      if (tray_icon_added_ && !force_exit_) {
+        ShowWindow(hwnd, SW_HIDE);
+        return 0;
+      }
+      break;
+    case kBtUiDispatchMessage:
+      if (bluetooth_bridge_) {
+        bluetooth_bridge_->DrainPendingUiTasks();
+      }
+      return 0;
     case kTrayIconCallbackMessage:
       if (lparam == WM_LBUTTONUP || lparam == WM_LBUTTONDBLCLK) {
         RestoreAndFocusWindow(hwnd);
+      } else if (lparam == NIN_BALLOONUSERCLICK) {
+        RestoreAndFocusWindow(hwnd);
+        if (!last_toast_conversation_id_.empty() && chat_deeplink_channel_) {
+          pending_conversation_id_ = last_toast_conversation_id_;
+          flutter::EncodableMap payload;
+          payload[flutter::EncodableValue("conversationId")] =
+              flutter::EncodableValue(last_toast_conversation_id_);
+          chat_deeplink_channel_->InvokeMethod(
+              "openConversation",
+              std::make_unique<flutter::EncodableValue>(payload));
+        }
       } else if (lparam == WM_RBUTTONUP || lparam == WM_CONTEXTMENU) {
         ShowTrayContextMenu(hwnd);
       }

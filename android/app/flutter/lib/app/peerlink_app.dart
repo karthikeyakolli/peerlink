@@ -16,6 +16,8 @@ import '../features/activity/activity_screen.dart';
 import '../features/spaces/spaces_screen.dart';
 import '../features/search/search_screen.dart';
 import '../features/settings/settings_screen.dart';
+import '../features/share/file_transfer_progress_screen.dart';
+import '../features/mesh/unified_chat_hub_screen.dart';
 import '../core/app_live_sync_service.dart';
 import '../core/app_settings_service.dart';
 import '../core/bluetooth_voice_call_service.dart';
@@ -69,6 +71,7 @@ class _MainNavigationShellState extends State<MainNavigationShell>
   StreamSubscription<void>? _trayQuickSendSub;
   StreamSubscription<Map<String, String>>? _incomingBtCallSub;
   StreamSubscription<Map<dynamic, dynamic>>? _nativeEventsSub;
+  StreamSubscription<Map<String, dynamic>>? _incomingTransferIntentSub;
   late final List<Widget> _screens;
 
   @override
@@ -141,10 +144,43 @@ class _MainNavigationShellState extends State<MainNavigationShell>
       _nativeEventsSub = AndroidNodeBridge.instance.events.listen(
         AppLiveSyncService.instance.handleNativeEvent,
       );
+      _incomingTransferIntentSub = AndroidNodeBridge.instance.incomingTransferIntentStream.listen((data) {
+        if (!mounted) return;
+        final txId = data['transferId']?.toString() ?? '';
+        if (txId.isEmpty) return;
+        FileTransferProgressScreen.openForIncoming(
+          context,
+          transferId: txId,
+          peerId: data['peerId']?.toString() ?? '',
+          peerName: data['peerName']?.toString() ?? 'Nearby Peer',
+          fileName: data['fileName']?.toString() ?? 'Incoming file',
+        );
+      });
+      const MethodChannel('org.peerlink/chat_deeplink').setMethodCallHandler((call) async {
+        if (call.method == 'openConversation' && mounted) {
+          Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const UnifiedChatHubScreen()),
+          );
+        }
+      });
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkColdStartSharedIntent();
+      _checkPendingChatDeepLink();
     });
+  }
+
+  Future<void> _checkPendingChatDeepLink() async {
+    if (!PlatformCapabilities.isAndroid) return;
+    try {
+      final convId = await const MethodChannel('org.peerlink/chat_deeplink')
+          .invokeMethod<String>('consumePendingConversation');
+      if (convId != null && convId.isNotEmpty && mounted) {
+        Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const UnifiedChatHubScreen()),
+        );
+      }
+    } catch (_) {}
   }
 
   Future<void> _checkColdStartSharedIntent() async {
@@ -184,6 +220,7 @@ class _MainNavigationShellState extends State<MainNavigationShell>
     _trayQuickSendSub?.cancel();
     _incomingBtCallSub?.cancel();
     _nativeEventsSub?.cancel();
+    _incomingTransferIntentSub?.cancel();
     super.dispose();
   }
 
@@ -413,7 +450,6 @@ class _MainNavigationShellState extends State<MainNavigationShell>
                                     _buildBottomNavButton(1, Icons.cloud_sync_rounded, Icons.cloud_sync_outlined, 'Sync', 'bottom_nav_spaces'),
                                     _buildBottomNavButton(2, Icons.devices_rounded, Icons.devices_outlined, 'Devices', 'bottom_nav_devices'),
                                     _buildBottomNavButton(5, Icons.history_rounded, Icons.history_outlined, 'Activity', 'bottom_nav_activity'),
-                                    _buildBottomNavButton(6, Icons.settings_rounded, Icons.settings_outlined, 'Settings', 'bottom_nav_settings'),
                                     Opacity(
                                       opacity: 0.001,
                                       child: SizedBox(

@@ -581,6 +581,25 @@ class AndroidNodeBridge {
         .map((event) => Map<String, dynamic>.from(event));
   }
 
+  Future<bool> cancelTransfer({
+    required String transferId,
+    String reason = 'Cancelled by user',
+  }) async {
+    if (transferId.isEmpty) return false;
+    try {
+      final ok = await _methodChannel.invokeMethod<bool>(
+        'cancelTransfer',
+        {
+          'transferId': transferId,
+          'reason': reason,
+        },
+      );
+      return ok ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<bool> respondIncomingTransfer({
     required String transferId,
     required bool accept,

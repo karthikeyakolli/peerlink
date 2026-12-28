@@ -69,4 +69,64 @@ class DesktopShellBridge {
   void triggerTrayQuickSend() {
     _trayQuickSendController.add(null);
   }
+
+  /// Opens a file using the native Windows default viewer/video player via Win32 ShellExecuteW.
+  Future<bool> openWithNativeApp(String filePath) async {
+    if (filePath.trim().isEmpty) return false;
+    try {
+      final ok = await _channel.invokeMethod<bool>('openWithNativeApp', {'path': filePath});
+      return ok == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> isRunAtStartupEnabled() async {
+    try {
+      return await _channel.invokeMethod<bool>('isRunAtStartupEnabled') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> setRunAtStartupEnabled(bool enabled) async {
+    try {
+      return await _channel.invokeMethod<bool>(
+            'setRunAtStartupEnabled',
+            {'enabled': enabled},
+          ) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> isExplorerContextMenuEnabled() async {
+    try {
+      return await _channel.invokeMethod<bool>('isExplorerContextMenuEnabled') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> setExplorerContextMenuEnabled(bool enabled) async {
+    try {
+      return await _channel.invokeMethod<bool>(
+            'setExplorerContextMenuEnabled',
+            {'enabled': enabled},
+          ) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Opens Windows Network & Firewall settings so users can allow Private LAN discovery.
+  Future<bool> openFirewallSettings() async {
+    try {
+      return await _channel.invokeMethod<bool>('openFirewallSettings') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
 }

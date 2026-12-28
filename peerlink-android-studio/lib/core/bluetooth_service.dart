@@ -144,8 +144,11 @@ class BluetoothService {
     return null;
   }
 
+  bool get _hasNativeBridge =>
+      PlatformCapabilities.isAndroid || PlatformCapabilities.isWindows;
+
   void _ensureEventsAttached() {
-    if (_eventsAttached || !PlatformCapabilities.isAndroid) return;
+    if (_eventsAttached || !_hasNativeBridge) return;
     _eventsAttached = true;
     try {
       _nativeEventSub = _eventChannel.receiveBroadcastStream().listen(
@@ -240,7 +243,7 @@ class BluetoothService {
     }
     _devicesController.add(List.unmodifiable(_discoveredDevices));
 
-    if (PlatformCapabilities.isAndroid) {
+    if (_hasNativeBridge) {
       try {
         await _methodChannel.invokeMethod<bool>('startServer');
         await _methodChannel.invokeMethod<bool>('startScan');
@@ -256,7 +259,7 @@ class BluetoothService {
   Future<void> stopScan() async {
     _isScanning = false;
     _scanningController.add(false);
-    if (PlatformCapabilities.isAndroid) {
+    if (_hasNativeBridge) {
       try {
         await _methodChannel.invokeMethod<bool>('stopScan');
       } catch (_) {}
@@ -270,7 +273,7 @@ class BluetoothService {
   }) async {
     _ensureEventsAttached();
     _isAdvertising = true;
-    if (PlatformCapabilities.isAndroid) {
+    if (_hasNativeBridge) {
       try {
         await _methodChannel.invokeMethod<bool>('startServer');
       } catch (_) {}
@@ -300,7 +303,7 @@ class BluetoothService {
   /// a BLE random private address was passed.
   Future<bool> connectToPeer(String address, {String? peerName}) async {
     _ensureEventsAttached();
-    if (!PlatformCapabilities.isAndroid) return false;
+    if (!_hasNativeBridge) return false;
     if (_isConnected &&
         (_connectedDeviceId == address ||
             (peerName != null &&
@@ -323,7 +326,7 @@ class BluetoothService {
 
   /// Closes the active Bluetooth RFCOMM socket.
   Future<void> disconnect() async {
-    if (PlatformCapabilities.isAndroid) {
+    if (_hasNativeBridge) {
       try {
         await _methodChannel.invokeMethod<bool>('disconnect');
       } catch (_) {}
@@ -341,7 +344,7 @@ class BluetoothService {
     String? fileName,
     Uint8List? bytes,
   }) async {
-    if (!PlatformCapabilities.isAndroid) return false;
+    if (!_hasNativeBridge) return false;
     try {
       final ok = await _methodChannel.invokeMethod<bool>('sendPacket', {
         'type': type,
@@ -368,7 +371,7 @@ class BluetoothService {
       return false;
     }
 
-    if (PlatformCapabilities.isAndroid) {
+    if (_hasNativeBridge) {
       try {
         final nameMatch = peerName != null &&
             peerName.trim().isNotEmpty &&
@@ -417,7 +420,7 @@ class BluetoothService {
     String? peerName,
   }) async {
     if (bytes.isEmpty || bytes.length > 512 * 1024) return false;
-    if (PlatformCapabilities.isAndroid) {
+    if (_hasNativeBridge) {
       try {
         final nameMatch = peerName != null &&
             peerName.trim().isNotEmpty &&
@@ -462,31 +465,7 @@ class BluetoothService {
     );
   }
 
-  /// Native Android AudioRecord / AudioTrack controls for low-latency calls.
-  /// Optionally enable Phase 2 LAN/Wi-Fi Direct UDP transport before [startVoiceStream].
-  Future<bool> startUdpVoice(String host, {int port = 45831}) async {
-    if (!PlatformCapabilities.isAndroid || host.trim().isEmpty) return false;
-    try {
-      final ok = await _methodChannel.invokeMethod<bool>('startUdpVoice', {
-        'host': host.trim(),
-        'port': port,
-      });
-      return ok == true;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  Future<void> stopUdpVoice() async {
-    if (!PlatformCapabilities.isAndroid) return;
-    try {
-      await _methodChannel.invokeMethod<bool>('stopUdpVoice');
-    } catch (e) {
-      RuntimeDiagnosticsLog.instance.warn('BT', 'stopUdpVoice failed: $e');
-    }
-  }
-
-  /// Returns live voice pipeline diagnostics (transport, jitterMs, drops, PLC).
+  /// Returns live Bluetooth voice pipeline diagnostics (jitterMs, drops, PLC).
   Future<Map<String, dynamic>> getVoiceDiagnostics() async {
     if (!PlatformCapabilities.isAndroid) {
       return const {'transport': 'NONE', 'isVoiceRunning': false};

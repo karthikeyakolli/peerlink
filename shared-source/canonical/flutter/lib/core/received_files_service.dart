@@ -285,10 +285,11 @@ class ReceivedFilesService {
               ? entity.uri.pathSegments.lastWhere((s) => s.isNotEmpty, orElse: () => 'item')
               : 'item';
 
-          // Exclude internal temporary, quarantine, trash, and staging artifacts
+          // Exclude internal temporary, quarantine, trash, staging, and app metadata artifacts
           if (entityName.endsWith('.part') ||
               entityName.endsWith('.tmp') ||
               entityName.endsWith('.corrupt') ||
+              entityName.startsWith('peerlink_bt_chat_history') ||
               (!showHidden && entityName.startsWith('.')) ||
               entityName == '.peerlink_trash' ||
               entityName == '.peerlink_safe_vault' ||
@@ -496,6 +497,7 @@ class ReceivedFilesService {
         if (entityName.endsWith('.part') ||
             entityName.endsWith('.tmp') ||
             entityName.endsWith('.corrupt') ||
+            entityName.startsWith('peerlink_bt_chat_history') ||
             (!showHidden && entityName.startsWith('.')) ||
             _skipScanDirs.contains(entityName)) {
           continue;

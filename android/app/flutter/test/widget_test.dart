@@ -20,7 +20,7 @@ void main() {
     // Verify Unified Vault indicator on Home Dashboard
     expect(find.byKey(const Key('vault_storage_scope_vault')), findsOneWidget);
     expect(find.text('Quick Share'), findsNothing);
-    expect(find.byKey(const Key('appbar_contextual_share_button')), findsOneWidget);
+    expect(find.byKey(const Key('appbar_settings_button')), findsOneWidget);
 
     // Verify light-only enforcement
     final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
@@ -45,13 +45,14 @@ void main() {
     expect(find.text('Sync'), findsOneWidget);
     expect(find.text('Devices'), findsOneWidget);
     expect(find.text('Activity'), findsOneWidget);
-    expect(find.text('Settings'), findsOneWidget);
+    // Settings lives cleanly in the top-right header (not duplicated in bottom nav)
+    expect(find.byKey(const Key('bottom_nav_settings')), findsNothing);
     // No separate Share tab in the bottom navigation bar
     expect(find.text('Share'), findsNothing);
 
     // Verify header utilities for Search, Contextual Share, and Settings
     expect(find.byTooltip('Search & Query'), findsOneWidget);
-    expect(find.byKey(const Key('appbar_contextual_share_button')), findsOneWidget);
+    expect(find.byKey(const Key('appbar_settings_button')), findsOneWidget);
     expect(find.byTooltip('Settings & Security'), findsOneWidget);
 
     // Tap Search header utility icon

@@ -30,10 +30,12 @@
         android:usesPermissionFlags="neverForLocation" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
-
     <!-- Audio (Real-time Bluetooth RFCOMM Voice Intercom) -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+
+    <!-- Install Received APK Packages (with explicit user confirmation) -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Location required only for Wi-Fi Direct / NSD discovery on Android 12 and below -->
     <uses-permission
@@ -131,6 +133,11 @@
             android:name="org.peerlink.app.notification.InboundTransferActionReceiver"
             android:exported="false" />
 
+        <!-- Notification Action Receiver for Bluetooth & Mesh Chat (Inline Reply + Mark Read) -->
+        <receiver
+            android:name="org.peerlink.app.mesh.ChatNotificationActionReceiver"
+            android:exported="false" />
+
         <!-- Quick Settings Tile for Toggling Discovery Broadcast Visibility -->
         <service
             android:name="org.peerlink.app.service.PeerLinkTileService"
@@ -142,6 +149,17 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
+
+        <!-- FileProvider for Safe System Media / Document Opening & Sharing -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/provider_paths" />
+        </provider>
 
         <meta-data
             android:name="flutterEmbedding"

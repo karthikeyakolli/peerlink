@@ -9,6 +9,7 @@ import '../../core/media/playback_backend.dart';
 import '../../platform/platform_capabilities.dart';
 import '../../platform/android_node_bridge.dart';
 import '../../platform/windows_file_dialog.dart';
+import '../../design_system/components/file_preview_thumbnail.dart';
 import '../media/video_theater_player.dart';
 import 'peerlink_send_radar_view.dart';
 
@@ -120,6 +121,7 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
   bool _isSearchVisible = false;
   bool _isGridLayout = true;
   String _sortMode = 'newest'; // newest, name, size
+  String _activePreset = 'all'; // all, recent24h, largeVideos, screenshots
   bool _hasAllFilesAccess = true;
   final TextEditingController _searchController = TextEditingController();
   StreamSubscription<void>? _filesSub;
@@ -182,6 +184,25 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
             final name = file.uri.pathSegments.isNotEmpty ? file.uri.pathSegments.last : file.path;
             if (name.startsWith('.') || name.isEmpty) return;
 
+            final lowerName = name.toLowerCase();
+            // Skip junk, temp, partial-download, and cache artifacts
+            const junkExact = {'thumbs.db', 'desktop.ini', '.ds_store'};
+            const junkSuffixes = [
+              '.tmp',
+              '.part',
+              '.crdownload',
+              '.cache',
+              '.bak',
+              '.old',
+              '.log',
+              '.swp',
+              '.nomedia',
+              '.chk',
+            ];
+            if (junkExact.contains(lowerName) || junkSuffixes.any(lowerName.endsWith)) {
+              return;
+            }
+
             final identity = '${name.toLowerCase()}_${stat.size}';
             if (seenIdentity.contains(identity)) return;
 
@@ -234,11 +255,7 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
           }
         }
 
-        // Also discover release packages and APKs in dist_share
-        final distShareDir = Directory('dist_share');
-        if (distShareDir.existsSync()) {
-          searchDirs.add(distShareDir);
-        }
+        // Skip project build output directory (dist_share) so only real device files appear
 
         // Scan discovered directories
         for (final dir in searchDirs) {
@@ -339,11 +356,35 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
       if (_selectedCategoryTab == 'documents' && item.category != ReceivedFileCategory.documents) {
         return false;
       }
-      if (_selectedCategoryTab == 'files' &&
-          (item.category == ReceivedFileCategory.photos ||
-              item.category == ReceivedFileCategory.videos ||
-              item.category == ReceivedFileCategory.audio)) {
-        return false;
+      if (_selectedCategoryTab == 'files') {
+        final lower = item.name.toLowerCase();
+        final isApkBundle = lower.endsWith('.apk') ||
+            lower.endsWith('.apks') ||
+            lower.endsWith('.xapk') ||
+            lower.endsWith('.aab');
+        if (isApkBundle ||
+            item.category == ReceivedFileCategory.apps ||
+            item.category == ReceivedFileCategory.photos ||
+            item.category == ReceivedFileCategory.videos ||
+            item.category == ReceivedFileCategory.audio) {
+          return false;
+        }
+      }
+
+      if (_activePreset == 'recent24h') {
+        final mod = item.modifiedAt;
+        if (mod == null || DateTime.now().difference(mod).inHours > 24) {
+          return false;
+        }
+      } else if (_activePreset == 'largeVideos') {
+        if (item.category != ReceivedFileCategory.videos || item.sizeMb < 10.0) {
+          return false;
+        }
+      } else if (_activePreset == 'screenshots') {
+        final lower = item.name.toLowerCase();
+        if (!lower.contains('screenshot') && !item.path.toLowerCase().contains('screenshot')) {
+          return false;
+        }
       }
 
       if (_searchQuery.isNotEmpty) {
@@ -852,6 +893,64 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
                   ),
                 ),
               ],
+            ),
+          ),
+
+          // Smart Selection Presets
+          SizedBox(
+            height: 36,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+              children: [
+                ('all', 'All', Icons.select_all_rounded),
+                ('recent24h', 'Recent', Icons.schedule_rounded),
+                ('largeVideos', 'Large', Icons.hd_rounded),
+                ('screenshots', 'Shots', Icons.screenshot_rounded),
+              ].map((entry) {
+                final id = entry.$1;
+                final label = entry.$2;
+                final icon = entry.$3;
+                final selected = _activePreset == id;
+                return Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: ChoiceChip(
+                    key: Key('preset_$id'),
+                    avatar: Icon(
+                      icon,
+                      size: 14,
+                      color: selected ? colorPrimary : colorTextSecondary,
+                    ),
+                    label: Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: selected ? colorPrimary : colorTextSecondary,
+                      ),
+                    ),
+                    selected: selected,
+                    onSelected: (_) {
+                      HapticFeedback.selectionClick();
+                      setState(() {
+                        _activePreset = id;
+                        if (id == 'largeVideos') {
+                          _selectedCategoryTab = 'videos';
+                        } else if (id == 'screenshots') {
+                          _selectedCategoryTab = 'photos';
+                        }
+                      });
+                    },
+                    visualDensity: VisualDensity.compact,
+                    selectedColor: const Color(0xFFEFF6FF),
+                    backgroundColor: Colors.white,
+                    side: BorderSide(
+                      color: selected ? const Color(0xFFBFDBFE) : colorBorder,
+                    ),
+                    showCheckmark: false,
+                  ),
+                );
+              }).toList(),
             ),
           ),
 
@@ -1510,10 +1609,33 @@ class _PeerLinkSendSelectViewState extends State<PeerLinkSendSelectView> {
                           child: GestureDetector(
                             behavior: HitTestBehavior.opaque,
                             onTap: () => _openMediaPlayer(item),
-                            child: Container(
-                              color: const Color(0xFF202B3C),
-                              child: const Center(
-                                child: Icon(Icons.play_circle_fill_rounded, size: 38, color: Colors.white),
+                            child: LayoutBuilder(
+                              builder: (ctx, box) => Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  PeerLinkFilePreviewThumbnail(
+                                    file: ReceivedFileItem(
+                                      path: item.path,
+                                      name: item.name,
+                                      sizeBytes: (item.sizeMb * 1024 * 1024).round(),
+                                      lastModified: item.modifiedAt ?? DateTime.now(),
+                                      category: ReceivedFileCategory.videos,
+                                      extension: item.name.contains('.')
+                                          ? item.name.split('.').last.toLowerCase()
+                                          : 'mp4',
+                                    ),
+                                    size: box.maxWidth > box.maxHeight ? box.maxWidth : box.maxHeight,
+                                    radius: 0,
+                                  ),
+                                  Container(color: Colors.black26),
+                                  const Center(
+                                    child: Icon(
+                                      Icons.play_circle_fill_rounded,
+                                      size: 36,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ),

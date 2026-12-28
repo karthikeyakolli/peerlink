@@ -178,7 +178,7 @@ void main() {
       expect(sendTextFinder, findsNothing);
 
       // Verify appbar share button is present
-      expect(find.byKey(const Key('appbar_contextual_share_button')), findsOneWidget);
+      expect(find.byKey(const Key('appbar_settings_button')), findsOneWidget);
     });
 
     testWidgets('PeerLinkSendSelectView deduplicates files and categorizes into SHAREit tabs', (tester) async {

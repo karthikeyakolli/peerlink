@@ -4,18 +4,10 @@ import '../platform/android_node_bridge.dart';
 import '../platform/platform_capabilities.dart';
 import 'bluetooth_service.dart';
 import 'feedback_sound_service.dart';
-import 'lan_call_signaling_service.dart';
 import 'runtime_diagnostics_log.dart';
-
-enum CallTransportPreference {
-  auto,
-  lanUdp,
-  bluetoothRfcomm,
-}
 
 enum CallQuality {
   connecting,
-  hdLan,
   bluetooth,
   weak,
 }
@@ -57,13 +49,9 @@ class BluetoothVoiceCallService extends ChangeNotifier {
   Timer? _idleTimer;
   Timer? _diagTimer;
   StreamSubscription<Map<String, dynamic>>? _signalSub;
-  StreamSubscription<LanCallSignalEvent>? _lanSignalSub;
   StreamSubscription<double>? _audioLevelSub;
   double _currentAudioLevel = 0.0;
   double get currentAudioLevel => _currentAudioLevel;
-
-  String? _peerIp;
-  String? get peerIp => _peerIp;
 
   CallQuality _quality = CallQuality.connecting;
   CallQuality get quality => _quality;
@@ -71,65 +59,18 @@ class BluetoothVoiceCallService extends ChangeNotifier {
   Map<String, dynamic> _lastDiagnostics = const {};
   Map<String, dynamic> get lastDiagnostics => _lastDiagnostics;
 
-  /// Non-null when a better/fallback transport is ready and awaiting user approval.
-  String? _pendingSwitchOffer; // 'lanUdp' or 'bluetoothRfcomm'
-  String? get pendingSwitchOffer => _pendingSwitchOffer;
-
   final StreamController<Map<String, String>> _incomingCallController =
       StreamController<Map<String, String>>.broadcast();
   Stream<Map<String, String>> get incomingCallStream =>
       _incomingCallController.stream;
 
-  /// Call on app startup so incoming Bluetooth RFCOMM & LAN call offers are always heard.
+  /// Call on app startup so incoming Bluetooth RFCOMM call offers are always heard.
   void ensureListening() {
     _ensureListenersAttached();
     BluetoothService.instance.startAdvertising();
-    unawaited(LanCallSignalingService.instance.ensureListening());
   }
 
   void _ensureListenersAttached() {
-    _lanSignalSub ??= LanCallSignalingService.instance.signalStream.listen((evt) {
-      if (evt.fromIp.isNotEmpty) {
-        _peerIp = evt.fromIp;
-      }
-      switch (evt.signal) {
-        case 'call_offer':
-          if (_state != BluetoothCallState.idle && evt.fromIp.isNotEmpty) {
-            unawaited(LanCallSignalingService.instance.sendSignal(
-              host: evt.fromIp,
-              signal: 'call_busy',
-              fromPeerId: 'local',
-              fromPeerName: 'PeerLink',
-            ));
-            return;
-          }
-          handleIncomingCall(fromPeerId: evt.fromPeerId, fromPeerName: evt.fromPeerName);
-          _incomingCallController.add({'peerId': evt.fromPeerId, 'peerName': evt.fromPeerName});
-          break;
-        case 'call_accept':
-          handlePeerAnswered();
-          break;
-        case 'call_busy':
-          _endInternal(message: 'Peer is busy on another call');
-          break;
-        case 'call_decline':
-        case 'call_end':
-          _endInternal(message: evt.signal == 'call_decline' ? 'Call declined by peer' : 'Peer ended call');
-          break;
-        case 'switch_offer':
-          if (_state == BluetoothCallState.connected && evt.targetTransport != null) {
-            _pendingSwitchOffer = evt.targetTransport;
-            notifyListeners();
-          }
-          break;
-        case 'switch_accept':
-          if (evt.targetTransport != null) {
-            unawaited(_applyTransportSwitch(evt.targetTransport!));
-          }
-          break;
-      }
-    });
-
     _signalSub ??= BluetoothService.instance.callSignalStream.listen((evt) {
       final signal = evt['signal']?.toString();
       switch (signal) {
@@ -163,36 +104,29 @@ class BluetoothVoiceCallService extends ChangeNotifier {
     });
   }
 
-  String _activeTransport = 'RFCOMM';
-  String get activeTransport => _activeTransport;
+  String get activeTransport => 'RFCOMM';
 
-  /// Starts an outgoing real-time P2P voice call honoring [preferredTransport].
+  /// Starts an outgoing real-time P2P Bluetooth RFCOMM voice call.
   Future<void> startCall({
     required String targetPeerId,
     required String targetPeerName,
-    String? peerIp,
-    CallTransportPreference preferredTransport = CallTransportPreference.auto,
   }) async {
     _ensureListenersAttached();
-    unawaited(LanCallSignalingService.instance.ensureListening());
     _idleTimer?.cancel();
     _peerId = targetPeerId;
     _peerName = targetPeerName;
-    _peerIp = peerIp?.trim().isNotEmpty == true ? peerIp!.trim() : null;
-    _pendingSwitchOffer = null;
     _quality = CallQuality.connecting;
-    _statusMessage = 'Connecting...';
+    _statusMessage = 'Connecting via Bluetooth...';
     _state = BluetoothCallState.calling;
     _isMuted = false;
     _isSpeakerOn = true;
     _callDuration = Duration.zero;
-    _activeTransport = preferredTransport == CallTransportPreference.lanUdp ? 'UDP' : 'RFCOMM';
     notifyListeners();
 
     FeedbackSoundService.instance.playSelectionClick();
 
     if (!PlatformCapabilities.isAndroid) {
-      _statusMessage = 'Voice calling requires an Android device with Microphone access.';
+      _statusMessage = 'Bluetooth voice calling requires an Android device with Microphone access.';
       notifyListeners();
       return;
     }
@@ -211,111 +145,27 @@ class BluetoothVoiceCallService extends ChangeNotifier {
     } catch (_) {}
 
     final bt = BluetoothService.instance;
-    final tryLan = _peerIp != null &&
-        (preferredTransport == CallTransportPreference.auto ||
-            preferredTransport == CallTransportPreference.lanUdp);
-
-    if (tryLan) {
-      final udpOk = await bt.startUdpVoice(_peerIp!);
-      if (udpOk) {
-        _activeTransport = 'UDP';
-        RuntimeDiagnosticsLog.instance.info('VOICE', 'UDP fast path enabled for $_peerIp');
-        final sigOk = await LanCallSignalingService.instance.sendSignal(
-          host: _peerIp!,
-          signal: 'call_offer',
-          fromPeerId: targetPeerId,
-          fromPeerName: targetPeerName,
-        );
-        if (sigOk) {
-          _statusMessage = 'Ringing $targetPeerName (HD Wi-Fi)...';
-          notifyListeners();
-          return;
-        }
-      } else {
-        RuntimeDiagnosticsLog.instance.warn('VOICE', 'UDP fast path unavailable, trying RFCOMM');
-      }
-    }
-
-    if (preferredTransport == CallTransportPreference.lanUdp && _peerIp == null) {
-      _statusMessage = 'Enter the peer Wi-Fi IP to start an HD LAN call, or pick Bluetooth.';
-      notifyListeners();
-      return;
-    }
-
     final nameMatch = (bt.connectedDeviceName ?? '').trim().toLowerCase() ==
         targetPeerName.trim().toLowerCase();
     final connected = bt.isConnected && (bt.connectedDeviceId == targetPeerId || nameMatch)
         ? true
         : await bt.connectToPeer(targetPeerId, peerName: targetPeerName);
 
-    if (!connected && _activeTransport != 'UDP') {
-      RuntimeDiagnosticsLog.instance.error('VOICE', 'Call connect failed for $targetPeerName ($targetPeerId)');
-      _statusMessage = 'Could not connect to $targetPeerName. Ensure Bluetooth is ON & paired, or try HD Wi-Fi.';
+    if (!connected) {
+      RuntimeDiagnosticsLog.instance.error('VOICE', 'BT call connect failed for $targetPeerName ($targetPeerId)');
+      _statusMessage = 'Could not connect to $targetPeerName. Ensure Bluetooth is ON, paired, and PeerLink is open on both phones.';
       notifyListeners();
       return;
     }
 
-    final sent = connected ? await bt.sendControlPacket(type: 'call_offer') : false;
+    final sent = await bt.sendControlPacket(type: 'call_offer');
     if (sent) {
-      _activeTransport = 'RFCOMM';
       _statusMessage = 'Ringing $targetPeerName...';
-    } else if (_activeTransport == 'UDP') {
-      await _connectCall();
-      return;
     } else {
-      RuntimeDiagnosticsLog.instance.error('VOICE', 'Failed to send call_offer to $targetPeerName');
+      RuntimeDiagnosticsLog.instance.error('VOICE', 'Failed to send BT call_offer to $targetPeerName');
       _statusMessage = 'Failed to send call signal over Bluetooth.';
     }
     notifyListeners();
-  }
-
-  /// Proposes a mid-call transport switch; switches only after user approval.
-  void proposeTransportSwitch(String targetTransport) {
-    if (_state != BluetoothCallState.connected) return;
-    if (targetTransport == 'lanUdp' && _activeTransport == 'UDP') return;
-    if (targetTransport == 'bluetoothRfcomm' && _activeTransport == 'RFCOMM') return;
-    _pendingSwitchOffer = targetTransport;
-    notifyListeners();
-  }
-
-  Future<void> approveTransportSwitch() async {
-    final target = _pendingSwitchOffer;
-    if (target == null) return;
-    _pendingSwitchOffer = null;
-    if (_peerIp != null) {
-      unawaited(LanCallSignalingService.instance.sendSignal(
-        host: _peerIp!,
-        signal: 'switch_accept',
-        fromPeerId: 'local',
-        fromPeerName: 'PeerLink',
-        targetTransport: target,
-      ));
-    }
-    await _applyTransportSwitch(target);
-  }
-
-  void declineTransportSwitch() {
-    _pendingSwitchOffer = null;
-    notifyListeners();
-  }
-
-  Future<void> _applyTransportSwitch(String targetTransport) async {
-    final bt = BluetoothService.instance;
-    if (targetTransport == 'lanUdp' && _peerIp != null) {
-      final ok = await bt.startUdpVoice(_peerIp!);
-      if (ok) {
-        _activeTransport = 'UDP';
-        _quality = CallQuality.hdLan;
-        _statusMessage = 'Switched to HD Wi-Fi (LAN UDP)';
-        notifyListeners();
-      }
-    } else {
-      await bt.stopUdpVoice();
-      _activeTransport = 'RFCOMM';
-      _quality = CallQuality.bluetooth;
-      _statusMessage = 'Switched to Bluetooth RFCOMM';
-      notifyListeners();
-    }
   }
 
   /// Handles peer answering an outgoing call.
@@ -384,7 +234,7 @@ class BluetoothVoiceCallService extends ChangeNotifier {
       notifyListeners();
     });
 
-    _quality = _activeTransport == 'UDP' ? CallQuality.hdLan : CallQuality.bluetooth;
+    _quality = CallQuality.bluetooth;
     _diagTimer?.cancel();
     _diagTimer = Timer.periodic(const Duration(seconds: 2), (t) async {
       if (_state != BluetoothCallState.connected) {
@@ -397,13 +247,9 @@ class BluetoothVoiceCallService extends ChangeNotifier {
       final jitter = (d['jitterMs'] as num?)?.toDouble() ?? 0.0;
       final drops = ((d['droppedLate'] as num?)?.toInt() ?? 0) +
           ((d['droppedOverflow'] as num?)?.toInt() ?? 0);
-      if (jitter > 90 || drops > 10) {
-        _quality = CallQuality.weak;
-      } else {
-        _quality = (d['transport']?.toString() == 'UDP')
-            ? CallQuality.hdLan
-            : CallQuality.bluetooth;
-      }
+      _quality = (jitter > 90 || drops > 10)
+          ? CallQuality.weak
+          : CallQuality.bluetooth;
       notifyListeners();
     });
   }
@@ -429,10 +275,8 @@ class BluetoothVoiceCallService extends ChangeNotifier {
     _callTimer = null;
     _diagTimer?.cancel();
     _diagTimer = null;
-    _pendingSwitchOffer = null;
     _quality = CallQuality.connecting;
     BluetoothService.instance.stopVoiceStream();
-    BluetoothService.instance.stopUdpVoice();
     _state = BluetoothCallState.ended;
     _statusMessage = message ?? 'Call ended';
     _currentAudioLevel = 0.0;
@@ -480,7 +324,6 @@ class BluetoothVoiceCallService extends ChangeNotifier {
     _callTimer?.cancel();
     _diagTimer?.cancel();
     _signalSub?.cancel();
-    _lanSignalSub?.cancel();
     _audioLevelSub?.cancel();
     super.dispose();
   }

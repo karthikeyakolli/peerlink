@@ -108,22 +108,92 @@ class PeerRoomSharedFile {
       );
 }
 
+class PeerRoomStreamState {
+  final String streamId;
+  final String fileName;
+  final String mimeType;
+  final int fileSizeBytes;
+  final String hostName;
+  final String? subtitleName;
+  final bool isPlaying;
+  final int positionMs;
+  final int updatedAtMs;
+
+  const PeerRoomStreamState({
+    required this.streamId,
+    required this.fileName,
+    required this.mimeType,
+    required this.fileSizeBytes,
+    required this.hostName,
+    this.subtitleName,
+    this.isPlaying = true,
+    this.positionMs = 0,
+    required this.updatedAtMs,
+  });
+
+  PeerRoomStreamState copyWith({
+    String? subtitleName,
+    bool? isPlaying,
+    int? positionMs,
+    int? updatedAtMs,
+  }) =>
+      PeerRoomStreamState(
+        streamId: streamId,
+        fileName: fileName,
+        mimeType: mimeType,
+        fileSizeBytes: fileSizeBytes,
+        hostName: hostName,
+        subtitleName: subtitleName ?? this.subtitleName,
+        isPlaying: isPlaying ?? this.isPlaying,
+        positionMs: positionMs ?? this.positionMs,
+        updatedAtMs: updatedAtMs ?? this.updatedAtMs,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'streamId': streamId,
+        'fileName': fileName,
+        'mimeType': mimeType,
+        'fileSizeBytes': fileSizeBytes,
+        'hostName': hostName,
+        if (subtitleName != null) 'subtitleName': subtitleName,
+        'isPlaying': isPlaying,
+        'positionMs': positionMs,
+        'updatedAtMs': updatedAtMs,
+      };
+
+  factory PeerRoomStreamState.fromJson(Map<String, dynamic> j) => PeerRoomStreamState(
+        streamId: (j['streamId'] ?? '').toString(),
+        fileName: (j['fileName'] ?? 'video.mp4').toString(),
+        mimeType: (j['mimeType'] ?? 'video/mp4').toString(),
+        fileSizeBytes: (j['fileSizeBytes'] as num?)?.toInt() ?? 0,
+        hostName: (j['hostName'] ?? 'Host').toString(),
+        subtitleName: j['subtitleName']?.toString(),
+        isPlaying: j['isPlaying'] != false,
+        positionMs: (j['positionMs'] as num?)?.toInt() ?? 0,
+        updatedAtMs: (j['updatedAtMs'] as num?)?.toInt() ?? DateTime.now().millisecondsSinceEpoch,
+      );
+}
+
 class PeerRoomSession {
   final String pin;
   final String roomName;
   final String hostDeviceId;
+  final String? streamToken;
   final List<PeerRoomMember> members;
   final List<PeerRoomMessage> messages;
   final List<PeerRoomSharedFile> sharedFiles;
+  PeerRoomStreamState? activeStream;
   final DateTime createdAt;
 
   PeerRoomSession({
     required this.pin,
     required this.roomName,
     required this.hostDeviceId,
+    this.streamToken,
     List<PeerRoomMember>? members,
     List<PeerRoomMessage>? messages,
     List<PeerRoomSharedFile>? sharedFiles,
+    this.activeStream,
     DateTime? createdAt,
   })  : members = members ?? [],
         messages = messages ?? [],
@@ -134,9 +204,11 @@ class PeerRoomSession {
         'pin': pin,
         'roomName': roomName,
         'hostDeviceId': hostDeviceId,
+        if (streamToken != null) 'streamToken': streamToken,
         'members': members.map((m) => m.toJson()).toList(),
         'messages': messages.map((m) => m.toJson()).toList(),
         'sharedFiles': sharedFiles.map((f) => f.toJson()).toList(),
+        if (activeStream != null) 'activeStream': activeStream!.toJson(),
         'createdAt': createdAt.millisecondsSinceEpoch,
       };
 
@@ -144,6 +216,7 @@ class PeerRoomSession {
         pin: (j['pin'] ?? '').toString(),
         roomName: (j['roomName'] ?? 'PeerLink Room').toString(),
         hostDeviceId: (j['hostDeviceId'] ?? 'host').toString(),
+        streamToken: j['streamToken']?.toString(),
         members: ((j['members'] as List?) ?? const [])
             .whereType<Map>()
             .map((e) => PeerRoomMember.fromJson(Map<String, dynamic>.from(e)))
@@ -156,6 +229,9 @@ class PeerRoomSession {
             .whereType<Map>()
             .map((e) => PeerRoomSharedFile.fromJson(Map<String, dynamic>.from(e)))
             .toList(),
+        activeStream: j['activeStream'] is Map
+            ? PeerRoomStreamState.fromJson(Map<String, dynamic>.from(j['activeStream'] as Map))
+            : null,
         createdAt: DateTime.fromMillisecondsSinceEpoch(
             (j['createdAt'] as num?)?.toInt() ?? DateTime.now().millisecondsSinceEpoch),
       );
@@ -174,6 +250,8 @@ class PeerRoomService extends ChangeNotifier {
 
   final Map<String, PeerRoomSession> _activeRooms = {};
   final Map<String, Uri> _remoteHostByPin = {};
+  final Map<String, String> _localStreamFilesByPin = {};
+  final Map<String, String> _localSubtitleFilesByPin = {};
 
   HttpServer? _hostServer;
   RawDatagramSocket? _beaconSocket;
@@ -181,20 +259,25 @@ class PeerRoomService extends ChangeNotifier {
   Timer? _pollTimer;
   int _boundPort = defaultHttpPort;
 
+  int get boundPort => _boundPort;
+
   PeerRoomSession createRoom({
     required String roomName,
     required String hostDeviceId,
   }) {
-    final rng = Random();
+    final rng = Random.secure();
     String pin;
     do {
       pin = (1000 + rng.nextInt(9000)).toString();
     } while (_activeRooms.containsKey(pin));
+    final tokenBytes = List<int>.generate(12, (_) => rng.nextInt(256));
+    final streamToken = tokenBytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
 
     final session = PeerRoomSession(
       pin: pin,
       roomName: roomName,
       hostDeviceId: hostDeviceId,
+      streamToken: streamToken,
     );
     _activeRooms[pin] = session;
     unawaited(_ensureHostServerAndBeacon());
@@ -502,6 +585,55 @@ class PeerRoomService extends ChangeNotifier {
           await req.response.close();
           return;
         }
+        if (req.method == 'GET' && segs.length == 3 && segs[2] == 'watch') {
+          if (!_isValidStreamToken(req, session)) {
+            req.response.statusCode = HttpStatus.forbidden;
+            req.response.write('Invalid or missing room stream token');
+            await req.response.close();
+            return;
+          }
+          await _serveWatchPage(req, session);
+          return;
+        }
+        if (req.method == 'GET' && segs.length == 4 && segs[2] == 'stream') {
+          if (!_isValidStreamToken(req, session)) {
+            req.response.statusCode = HttpStatus.forbidden;
+            req.response.write(jsonEncode({'error': 'INVALID_TOKEN'}));
+            await req.response.close();
+            return;
+          }
+          await _serveVideoRangeStream(req, session, segs[3]);
+          return;
+        }
+        if (req.method == 'POST' && segs.length == 4 && segs[2] == 'stream' && segs[3] == 'state') {
+          final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>;
+          updateStreamPlayback(
+            pin: pin,
+            isPlaying: body['isPlaying'] != false,
+            positionMs: (body['positionMs'] as num?)?.toInt() ?? 0,
+            propagateRemote: false,
+          );
+          req.response.headers.contentType = ContentType.json;
+          req.response.write(jsonEncode(session.toJson()));
+          await req.response.close();
+          return;
+        }
+        if (req.method == 'GET' && segs.length == 3 && segs[2] == 'subtitles') {
+          if (!_isValidStreamToken(req, session)) {
+            req.response.statusCode = HttpStatus.forbidden;
+            await req.response.close();
+            return;
+          }
+          await _serveSubtitleFile(req, session);
+          return;
+        }
+        if (req.method == 'DELETE' && segs.length == 3 && segs[2] == 'stream') {
+          stopVideoStream(pin: pin, propagateRemote: false);
+          req.response.headers.contentType = ContentType.json;
+          req.response.write(jsonEncode({'ok': true}));
+          await req.response.close();
+          return;
+        }
       }
       req.response.statusCode = HttpStatus.notFound;
       await req.response.close();
@@ -511,6 +643,306 @@ class PeerRoomService extends ChangeNotifier {
         await req.response.close();
       } catch (_) {}
     }
+  }
+
+  static String _mimeTypeForVideo(String path) {
+    final lower = path.toLowerCase();
+    if (lower.endsWith('.webm')) return 'video/webm';
+    if (lower.endsWith('.mkv')) return 'video/x-matroska';
+    if (lower.endsWith('.mov')) return 'video/quicktime';
+    if (lower.endsWith('.m4v')) return 'video/x-m4v';
+    if (lower.endsWith('.avi')) return 'video/x-msvideo';
+    return 'video/mp4';
+  }
+
+  static String _htmlEscape(String s) => s
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&#39;');
+
+  Future<void> _serveWatchPage(HttpRequest req, PeerRoomSession session) async {
+    final stream = session.activeStream;
+    req.response.headers.contentType = ContentType.html;
+    if (stream == null) {
+      req.response.statusCode = HttpStatus.ok;
+      req.response.write(
+        '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">'
+        '<title>${_htmlEscape(session.roomName)}</title></head>'
+        '<body style="background:#0f172a;color:#f8fafc;font-family:system-ui;padding:32px;text-align:center">'
+        '<h2>${_htmlEscape(session.roomName)}</h2><p>No video is streaming right now. Refresh once the host starts one.</p>'
+        '</body></html>',
+      );
+      await req.response.close();
+      return;
+    }
+    final token = session.streamToken;
+    final tokenQuery = (token != null && token.isNotEmpty) ? '?token=$token' : '';
+    final src = '/room/${session.pin}/stream/${stream.streamId}$tokenQuery';
+    final trackTag = stream.subtitleName != null
+        ? '<track kind="subtitles" src="/room/${session.pin}/subtitles$tokenQuery" label="${_htmlEscape(stream.subtitleName!)}" default>'
+        : '';
+    req.response.write(
+      '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">'
+      '<title>${_htmlEscape(stream.fileName)} · PeerRoom Watch</title></head>'
+      '<body style="margin:0;background:#0b1120;color:#f8fafc;font-family:system-ui;display:flex;flex-direction:column;min-height:100vh">'
+      '<div style="padding:14px 18px;border-bottom:1px solid #1e293b;display:flex;justify-content:space-between;align-items:center">'
+      '<div><strong>${_htmlEscape(stream.fileName)}</strong><div style="font-size:12px;color:#94a3b8">Room ${session.pin} · Hosted by ${_htmlEscape(stream.hostName)}</div></div>'
+      '<span style="font-size:11px;background:#059669;padding:4px 10px;border-radius:999px;font-weight:700">LIVE LAN</span></div>'
+      '<div style="flex:1;display:flex;align-items:center;justify-content:center;padding:12px">'
+      '<video controls autoplay playsinline src="$src" style="width:100%;max-width:1100px;max-height:78vh;border-radius:12px;background:#000">$trackTag</video>'
+      '</div></body></html>',
+    );
+    await req.response.close();
+  }
+
+  Future<void> _serveVideoRangeStream(HttpRequest req, PeerRoomSession session, String requestedStreamId) async {
+    final active = session.activeStream;
+    final filePath = _localStreamFilesByPin[session.pin];
+    if (active == null || active.streamId != requestedStreamId || filePath == null) {
+      req.response.statusCode = HttpStatus.notFound;
+      req.response.write(jsonEncode({'error': 'STREAM_NOT_FOUND'}));
+      await req.response.close();
+      return;
+    }
+    final file = File(filePath);
+    if (!await file.exists()) {
+      req.response.statusCode = HttpStatus.notFound;
+      await req.response.close();
+      return;
+    }
+    final total = await file.length();
+    final rangeHeader = req.headers.value(HttpHeaders.rangeHeader);
+    req.response.headers.set(HttpHeaders.contentTypeHeader, active.mimeType);
+    req.response.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
+    req.response.headers.set('Cache-Control', 'no-store');
+
+    int start = 0;
+    int end = total - 1;
+    bool isPartial = false;
+    if (rangeHeader != null && rangeHeader.startsWith('bytes=')) {
+      final match = RegExp(r'bytes=(\d*)-(\d*)').firstMatch(rangeHeader);
+      if (match != null) {
+        final sStr = match.group(1) ?? '';
+        final eStr = match.group(2) ?? '';
+        if (sStr.isEmpty && eStr.isNotEmpty) {
+          final suffix = int.tryParse(eStr) ?? 0;
+          start = (total - suffix).clamp(0, total);
+          end = total - 1;
+        } else {
+          start = int.tryParse(sStr) ?? 0;
+          end = eStr.isNotEmpty ? (int.tryParse(eStr) ?? (total - 1)) : (total - 1);
+        }
+        if (start >= total || start < 0 || end < start) {
+          req.response.statusCode = HttpStatus.requestedRangeNotSatisfiable;
+          req.response.headers.set(HttpHeaders.contentRangeHeader, 'bytes */$total');
+          await req.response.close();
+          return;
+        }
+        end = end.clamp(start, total - 1);
+        isPartial = true;
+      }
+    }
+
+    final chunkLen = (end - start) + 1;
+    req.response.statusCode = isPartial ? HttpStatus.partialContent : HttpStatus.ok;
+    req.response.headers.set(HttpHeaders.contentLengthHeader, chunkLen.toString());
+    if (isPartial) {
+      req.response.headers.set(HttpHeaders.contentRangeHeader, 'bytes $start-$end/$total');
+    }
+    try {
+      await file.openRead(start, end + 1).pipe(req.response);
+    } catch (_) {
+      try {
+        await req.response.close();
+      } catch (_) {}
+    }
+  }
+
+  /// Registers a local video file for LAN Watch Party streaming in this room.
+  /// Returns the updated [PeerRoomStreamState] or null if the room/file does not exist.
+  Future<PeerRoomStreamState?> shareVideoStream({
+    required String pin,
+    required String filePath,
+    String hostName = 'Host',
+  }) async {
+    final cleanPin = pin.trim();
+    final session = _activeRooms[cleanPin];
+    if (session == null) return null;
+    final file = File(filePath);
+    if (!await file.exists()) return null;
+
+    await _ensureHostServerAndBeacon();
+    final size = await file.length();
+    final fileName = file.uri.pathSegments.isNotEmpty ? file.uri.pathSegments.last : filePath.split(Platform.pathSeparator).last;
+    final streamId = 'vid_${DateTime.now().millisecondsSinceEpoch}_${Random().nextInt(9999)}';
+    final state = PeerRoomStreamState(
+      streamId: streamId,
+      fileName: fileName,
+      mimeType: _mimeTypeForVideo(fileName),
+      fileSizeBytes: size,
+      hostName: hostName,
+      isPlaying: true,
+      positionMs: 0,
+      updatedAtMs: DateTime.now().millisecondsSinceEpoch,
+    );
+    _localStreamFilesByPin[cleanPin] = filePath;
+    session.activeStream = state;
+    notifyListeners();
+    return state;
+  }
+
+  /// Updates synced play/pause/position state for the active room stream.
+  void updateStreamPlayback({
+    required String pin,
+    required bool isPlaying,
+    required int positionMs,
+    bool propagateRemote = true,
+  }) {
+    final cleanPin = pin.trim();
+    final session = _activeRooms[cleanPin];
+    final active = session?.activeStream;
+    if (session == null || active == null) return;
+    session.activeStream = active.copyWith(
+      isPlaying: isPlaying,
+      positionMs: positionMs,
+      updatedAtMs: DateTime.now().millisecondsSinceEpoch,
+    );
+    notifyListeners();
+    final remoteHost = _remoteHostByPin[cleanPin];
+    if (propagateRemote && remoteHost != null) {
+      unawaited(() async {
+        try {
+          final client = HttpClient()..connectionTimeout = const Duration(seconds: 2);
+          final req = await client.postUrl(remoteHost.replace(path: '/room/$cleanPin/stream/state'));
+          req.headers.contentType = ContentType.json;
+          req.write(jsonEncode({'isPlaying': isPlaying, 'positionMs': positionMs}));
+          final resp = await req.close();
+          await resp.drain();
+          client.close();
+        } catch (_) {}
+      }());
+    }
+  }
+
+  /// Stops the active LAN video stream for this room.
+  void stopVideoStream({required String pin, bool propagateRemote = true}) {
+    final cleanPin = pin.trim();
+    final session = _activeRooms[cleanPin];
+    if (session == null) return;
+    session.activeStream = null;
+    _localStreamFilesByPin.remove(cleanPin);
+    _localSubtitleFilesByPin.remove(cleanPin);
+    notifyListeners();
+    final remoteHost = _remoteHostByPin[cleanPin];
+    if (propagateRemote && remoteHost != null) {
+      unawaited(() async {
+        try {
+          final client = HttpClient()..connectionTimeout = const Duration(seconds: 2);
+          final req = await client.deleteUrl(remoteHost.replace(path: '/room/$cleanPin/stream'));
+          final resp = await req.close();
+          await resp.drain();
+          client.close();
+        } catch (_) {}
+      }());
+    }
+  }
+
+  Future<void> _serveSubtitleFile(HttpRequest req, PeerRoomSession session) async {
+    final subPath = _localSubtitleFilesByPin[session.pin];
+    if (subPath == null) {
+      req.response.statusCode = HttpStatus.notFound;
+      await req.response.close();
+      return;
+    }
+    final file = File(subPath);
+    if (!await file.exists()) {
+      req.response.statusCode = HttpStatus.notFound;
+      await req.response.close();
+      return;
+    }
+    final lower = subPath.toLowerCase();
+    req.response.headers.set(
+      HttpHeaders.contentTypeHeader,
+      lower.endsWith('.vtt') ? 'text/vtt; charset=utf-8' : 'application/x-subrip; charset=utf-8',
+    );
+    await file.openRead().pipe(req.response);
+  }
+
+  Future<bool> shareSubtitle({required String pin, required String filePath}) async {
+    final cleanPin = pin.trim();
+    final session = _activeRooms[cleanPin];
+    final active = session?.activeStream;
+    if (session == null || active == null) return false;
+    final file = File(filePath);
+    if (!await file.exists()) return false;
+    final name = file.uri.pathSegments.isNotEmpty
+        ? file.uri.pathSegments.last
+        : filePath.split(Platform.pathSeparator).last;
+    _localSubtitleFilesByPin[cleanPin] = filePath;
+    session.activeStream = active.copyWith(
+      subtitleName: name,
+      updatedAtMs: DateTime.now().millisecondsSinceEpoch,
+    );
+    notifyListeners();
+    return true;
+  }
+
+  bool _isValidStreamToken(HttpRequest req, PeerRoomSession session) {
+    final expected = session.streamToken;
+    if (expected == null || expected.isEmpty) return true;
+    final provided = req.uri.queryParameters['token'] ?? '';
+    return provided == expected;
+  }
+
+  String _tokenQuery(PeerRoomSession session) {
+    final token = session.streamToken;
+    return (token != null && token.isNotEmpty) ? '?token=$token' : '';
+  }
+
+  String? getSubtitleUrl(String pin, {String? hostHint}) {
+    final cleanPin = pin.trim();
+    final session = _activeRooms[cleanPin];
+    if (session == null || session.activeStream?.subtitleName == null) return null;
+    final q = _tokenQuery(session);
+    final remoteHost = _remoteHostByPin[cleanPin];
+    if (remoteHost != null) {
+      return '${remoteHost.replace(path: '/room/$cleanPin/subtitles')}$q';
+    }
+    final base = (hostHint != null && hostHint.isNotEmpty) ? hostHint : '127.0.0.1:$_boundPort';
+    return 'http://$base/room/$cleanPin/subtitles$q';
+  }
+
+  String? getLocalStreamPath(String pin) => _localStreamFilesByPin[pin.trim()];
+
+  /// Returns the direct HTTP Range stream URL for peers (or host IP fallback).
+  String? getStreamPlaybackUrl(String pin, {String? hostHint}) {
+    final cleanPin = pin.trim();
+    final session = _activeRooms[cleanPin];
+    final stream = session?.activeStream;
+    if (session == null || stream == null) return null;
+    final q = _tokenQuery(session);
+    final remoteHost = _remoteHostByPin[cleanPin];
+    if (remoteHost != null) {
+      return '${remoteHost.replace(path: '/room/$cleanPin/stream/${stream.streamId}')}$q';
+    }
+    final base = (hostHint != null && hostHint.isNotEmpty) ? hostHint : '127.0.0.1:$_boundPort';
+    return 'http://$base/room/$cleanPin/stream/${stream.streamId}$q';
+  }
+
+  /// Returns the browser-friendly HTML5 Watch Party URL on LAN.
+  String? getWatchPageUrl(String pin, {String? hostHint}) {
+    final cleanPin = pin.trim();
+    final session = _activeRooms[cleanPin];
+    if (session == null) return null;
+    final q = _tokenQuery(session);
+    final remoteHost = _remoteHostByPin[cleanPin];
+    if (remoteHost != null) {
+      return '${remoteHost.replace(path: '/room/$cleanPin/watch')}$q';
+    }
+    final base = (hostHint != null && hostHint.isNotEmpty) ? hostHint : '127.0.0.1:$_boundPort';
+    return 'http://$base/room/$cleanPin/watch$q';
   }
 
   void _startRemotePolling(String pin, Uri hostUri) {
@@ -642,6 +1074,7 @@ class PeerRoomService extends ChangeNotifier {
     final cleanPin = pin.trim();
     _activeRooms.remove(cleanPin);
     _remoteHostByPin.remove(cleanPin);
+    _localStreamFilesByPin.remove(cleanPin);
     if (_activeRooms.isEmpty) {
       _beaconTimer?.cancel();
       _beaconSocket?.close();

@@ -367,7 +367,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final isDark = theme.brightness == Brightness.dark;
 
     return Scaffold(
+      backgroundColor: const Color(0xFFF6F8FB),
       appBar: AppBar(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
         title: const Text('Settings', overflow: TextOverflow.ellipsis),
         leading: widget.onNavigate != null
             ? IconButton(
@@ -399,8 +402,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           final quarantinedCount = QuarantineService.instance.count;
 
           return ListView(
-            physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
-            padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
+            physics: const AlwaysScrollableScrollPhysics(parent: ClampingScrollPhysics()),
+            padding: const EdgeInsets.fromLTRB(16.0, 12.0, 16.0, 108.0),
             children: [
               // 1. Zero-Trust Invariant Enforcement Header
               GlassContainer(
@@ -1079,9 +1082,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          'Audited Operations: ${AiGatewayService.instance.auditTrail.length} records',
-                          style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
+                        Expanded(
+                          child: Text(
+                            'Audited Operations: ${AiGatewayService.instance.auditTrail.length} records',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
+                          ),
                         ),
                         TextButton(
                           onPressed: () {
@@ -1104,26 +1111,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
           );
         },
       ),
-    );
-  }
-
-  Widget _buildAutomatedFeatureBadge(IconData icon, String title, String subtitle) {
-    return Row(
-      children: [
-        Icon(icon, size: 14, color: const Color(0xFF15803D)),
-        const SizedBox(width: 6),
-        Text(
-          '$title: ',
-          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF166534)),
-        ),
-        Expanded(
-          child: Text(
-            subtitle,
-            style: const TextStyle(fontSize: 11, color: Color(0xFF15803D)),
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-      ],
     );
   }
 

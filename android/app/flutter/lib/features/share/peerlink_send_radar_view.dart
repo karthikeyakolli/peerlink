@@ -14,6 +14,7 @@ import '../../design_system/components/qr_pairing_sheet.dart';
 import '../../design_system/components/web_beam_modal.dart';
 import '../../design_system/components/local_hotspot_modal.dart';
 import '../../design_system/components/radar_sonar_view.dart';
+import 'file_transfer_progress_screen.dart';
 
 /// Dedicated Full-Screen "Android Send Radar" view directly matching
 /// the Stitch UI/UX design specification from code.html (AndroidSendRadar.html).
@@ -270,6 +271,15 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
             _activeOp = op;
             _statusMessage = 'Sending ${widget.selectedPaths.length} item(s) to ${peer.name}...';
           });
+          await FileTransferProgressScreen.open(
+            context,
+            peerId: peer.id,
+            peerName: peer.name,
+            transportLabel: 'Local Wi-Fi',
+            selectedPaths: outgoingPaths,
+            autoStart: false,
+            initialTransferId: transferId,
+          );
         }
       } else {
         final client = NodeIpcClient.instance;
@@ -613,7 +623,7 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
                   List<RadarPeerInfo> peers = [];
 
                   if (PlatformCapabilities.isAndroid) {
-                    peers = live
+                    final mapped = live
                         .map((p) => RadarPeerInfo(
                               id: p.peerId,
                               name: p.name.isNotEmpty ? p.name : p.peerId,
@@ -624,6 +634,34 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
                               routeCount: p.routes.isNotEmpty ? p.routes.length : 1,
                             ))
                         .toList();
+
+                    bool isLanTech(String t) {
+                      final u = t.toUpperCase();
+                      return u.contains('WIFI') || u.contains('LAN') || u.contains('NSD') || u.contains('MDNS');
+                    }
+
+                    bool isBtTech(String t) {
+                      final u = t.toUpperCase();
+                      return u.contains('BLE') || u.contains('BLUETOOTH') || u == 'BT';
+                    }
+
+                    // Strict rule: if LAN is available, never show Bluetooth sharing options.
+                    final hasLanPeer = mapped.any((p) => isLanTech(p.technology));
+                    final filtered = hasLanPeer
+                        ? mapped.where((p) => !isBtTech(p.technology)).toList()
+                        : mapped;
+
+                    // Deduplicate same physical device name, preferring LAN routes.
+                    final byName = <String, RadarPeerInfo>{};
+                    for (final p in filtered) {
+                      final key = p.name.trim().toLowerCase();
+                      final existing = byName[key];
+                      if (existing == null ||
+                          (!isLanTech(existing.technology) && isLanTech(p.technology))) {
+                        byName[key] = p;
+                      }
+                    }
+                    peers = byName.values.toList();
                   } else {
                     final trusted = DeviceTrustService.instance.devices;
                     if (trusted.isNotEmpty) {

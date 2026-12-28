@@ -4,7 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit_video/media_kit_video.dart' as mkv;
 import '../../core/media/playback_backend.dart';
+import '../../core/peer_room_service.dart';
 import '../../core/video_engine_controller.dart';
+import '../../platform/desktop_shell_bridge.dart';
+import '../../platform/platform_capabilities.dart';
 
 /// Advanced Video Theater Player inspired by CPlay, VLC, and UC Browser.
 /// Powered by media_kit (libmpv hardware decoder on Windows and Android)
@@ -15,24 +18,32 @@ class VideoTheaterPlayer extends StatefulWidget {
   final MediaSourceDescriptor source;
   final VideoEngineController? controller;
   final VoidCallback? onBack;
+  final String? watchRoomPin;
+  final bool isWatchRoomHost;
 
   const VideoTheaterPlayer({
     super.key,
     required this.source,
     this.controller,
     this.onBack,
+    this.watchRoomPin,
+    this.isWatchRoomHost = false,
   });
 
   static Future<void> open(
     BuildContext context, {
     required MediaSourceDescriptor source,
     VideoEngineController? controller,
+    String? watchRoomPin,
+    bool isWatchRoomHost = false,
   }) {
     return Navigator.of(context).push(
       MaterialPageRoute(
         builder: (context) => VideoTheaterPlayer(
           source: source,
           controller: controller,
+          watchRoomPin: watchRoomPin,
+          isWatchRoomHost: isWatchRoomHost,
         ),
       ),
     );
@@ -52,6 +63,11 @@ class _VideoTheaterPlayerState extends State<VideoTheaterPlayer> {
   Duration? _loopPointA;
   Duration? _loopPointB;
   bool _isFullscreen = false;
+  Timer? _hostSyncTimer;
+  Timer? _reactionToastTimer;
+  String? _lastReactionId;
+  String? _activeReactionText;
+  bool _applyingRemoteSync = false;
 
   @override
   void initState() {
@@ -65,9 +81,60 @@ class _VideoTheaterPlayerState extends State<VideoTheaterPlayer> {
     }
 
     _controller.addListener(_onControllerUpdate);
+    if (widget.watchRoomPin != null) {
+      PeerRoomService.instance.addListener(_onWatchRoomUpdate);
+      if (widget.isWatchRoomHost) {
+        _hostSyncTimer = Timer.periodic(const Duration(milliseconds: 1500), (_) {
+          PeerRoomService.instance.updateStreamPlayback(
+            pin: widget.watchRoomPin!,
+            isPlaying: _controller.isPlaying,
+            positionMs: _controller.currentPosition.inMilliseconds,
+          );
+        });
+      }
+    }
     _focusNode.requestFocus();
     _startPlayback();
     _resetChromeTimer();
+  }
+
+  void _onWatchRoomUpdate() {
+    final pin = widget.watchRoomPin;
+    if (pin == null || !mounted) return;
+    final room = PeerRoomService.instance.getRoom(pin);
+    if (room == null) return;
+
+    // Show newest room chat message as a floating reaction toast
+    if (room.messages.isNotEmpty) {
+      final latest = room.messages.last;
+      if (latest.id != _lastReactionId) {
+        _lastReactionId = latest.id;
+        _reactionToastTimer?.cancel();
+        setState(() => _activeReactionText = '${latest.senderName}: ${latest.text}');
+        _reactionToastTimer = Timer(const Duration(seconds: 4), () {
+          if (mounted) setState(() => _activeReactionText = null);
+        });
+      }
+    }
+
+    // Joiner auto-syncs play/pause & seeks when drift > 2.5s
+    if (!widget.isWatchRoomHost && room.activeStream != null && !_applyingRemoteSync) {
+      final stream = room.activeStream!;
+      _applyingRemoteSync = true;
+      try {
+        if (stream.isPlaying && !_controller.isPlaying) {
+          _controller.play();
+        } else if (!stream.isPlaying && _controller.isPlaying) {
+          _controller.pause();
+        }
+        final driftMs = (stream.positionMs - _controller.currentPosition.inMilliseconds).abs();
+        if (driftMs > 2500) {
+          _controller.seekTo(Duration(milliseconds: stream.positionMs));
+        }
+      } finally {
+        _applyingRemoteSync = false;
+      }
+    }
   }
 
   Future<void> _startPlayback() async {
@@ -97,6 +164,11 @@ class _VideoTheaterPlayerState extends State<VideoTheaterPlayer> {
   @override
   void dispose() {
     _chromeTimer?.cancel();
+    _hostSyncTimer?.cancel();
+    _reactionToastTimer?.cancel();
+    if (widget.watchRoomPin != null) {
+      PeerRoomService.instance.removeListener(_onWatchRoomUpdate);
+    }
     _controller.removeListener(_onControllerUpdate);
     if (_ownsController) {
       _controller.dispose();
@@ -331,6 +403,72 @@ class _VideoTheaterPlayerState extends State<VideoTheaterPlayer> {
                   ),
                 ),
 
+              // 5b. Watch Room floating chat/reaction toast
+              if (_activeReactionText != null)
+                Positioned(
+                  left: 16,
+                  bottom: 108,
+                  right: 80,
+                  child: IgnorePointer(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.72),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          _activeReactionText!,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+
+              // 5c. Watch Room quick emoji reaction bar
+              if (widget.watchRoomPin != null && _isChromeVisible && !isLocked)
+                Positioned(
+                  right: 14,
+                  bottom: 108,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: ['🔥', '😂', '❤️', '👍'].map((emoji) {
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: InkWell(
+                          onTap: () {
+                            PeerRoomService.instance.sendRoomMessage(
+                              pin: widget.watchRoomPin!,
+                              senderId: widget.isWatchRoomHost ? 'host' : 'viewer',
+                              senderName: widget.isWatchRoomHost ? 'Host' : 'Viewer',
+                              text: emoji,
+                              isHost: widget.isWatchRoomHost,
+                            );
+                          },
+                          child: Container(
+                            width: 38,
+                            height: 38,
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.52),
+                              shape: BoxShape.circle,
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(emoji, style: const TextStyle(fontSize: 18)),
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ),
+
               // 6. Top Chrome Bar
               if (!isLocked)
                 Positioned(
@@ -378,6 +516,16 @@ class _VideoTheaterPlayerState extends State<VideoTheaterPlayer> {
                               },
                             ),
                             const SizedBox(width: 8),
+                            if (PlatformCapabilities.isWindows)
+                              IconButton(
+                                tooltip: 'Open in Windows Default Player',
+                                icon: Icon(
+                                  Icons.open_in_new_rounded,
+                                  color: _isAudioOnly ? const Color(0xFF202B3C) : Colors.white,
+                                ),
+                                onPressed: () => DesktopShellBridge.instance
+                                    .openWithNativeApp(widget.source.uriOrPath),
+                              ),
                             Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,

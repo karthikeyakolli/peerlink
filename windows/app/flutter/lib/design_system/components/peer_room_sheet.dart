@@ -1,9 +1,12 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import '../../core/bluetooth_service.dart';
+import '../../core/media/playback_backend.dart';
 import '../../core/peer_room_service.dart';
 import '../../core/received_files_service.dart';
+import '../../features/media/video_theater_player.dart';
 import '../../platform/windows_file_dialog.dart';
 import '../colors/peerlink_colors.dart';
 
@@ -47,7 +50,7 @@ class _PeerRoomSheetState extends State<PeerRoomSheet> {
   bool _isCreating = false;
   String? _statusMessage;
   String? _localHostHint;
-  int _selectedTab = 0; // 0: Members & Files, 1: Live Chat & Notes
+  int _selectedTab = 0; // 0: Members & Files, 1: Live Chat & Notes, 2: Watch (LAN Video)
 
   @override
   void initState() {
@@ -142,6 +145,7 @@ class _PeerRoomSheetState extends State<PeerRoomSheet> {
   Future<void> _handleBroadcastFilePrompt() async {
     if (_currentSession == null) return;
     final recent = await ReceivedFilesService.instance.getReceivedFiles();
+    if (!mounted) return;
 
     final chosen = await showDialog<ReceivedFileItem>(
       context: context,
@@ -649,7 +653,9 @@ class _PeerRoomSheetState extends State<PeerRoomSheet> {
                       ),
                       child: Center(
                         child: Text(
-                          'Members & Files (${session.members.length})',
+                          'Share (${session.members.length})',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
@@ -672,11 +678,41 @@ class _PeerRoomSheetState extends State<PeerRoomSheet> {
                       ),
                       child: Center(
                         child: Text(
-                          'Room Chat (${session.messages.length})',
+                          'Chat (${session.messages.length})',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
                             color: _selectedTab == 1 ? colorPrimary : colorOnSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: InkWell(
+                    key: const Key('peerroom_watch_tab'),
+                    onTap: () => setState(() => _selectedTab = 2),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      decoration: BoxDecoration(
+                        color: _selectedTab == 2 ? colorSurfaceContainerLowest : Colors.transparent,
+                        borderRadius: BorderRadius.circular(10),
+                        boxShadow: _selectedTab == 2 ? [BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 4)] : null,
+                      ),
+                      child: Center(
+                        child: Text(
+                          session.activeStream != null ? 'Watch ●' : 'Watch',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: _selectedTab == 2
+                                ? colorPrimary
+                                : (session.activeStream != null ? const Color(0xFF059669) : colorOnSurfaceVariant),
                           ),
                         ),
                       ),
@@ -692,7 +728,7 @@ class _PeerRoomSheetState extends State<PeerRoomSheet> {
           Expanded(
             child: _selectedTab == 0
                 ? _buildMembersAndFilesTab(session)
-                : _buildChatTab(session),
+                : (_selectedTab == 1 ? _buildChatTab(session) : _buildWatchTab(session)),
           ),
 
           const SizedBox(height: 10),
@@ -833,6 +869,296 @@ class _PeerRoomSheetState extends State<PeerRoomSheet> {
               ),
             );
           }),
+      ],
+    );
+  }
+
+  Future<void> _handleShareVideoStream() async {
+    final session = _currentSession;
+    if (session == null) return;
+    final picked = await WindowsFileDialog.pickFiles(title: 'Select Video to Stream on LAN');
+    if (picked.isEmpty) return;
+    final path = picked.first;
+    final realName = await BluetoothService.instance.getLocalDeviceName();
+    final stream = await _roomService.shareVideoStream(
+      pin: session.pin,
+      filePath: path,
+      hostName: (realName != null && realName.trim().isNotEmpty)
+          ? realName.trim()
+          : 'Host (${Platform.operatingSystem})',
+    );
+    if (!mounted) return;
+    if (stream != null) {
+      setState(() {
+        _selectedTab = 2;
+        _statusMessage = 'Streaming "${stream.fileName}" live on LAN!';
+      });
+    } else {
+      setState(() => _statusMessage = 'Could not start video stream. Make sure the file exists.');
+    }
+  }
+
+  Future<void> _handleShareSubtitle() async {
+    final session = _currentSession;
+    if (session == null) return;
+    final picked = await WindowsFileDialog.pickFiles(title: 'Select Subtitle (.srt or .vtt)');
+    if (picked.isEmpty) return;
+    final ok = await _roomService.shareSubtitle(pin: session.pin, filePath: picked.first);
+    if (!mounted) return;
+    setState(() {
+      _statusMessage = ok
+          ? 'Subtitles attached to Watch Room!'
+          : 'Could not attach subtitle file.';
+    });
+  }
+
+  void _showWatchQrDialog(String watchUrl, String fileName) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text(
+          'Scan to Watch on LAN',
+          style: TextStyle(fontFamily: 'WixMadeforDisplay', fontSize: 16, fontWeight: FontWeight.w700),
+          textAlign: TextAlign.center,
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            QrImageView(
+              data: watchUrl,
+              version: QrVersions.auto,
+              size: 210,
+              backgroundColor: Colors.white,
+            ),
+            const SizedBox(height: 10),
+            Text(
+              fileName,
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              watchUrl,
+              style: const TextStyle(fontSize: 10.5, color: colorOnSurfaceVariant),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: watchUrl));
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Copied LAN watch URL!')),
+              );
+            },
+            child: const Text('Copy URL'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Done'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildWatchTab(PeerRoomSession session) {
+    final stream = session.activeStream;
+    final isHost = session.hostDeviceId == (widget.hostDeviceId ?? 'local-host');
+    final watchUrl = _roomService.getWatchPageUrl(session.pin, hostHint: _localHostHint);
+    final playUrl = _roomService.getStreamPlaybackUrl(session.pin, hostHint: _localHostHint);
+    final localPath = _roomService.getLocalStreamPath(session.pin);
+
+    if (stream == null) {
+      return ListView(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: colorSurfaceContainerLowest,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: colorOutlineVariant),
+            ),
+            child: Column(
+              children: [
+                const Icon(Icons.live_tv_rounded, size: 40, color: colorPrimary),
+                const SizedBox(height: 10),
+                const Text(
+                  'LAN Watch Room',
+                  style: TextStyle(fontFamily: 'WixMadeforDisplay', fontSize: 15, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Stream a video directly over Wi-Fi so everyone in this room can watch instantly — no download needed.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 12, color: colorOnSurfaceVariant),
+                ),
+                const SizedBox(height: 14),
+                FilledButton.icon(
+                  key: const Key('peerroom_share_video_button'),
+                  onPressed: _handleShareVideoStream,
+                  icon: const Icon(Icons.video_library_rounded, size: 18),
+                  label: const Text('Share Video on LAN', style: TextStyle(fontWeight: FontWeight.w700)),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: colorPrimary,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
+    final sizeMb = (stream.fileSizeBytes / (1024 * 1024)).toStringAsFixed(1);
+    return ListView(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: colorSurfaceContainerLowest,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: colorOutlineVariant),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFECFDF5),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.wifi_tethering_rounded, size: 13, color: Color(0xFF047857)),
+                        SizedBox(width: 4),
+                        Text(
+                          'LIVE',
+                          style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF047857)),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Spacer(),
+                  Text('$sizeMb MB', style: const TextStyle(fontSize: 11, color: colorOnSurfaceVariant)),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                stream.fileName,
+                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: colorOnSurface),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Hosted by ${stream.hostName} • Seekable HTTP Range stream',
+                style: const TextStyle(fontSize: 11.5, color: colorOnSurfaceVariant),
+              ),
+              if (watchUrl != null) ...[
+                const SizedBox(height: 10),
+                InkWell(
+                  onTap: () {
+                    Clipboard.setData(ClipboardData(text: watchUrl));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Copied LAN watch URL to clipboard!')),
+                    );
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: colorSurfaceContainerLow,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.public_rounded, size: 15, color: colorPrimary),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            watchUrl,
+                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: colorPrimary),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const Icon(Icons.copy_rounded, size: 14, color: colorPrimary),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+              if (stream.subtitleName != null) ...[
+                const SizedBox(height: 6),
+                Text(
+                  'Subtitles: ${stream.subtitleName}',
+                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF0F766E)),
+                ),
+              ],
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.icon(
+                      key: const Key('peerroom_play_stream_button'),
+                      onPressed: () {
+                        final source = (localPath != null && File(localPath).existsSync())
+                            ? MediaSourceDescriptor.fromFilePath(localPath, title: stream.fileName)
+                            : MediaSourceDescriptor.fromNetworkUrl(playUrl!, title: stream.fileName);
+                        VideoTheaterPlayer.open(
+                          context,
+                          source: source,
+                          watchRoomPin: session.pin,
+                          isWatchRoomHost: isHost,
+                        );
+                      },
+                      icon: const Icon(Icons.play_arrow_rounded, size: 20),
+                      label: const Text('Play in App', style: TextStyle(fontWeight: FontWeight.w700)),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: colorPrimary,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                    ),
+                  ),
+                  if (watchUrl != null) ...[
+                    const SizedBox(width: 8),
+                    IconButton.outlined(
+                      key: const Key('peerroom_watch_qr_button'),
+                      tooltip: 'Show QR Code',
+                      onPressed: () => _showWatchQrDialog(watchUrl, stream.fileName),
+                      icon: const Icon(Icons.qr_code_2_rounded, color: colorPrimary),
+                    ),
+                  ],
+                  if (isHost) ...[
+                    const SizedBox(width: 4),
+                    IconButton.outlined(
+                      key: const Key('peerroom_subtitle_button'),
+                      tooltip: 'Attach Subtitles (.srt)',
+                      onPressed: _handleShareSubtitle,
+                      icon: const Icon(Icons.subtitles_rounded, color: Color(0xFF0F766E)),
+                    ),
+                    const SizedBox(width: 4),
+                    IconButton.outlined(
+                      key: const Key('peerroom_stop_stream_button'),
+                      tooltip: 'Stop Stream',
+                      onPressed: () => _roomService.stopVideoStream(pin: session.pin),
+                      icon: const Icon(Icons.stop_rounded, color: PeerLinkColors.dangerRed),
+                    ),
+                  ],
+                ],
+              ),
+            ],
+          ),
+        ),
       ],
     );
   }

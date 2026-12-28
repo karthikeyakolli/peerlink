@@ -207,23 +207,10 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 4),
+                      const Spacer(),
                       IconButton(
-                        key: const Key('appbar_contextual_share_button'),
-                        icon: const Icon(Icons.share_rounded, size: 18, color: Color(0xFF55647A)),
-                        tooltip: 'Share & Receive',
-                        padding: EdgeInsets.zero,
-                        style: IconButton.styleFrom(
-                          backgroundColor: const Color(0x99F6F8FB),
-                          shape: const CircleBorder(),
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        ),
-                        constraints: const BoxConstraints.tightFor(width: 34, height: 34),
-                        onPressed: () => ContextualShareSheet.show(context),
-                      ),
-                      const SizedBox(width: 4),
-                      IconButton(
-                        icon: const Icon(Icons.search_rounded, size: 18, color: Color(0xFF55647A)),
+                        key: const Key('appbar_search_button'),
+                        icon: const Icon(Icons.search_rounded, size: 19, color: Color(0xFF55647A)),
                         tooltip: 'Search & Query',
                         padding: EdgeInsets.zero,
                         style: IconButton.styleFrom(
@@ -234,27 +221,14 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                         constraints: const BoxConstraints.tightFor(width: 34, height: 34),
                         onPressed: () => widget.onNavigate?.call(8),
                       ),
-                      const SizedBox(width: 4),
+                      const SizedBox(width: 6),
                       IconButton(
-                        key: const Key('appbar_sync_spaces_button'),
-                        icon: const Icon(Icons.sync_rounded, size: 18, color: Color(0xFF55647A)),
-                        tooltip: 'Folder Sync & Backup',
-                        padding: EdgeInsets.zero,
-                        style: IconButton.styleFrom(
-                          backgroundColor: const Color(0x99F6F8FB),
-                          shape: const CircleBorder(),
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        ),
-                        constraints: const BoxConstraints.tightFor(width: 34, height: 34),
-                        onPressed: () => widget.onNavigate?.call(7),
-                      ),
-                      const SizedBox(width: 4),
-                      IconButton(
-                        icon: const Icon(Icons.settings_outlined, size: 18, color: Color(0xFF55647A)),
+                        key: const Key('appbar_settings_button'),
+                        icon: const Icon(Icons.settings_outlined, size: 19, color: Color(0xFF202B3C)),
                         tooltip: 'Settings & Security',
                         padding: EdgeInsets.zero,
                         style: IconButton.styleFrom(
-                          backgroundColor: const Color(0x99F6F8FB),
+                          backgroundColor: const Color(0xFFEFF4FC),
                           shape: const CircleBorder(),
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         ),
@@ -969,8 +943,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                     ),
                     SizedBox(height: 6),
                     Text(
-                      'Friends on iOS, Linux, or PC simply visit:\n'
-                      'http://192.168.1.3:8080/portal.html\n\n'
+                      'Friends on iOS, Linux, or PC simply open the live LAN link shown when you start WebShare.\n\n'
                       'High-speed streaming over local Wi-Fi with zero data consumption.',
                       style: TextStyle(fontSize: 12, color: Color(0xFF475569), height: 1.4),
                     ),

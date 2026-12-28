@@ -10,6 +10,7 @@
 #include <memory>
 
 #include "win32_window.h"
+#include "windows_bluetooth_bridge.h"
 
 // A window that hosts the Flutter view with native Windows Explorer drag-and-drop
 // (WM_DROPFILES) and System Tray Quick-Send support.
@@ -30,6 +31,9 @@ class FlutterWindow : public Win32Window {
   void SetupTrayIcon(HWND hwnd);
   void RemoveTrayIcon();
   void ShowTrayContextMenu(HWND hwnd);
+  void ShowToastNotification(HWND hwnd, const std::wstring& title,
+                             const std::wstring& body,
+                             const std::string& conversation_id);
   void RestoreAndFocusWindow(HWND hwnd);
   void HandleDroppedFiles(HWND hwnd, HDROP hdrop);
 
@@ -42,9 +46,25 @@ class FlutterWindow : public Win32Window {
   // MethodChannel for native desktop drag-and-drop and system tray Quick-Send.
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> desktop_channel_;
 
+  // MethodChannel for Windows toast/balloon notifications & deep-link parity.
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> chat_deeplink_channel_;
+  std::string pending_conversation_id_;
+  std::string last_toast_conversation_id_;
+
+  // Native Win32/Winsock Bluetooth Classic (RFCOMM) bridge.
+  std::unique_ptr<WindowsBluetoothBridge> bluetooth_bridge_;
+
+  bool IsRunAtStartupEnabled();
+  bool SetRunAtStartupEnabled(bool enable);
+  bool IsExplorerContextMenuEnabled();
+  bool SetExplorerContextMenuEnabled(bool enable);
+  std::wstring GetExecutablePath();
+
   // Windows system tray icon metadata.
   NOTIFYICONDATAW tray_icon_data_{};
   bool tray_icon_added_ = false;
+  bool force_exit_ = false;
+  bool hotkey_registered_ = false;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

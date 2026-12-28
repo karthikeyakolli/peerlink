@@ -2,11 +2,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../core/bluetooth_chat_history_service.dart';
 import '../../core/bluetooth_service.dart';
-import '../../core/device_trust_service.dart';
 import '../../core/error_message_simplifier.dart';
 import '../../core/mesh_chat_service.dart';
 import '../../core/permission_preflight.dart';
-import '../../design_system/components/call_options_sheet.dart';
+import '../../design_system/components/bluetooth_calling_modal.dart';
+import '../../design_system/components/local_walkie_talkie_sheet.dart';
+import '../../design_system/components/peer_room_sheet.dart';
 import '../share/peerlink_send_select_view.dart';
 import 'mesh_conversation_screen.dart';
 import 'mesh_radar_screen.dart';
@@ -412,12 +413,11 @@ class _UnifiedChatHubScreenState extends State<UnifiedChatHubScreen> {
             tooltip: 'Voice Call',
             icon: Icon(Icons.call_outlined, color: accent, size: 21),
             onPressed: () {
-              CallOptionsSheet.show(
+              BluetoothCallingModal.show(
                 context,
                 peerId: c.btAddress ?? c.id,
                 peerName: c.name,
-                detectedPeerIp: DeviceTrustService.instance.getPeerHost(c.name) ??
-                    DeviceTrustService.instance.getPeerHost(c.id),
+                isIncoming: false,
               );
             },
           ),
@@ -694,12 +694,11 @@ class _UnifiedConversationScreenState extends State<UnifiedConversationScreen> {
             tooltip: 'Voice Call',
             icon: Icon(Icons.call_rounded, color: accent),
             onPressed: () {
-              CallOptionsSheet.show(
+              BluetoothCallingModal.show(
                 context,
                 peerId: widget.contact.btAddress ?? widget.contact.id,
                 peerName: widget.contact.name,
-                detectedPeerIp: DeviceTrustService.instance.getPeerHost(widget.contact.name) ??
-                    DeviceTrustService.instance.getPeerHost(widget.contact.id),
+                isIncoming: false,
               );
             },
           ),
@@ -729,6 +728,9 @@ class _UnifiedConversationScreenState extends State<UnifiedConversationScreen> {
                       const SnackBar(content: Text('Chats kept until you clear them')),
                     );
                   }
+                  break;
+                case 'watch_together':
+                  if (mounted) await PeerRoomSheet.show(context);
                   break;
                 case 'clear_chat':
                   await _history.clearConversation(_historyKey);
@@ -770,6 +772,16 @@ class _UnifiedConversationScreenState extends State<UnifiedConversationScreen> {
                       ),
                       const SizedBox(width: 8),
                       const Text('Keep until I clear'),
+                    ],
+                  ),
+                ),
+                const PopupMenuItem(
+                  value: 'watch_together',
+                  child: Row(
+                    children: [
+                      Icon(Icons.live_tv_rounded, size: 18),
+                      SizedBox(width: 8),
+                      Text('Watch Video Together'),
                     ],
                   ),
                 ),
@@ -895,6 +907,15 @@ class _UnifiedConversationScreenState extends State<UnifiedConversationScreen> {
                         ),
                       ),
                     ),
+                  ),
+                  const SizedBox(width: 6),
+                  IconButton.outlined(
+                    tooltip: 'Push-to-Talk (Bluetooth)',
+                    onPressed: () => LocalWalkieTalkieSheet.show(
+                      context,
+                      peerName: widget.contact.name,
+                    ),
+                    icon: const Icon(Icons.mic_rounded, size: 19),
                   ),
                   const SizedBox(width: 6),
                   IconButton.filled(

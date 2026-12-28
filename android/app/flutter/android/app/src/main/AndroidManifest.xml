@@ -133,6 +133,11 @@
             android:name="org.peerlink.app.notification.InboundTransferActionReceiver"
             android:exported="false" />
 
+        <!-- Notification Action Receiver for Bluetooth & Mesh Chat (Inline Reply + Mark Read) -->
+        <receiver
+            android:name="org.peerlink.app.mesh.ChatNotificationActionReceiver"
+            android:exported="false" />
+
         <!-- Quick Settings Tile for Toggling Discovery Broadcast Visibility -->
         <service
             android:name="org.peerlink.app.service.PeerLinkTileService"

@@ -228,6 +228,20 @@ class AndroidPigeonBridge(
                     result.error("TRANSFER_ERROR", e.message, null)
                 }
             }
+            "cancelTransfer" -> {
+                val transferId = (call.argument<String>("transferId") ?: "").trim()
+                val reason = (call.argument<String>("reason") ?: "Cancelled by user").trim()
+                if (transferId.isEmpty()) {
+                    result.success(false)
+                } else {
+                    try {
+                        val cancelled = nodeFacade.cancelTransfer(transferId, reason)
+                        result.success(cancelled)
+                    } catch (e: Exception) {
+                        result.error("CANCEL_ERROR", e.message, null)
+                    }
+                }
+            }
             "confirmPairing" -> {
                 val sessionId = call.argument<String>("sessionId") ?: ""
                 val accept = call.argument<Boolean>("accept") ?: false
