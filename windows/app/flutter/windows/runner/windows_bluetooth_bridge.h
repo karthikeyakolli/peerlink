@@ -53,6 +53,9 @@ class WindowsBluetoothBridge {
   void ConnectToDevice(const std::string& address_str);
   void ReadSocketLoop(uintptr_t sock, std::string peer_id, std::string peer_name);
   bool WriteFrame(uint8_t frame_type, const std::string& payload);
+  void StartVoiceLoop();
+  void StopVoiceLoop();
+  void PlayIncomingPcm(const char* data, size_t len);
   void CloseActiveSocket();
   void EmitEvent(const flutter::EncodableMap& event);
 
@@ -77,6 +80,10 @@ class WindowsBluetoothBridge {
   std::atomic<bool> wsa_ready_{false};
   std::atomic<bool> server_running_{false};
   std::atomic<bool> disposed_{false};
+  std::atomic<bool> voice_running_{false};
+  std::atomic<bool> muted_{false};
+  std::mutex wave_out_mutex_;
+  void* wave_out_ = nullptr;
   NotificationCallback notification_cb_;
   PostUiCallback post_ui_cb_;
   std::mutex ui_queue_mutex_;

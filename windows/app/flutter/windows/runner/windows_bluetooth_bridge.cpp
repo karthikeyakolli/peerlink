@@ -4,6 +4,7 @@
 #include <winsock2.h>
 #include <ws2bth.h>
 #include <bluetoothapis.h>
+#include <mmsystem.h>
 
 #include "windows_bluetooth_bridge.h"
 
@@ -12,6 +13,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <thread>
 #include <vector>
@@ -29,6 +31,8 @@ constexpr uint8_t kFrameJson = 1;
 constexpr uint8_t kFramePcm = 2;
 constexpr uint8_t kFramePlv1 = 3;
 constexpr uint32_t kMaxFrameBytes = 1024 * 1024;  // 1 MB safety cap
+constexpr DWORD kSampleRate = 16000;
+constexpr size_t kPcmChunkBytes = 640;  // 20 ms @ 16 kHz 16-bit mono
 
 std::string ToLowerAscii(std::string s) {
   std::transform(s.begin(), s.end(), s.begin(),
@@ -519,9 +523,160 @@ void WindowsBluetoothBridge::ReadSocketLoop(uintptr_t raw_sock, std::string peer
             {flutter::EncodableValue("senderName"), flutter::EncodableValue(peer_name)},
         });
       }
+    } else if (frame_type == kFramePcm) {
+      PlayIncomingPcm(payload.data(), payload.size());
     }
   }
   CloseActiveSocket();
+}
+
+void WindowsBluetoothBridge::StartVoiceLoop() {
+  if (voice_running_.exchange(true)) return;
+  {
+    std::lock_guard<std::mutex> lock(socket_mutex_);
+    if (active_socket_ == INVALID_SOCKET) {
+      voice_running_.store(false);
+      return;
+    }
+  }
+
+  WAVEFORMATEX wfx{};
+  wfx.wFormatTag = WAVE_FORMAT_PCM;
+  wfx.nChannels = 1;
+  wfx.nSamplesPerSec = kSampleRate;
+  wfx.wBitsPerSample = 16;
+  wfx.nBlockAlign = (wfx.nChannels * wfx.wBitsPerSample) / 8;
+  wfx.nAvgBytesPerSec = wfx.nSamplesPerSec * wfx.nBlockAlign;
+
+  // Open waveOut speaker device
+  {
+    std::lock_guard<std::mutex> lock(wave_out_mutex_);
+    if (!wave_out_) {
+      HWAVEOUT hwo = nullptr;
+      if (waveOutOpen(&hwo, WAVE_MAPPER, &wfx, 0, 0, CALLBACK_NULL) == MMSYSERR_NOERROR) {
+        wave_out_ = hwo;
+      }
+    }
+  }
+
+  // Dedicated capture thread: 20 ms chunks @ 16 kHz mono -> FRAME_PCM over RFCOMM
+  std::thread([this, wfx]() {
+    HWAVEIN hwi = nullptr;
+    if (waveInOpen(&hwi, WAVE_MAPPER, &wfx, 0, 0, CALLBACK_NULL) != MMSYSERR_NOERROR) {
+      EmitEvent({
+          {flutter::EncodableValue("event"), flutter::EncodableValue("error")},
+          {flutter::EncodableValue("message"), flutter::EncodableValue("Windows microphone failed to initialize.")},
+      });
+      StopVoiceLoop();
+      return;
+    }
+
+    constexpr int kNumBufs = 4;
+    std::vector<std::vector<char>> buffers(kNumBufs, std::vector<char>(kPcmChunkBytes));
+    std::vector<WAVEHDR> headers(kNumBufs);
+    for (int i = 0; i < kNumBufs; ++i) {
+      ZeroMemory(&headers[i], sizeof(WAVEHDR));
+      headers[i].lpData = buffers[i].data();
+      headers[i].dwBufferLength = static_cast<DWORD>(kPcmChunkBytes);
+      waveInPrepareHeader(hwi, &headers[i], sizeof(WAVEHDR));
+      waveInAddBuffer(hwi, &headers[i], sizeof(WAVEHDR));
+    }
+    waveInStart(hwi);
+
+    int idx = 0;
+    ULONGLONG last_level_ms = 0;
+    while (voice_running_.load() && !disposed_.load()) {
+      WAVEHDR& hdr = headers[idx];
+      if ((hdr.dwFlags & WHDR_DONE) == 0) {
+        Sleep(5);
+        continue;
+      }
+      if (hdr.dwBytesRecorded > 0 && !muted_.load()) {
+        std::string pcm(hdr.lpData, hdr.dwBytesRecorded);
+        WriteFrame(kFramePcm, pcm);
+
+        ULONGLONG now = GetTickCount64();
+        if (now - last_level_ms >= 120) {
+          last_level_ms = now;
+          double sum = 0.0;
+          size_t samples = hdr.dwBytesRecorded / 2;
+          const auto* s16 = reinterpret_cast<const int16_t*>(hdr.lpData);
+          for (size_t i = 0; i < samples; ++i) {
+            double v = static_cast<double>(s16[i]) / 32768.0;
+            sum += v * v;
+          }
+          double rms = samples > 0 ? std::min(1.0, std::sqrt(sum / samples) * 3.5) : 0.0;
+          EmitEvent({
+              {flutter::EncodableValue("event"), flutter::EncodableValue("audio_level")},
+              {flutter::EncodableValue("level"), flutter::EncodableValue(rms)},
+          });
+        }
+      }
+      hdr.dwFlags &= ~WHDR_DONE;
+      hdr.dwBytesRecorded = 0;
+      waveInAddBuffer(hwi, &hdr, sizeof(WAVEHDR));
+      idx = (idx + 1) % kNumBufs;
+    }
+
+    waveInStop(hwi);
+    waveInReset(hwi);
+    for (int i = 0; i < kNumBufs; ++i) {
+      waveInUnprepareHeader(hwi, &headers[i], sizeof(WAVEHDR));
+    }
+    waveInClose(hwi);
+  }).detach();
+}
+
+void WindowsBluetoothBridge::StopVoiceLoop() {
+  voice_running_.store(false);
+  std::lock_guard<std::mutex> lock(wave_out_mutex_);
+  if (wave_out_) {
+    HWAVEOUT hwo = static_cast<HWAVEOUT>(wave_out_);
+    waveOutReset(hwo);
+    waveOutClose(hwo);
+    wave_out_ = nullptr;
+  }
+}
+
+void WindowsBluetoothBridge::PlayIncomingPcm(const char* data, size_t len) {
+  if (!voice_running_.load() || len == 0) return;
+  auto* buf = new char[len];
+  memcpy(buf, data, len);
+  auto* hdr = new WAVEHDR{};
+  hdr->lpData = buf;
+  hdr->dwBufferLength = static_cast<DWORD>(len);
+  {
+    std::lock_guard<std::mutex> lock(wave_out_mutex_);
+    if (!wave_out_) {
+      delete hdr;
+      delete[] buf;
+      return;
+    }
+    HWAVEOUT hwo = static_cast<HWAVEOUT>(wave_out_);
+    if (waveOutPrepareHeader(hwo, hdr, sizeof(WAVEHDR)) != MMSYSERR_NOERROR ||
+        waveOutWrite(hwo, hdr, sizeof(WAVEHDR)) != MMSYSERR_NOERROR) {
+      waveOutUnprepareHeader(hwo, hdr, sizeof(WAVEHDR));
+      delete hdr;
+      delete[] buf;
+      return;
+    }
+  }
+  // Safe reclaim guarded by wave_out_mutex_ so StopVoiceLoop() cannot race with close.
+  std::thread([this, hdr, buf]() {
+    int waits = 0;
+    while (voice_running_.load() && (hdr->dwFlags & WHDR_DONE) == 0 && waits < 50) {
+      Sleep(10);
+      ++waits;
+    }
+    {
+      std::lock_guard<std::mutex> lock(wave_out_mutex_);
+      if (wave_out_) {
+        waveOutUnprepareHeader(static_cast<HWAVEOUT>(wave_out_), hdr, sizeof(WAVEHDR));
+      }
+    }
+    delete hdr;
+    delete[] buf;
+  }).detach();
 }
 
 bool WindowsBluetoothBridge::WriteFrame(uint8_t frame_type, const std::string& payload) {
@@ -548,6 +703,7 @@ bool WindowsBluetoothBridge::WriteFrame(uint8_t frame_type, const std::string& p
 }
 
 void WindowsBluetoothBridge::CloseActiveSocket() {
+  StopVoiceLoop();
   std::string prev_id;
   std::string prev_name;
   {
@@ -643,15 +799,30 @@ void WindowsBluetoothBridge::HandleMethodCall(
     result->Success(flutter::EncodableValue(IsRadioEnabled()));
   } else if (method == "requestEnable") {
     result->Success(flutter::EncodableValue(IsRadioEnabled()));
-  } else if (method == "startVoiceStream" || method == "stopVoiceStream" ||
-             method == "setMuted" || method == "setSpeaker" ||
-             method == "setSpeakerOn") {
-    // Phase 4 note: Windows WASAPI audio capture/render is not yet wired; report truthful status.
-    result->Success(flutter::EncodableValue(false));
+  } else if (method == "startVoiceStream") {
+    StartVoiceLoop();
+    result->Success(flutter::EncodableValue(voice_running_.load()));
+  } else if (method == "stopVoiceStream") {
+    StopVoiceLoop();
+    result->Success(flutter::EncodableValue(true));
+  } else if (method == "setMuted") {
+    bool m = false;
+    if (const auto* args = std::get_if<flutter::EncodableMap>(call.arguments())) {
+      auto it = args->find(flutter::EncodableValue("muted"));
+      if (it != args->end()) {
+        if (const auto* b = std::get_if<bool>(&it->second)) m = *b;
+      }
+    }
+    muted_.store(m);
+    result->Success(flutter::EncodableValue(true));
+  } else if (method == "setSpeaker" || method == "setSpeakerOn") {
+    // Desktop Windows uses default system output device
+    result->Success(flutter::EncodableValue(true));
   } else if (method == "getVoiceDiagnostics") {
     flutter::EncodableMap diag;
-    diag[flutter::EncodableValue("isVoiceRunning")] = flutter::EncodableValue(false);
+    diag[flutter::EncodableValue("isVoiceRunning")] = flutter::EncodableValue(voice_running_.load());
     diag[flutter::EncodableValue("encrypted")] = flutter::EncodableValue(false);
+    diag[flutter::EncodableValue("activeTransport")] = flutter::EncodableValue("bt_rfcomm_winmm");
     result->Success(flutter::EncodableValue(diag));
   } else {
     result->NotImplemented();

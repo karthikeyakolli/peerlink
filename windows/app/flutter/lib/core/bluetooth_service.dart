@@ -481,7 +481,7 @@ class BluetoothService {
   }
 
   Future<bool> startVoiceStream() async {
-    if (!PlatformCapabilities.isAndroid) return false;
+    if (!_hasNativeBridge) return false;
     try {
       final ok = await _methodChannel.invokeMethod<bool>('startVoiceStream');
       return ok == true;
@@ -492,21 +492,21 @@ class BluetoothService {
   }
 
   Future<void> stopVoiceStream() async {
-    if (!PlatformCapabilities.isAndroid) return;
+    if (!_hasNativeBridge) return;
     try {
       await _methodChannel.invokeMethod<bool>('stopVoiceStream');
     } catch (_) {}
   }
 
   Future<void> setVoiceMuted(bool muted) async {
-    if (!PlatformCapabilities.isAndroid) return;
+    if (!_hasNativeBridge) return;
     try {
       await _methodChannel.invokeMethod<bool>('setMuted', {'muted': muted});
     } catch (_) {}
   }
 
   Future<void> setVoiceSpeakerOn(bool speakerOn) async {
-    if (!PlatformCapabilities.isAndroid) return;
+    if (!_hasNativeBridge) return;
     try {
       await _methodChannel.invokeMethod<bool>('setSpeakerOn', {'speakerOn': speakerOn});
     } catch (_) {}
