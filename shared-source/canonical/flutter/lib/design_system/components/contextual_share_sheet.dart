@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../core/desktop_lan_discovery_service.dart';
 import '../../core/device_trust_service.dart';
 import '../../core/exif_scrubber_service.dart';
 import '../../core/file_staging_service.dart';
@@ -55,6 +56,8 @@ class ContextualShareSheet extends StatefulWidget {
       AndroidNodeBridge.instance.refreshDiscovery();
       // Proactively ask for required hardware access when entering receive mode
       AndroidNodeBridge.instance.requestPermissions(['nearby', 'camera', 'notifications']);
+    } else if (Platform.isWindows && Platform.environment['FLUTTER_TEST'] != 'true') {
+      DesktopLanDiscoveryService.instance.start();
     }
     showModalBottomSheet(
       context: context,
@@ -92,11 +95,21 @@ class ContextualShareSheet extends StatefulWidget {
               ),
               const SizedBox(height: 8),
               Expanded(
-                child: StreamBuilder<List<DiscoveredPeer>>(
+                child: StreamBuilder<DesktopDiscoverySnapshot>(
+                  stream: (!PlatformCapabilities.isAndroid &&
+                          Platform.isWindows &&
+                          Platform.environment['FLUTTER_TEST'] != 'true')
+                      ? DesktopLanDiscoveryService.instance.snapshotStream
+                      : const Stream.empty(),
+                  initialData: DesktopLanDiscoveryService.instance.currentSnapshot,
+                  builder: (context, winSnap) => StreamBuilder<List<DiscoveredPeer>>(
                   stream: AndroidNodeBridge.instance.discoveredPeersStream,
                   initialData: AndroidNodeBridge.instance.activeDiscoveredPeers,
                   builder: (context, snapshot) {
                     final livePeers = snapshot.data ?? [];
+                    final isRealWindows = !PlatformCapabilities.isAndroid &&
+                        Platform.isWindows &&
+                        Platform.environment['FLUTTER_TEST'] != 'true';
                     final peerInfos = PlatformCapabilities.isAndroid
                         ? livePeers
                             .map((p) => RadarPeerInfo(
@@ -109,17 +122,29 @@ class ContextualShareSheet extends StatefulWidget {
                                   routeCount: p.routes.isNotEmpty ? p.routes.length : 1,
                                 ))
                             .toList()
-                        : devices
-                            .map((d) => RadarPeerInfo(
-                                  id: d.id,
-                                  name: d.name,
-                                  deviceType: d.deviceType,
-                                  isTrusted: d.trustLevel == DeviceTrustLevel.trustedPeer,
-                                  ip: '127.0.0.1',
-                                  technology: 'Paired',
-                                  routeCount: 1,
-                                ))
-                            .toList();
+                        : isRealWindows
+                            ? (winSnap.data?.peers ?? const [])
+                                .map((p) => RadarPeerInfo(
+                                      id: p.id,
+                                      name: p.name,
+                                      deviceType: p.deviceType,
+                                      isTrusted: DeviceTrustService.instance.devices.any((d) => d.id == p.id),
+                                      ip: p.host,
+                                      technology: p.rttMs != null ? '${p.technology} · ${p.rttMs} ms' : p.technology,
+                                      routeCount: 1,
+                                    ))
+                                .toList()
+                            : devices
+                                .map((d) => RadarPeerInfo(
+                                      id: d.id,
+                                      name: d.name,
+                                      deviceType: d.deviceType,
+                                      isTrusted: d.trustLevel == DeviceTrustLevel.trustedPeer,
+                                      ip: '127.0.0.1',
+                                      technology: 'Paired',
+                                      routeCount: 1,
+                                    ))
+                                .toList();
 
                     final localId = NodeIpcClient.instance.currentState.peerId ?? 'peer_local';
                     final localFp = DeviceTrustService.instance.getLocalFingerprint(localId);
@@ -165,6 +190,7 @@ class ContextualShareSheet extends StatefulWidget {
                     );
                   },
                 ),
+                ),
               ),
             ],
           ),
@@ -201,6 +227,8 @@ class _ContextualShareSheetState extends State<ContextualShareSheet> {
     _paths = List<String>.from(widget.initialPaths);
     if (PlatformCapabilities.isAndroid) {
       AndroidNodeBridge.instance.refreshDiscovery();
+    } else if (Platform.isWindows && Platform.environment['FLUTTER_TEST'] != 'true') {
+      DesktopLanDiscoveryService.instance.start();
     }
   }
 

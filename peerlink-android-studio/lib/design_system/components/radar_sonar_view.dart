@@ -88,6 +88,15 @@ class _RadarSonarViewState extends State<RadarSonarView>
   }
 
   Future<void> _loadPermissions() async {
+    if (!PlatformCapabilities.isAndroid) {
+      if (mounted) {
+        setState(() {
+          _permissions = const {'camera': true, 'nearbyDevices': true};
+          _hardwareStates = const {'wifiEnabled': true};
+        });
+      }
+      return;
+    }
     try {
       final perms = await AndroidNodeBridge.instance.checkPermissions();
       final hw = await AndroidNodeBridge.instance.checkHardwareStates();

@@ -1,4 +1,6 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
+import '../../core/desktop_lan_discovery_service.dart';
 import '../../core/device_trust_service.dart';
 import '../../core/file_staging_service.dart';
 import '../../platform/android_node_bridge.dart';
@@ -72,6 +74,39 @@ class QuickDropPeerCarousel extends StatelessWidget {
                   final discovered = discoveredSnapshot.data ?? [];
                   final peers = _mergePeers(paired, discovered);
                   return _buildDeck(context, theme, peers, stagedCount);
+                },
+              );
+            }
+
+            if (Platform.isWindows && Platform.environment['FLUTTER_TEST'] != 'true') {
+              return StreamBuilder<DesktopDiscoverySnapshot>(
+                stream: DesktopLanDiscoveryService.instance.snapshotStream,
+                initialData: DesktopLanDiscoveryService.instance.currentSnapshot,
+                builder: (context, winSnapshot) {
+                  final snap = winSnapshot.data ?? DesktopLanDiscoveryService.instance.currentSnapshot;
+                  final map = <String, QuickDropPeerItem>{};
+                  for (final d in paired) {
+                    map[d.id] = QuickDropPeerItem(
+                      id: d.id,
+                      name: d.name,
+                      deviceType: d.deviceType,
+                      isTrusted: d.trustLevel == DeviceTrustLevel.trustedPeer,
+                      isOnline: d.isOnline,
+                    );
+                  }
+                  for (final p in snap.peers) {
+                    final isTrusted = map.containsKey(p.id) && map[p.id]!.isTrusted;
+                    map[p.id] = QuickDropPeerItem(
+                      id: p.id,
+                      name: p.name,
+                      deviceType: p.deviceType,
+                      isTrusted: isTrusted,
+                      isOnline: true,
+                      ip: p.host,
+                      technology: p.technology,
+                    );
+                  }
+                  return _buildDeck(context, theme, map.values.toList(), stagedCount);
                 },
               );
             }
