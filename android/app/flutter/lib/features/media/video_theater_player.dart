@@ -971,7 +971,6 @@ class _VideoTheaterPlayerState extends State<VideoTheaterPlayer> {
       case VideoAspectRatioMode.fourThree:
       case VideoAspectRatioMode.fit:
       case VideoAspectRatioMode.original:
-      default:
         return BoxFit.contain;
     }
   }

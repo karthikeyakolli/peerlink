@@ -335,7 +335,6 @@ class _TransferCenterScreenState extends State<TransferCenterScreen> {
         list = completed;
         break;
       case TransferFilterTab.all:
-      default:
         list = _operations;
         break;
     }

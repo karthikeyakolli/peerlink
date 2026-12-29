@@ -133,7 +133,6 @@ class _MediaHubFlowViewState extends State<MediaHubFlowView> {
         break;
       case MediaHubTab.all:
       case MediaHubTab.documents:
-      default:
         _mediaService.setKindFilter(null);
         break;
     }
@@ -779,11 +778,6 @@ class _MediaHubFlowViewState extends State<MediaHubFlowView> {
     final sections = _mediaService.timelineSections;
     final allItems = _mediaService.allItems;
     final recentItems = allItems.take(12).toList();
-    final allSelectedArePhotos = _selectedMediaPaths.isNotEmpty &&
-        _selectedMediaPaths.every((p) {
-          final ext = p.split('.').last.toLowerCase();
-          return ['jpg', 'jpeg', 'png', 'webp', 'bmp', 'heic', 'gif'].contains(ext);
-        });
 
     return Stack(
       children: [

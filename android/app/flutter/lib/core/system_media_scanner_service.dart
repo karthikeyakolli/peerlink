@@ -266,7 +266,6 @@ class SystemMediaScannerService {
       case DeviceMediaFilter.documents:
         return files.where((f) => f.isDocument).toList();
       case DeviceMediaFilter.all:
-      default:
         return files;
     }
   }

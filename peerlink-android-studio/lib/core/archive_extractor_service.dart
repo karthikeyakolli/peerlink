@@ -217,7 +217,6 @@ class ArchiveExtractorService {
             final bd = ByteData.sublistView(bytes, offset, offset + 30);
             final method = bd.getUint16(8, Endian.little);
             final compSize = bd.getUint32(18, Endian.little);
-            final uncompSize = bd.getUint32(22, Endian.little);
             final fileNameLen = bd.getUint16(26, Endian.little);
             final extraLen = bd.getUint16(28, Endian.little);
             final nameStart = offset + 30;

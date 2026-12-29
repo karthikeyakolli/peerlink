@@ -50,7 +50,6 @@ class _PeerLinkShimmerState extends State<PeerLinkShimmer> with SingleTickerProv
           shaderCallback: (bounds) {
             final t = _controller.value;
             final double x1 = bounds.width * (t * 2.0 - 0.5);
-            final double x2 = x1 + bounds.width * 0.5;
             return LinearGradient(
               begin: const Alignment(-1.0, -0.3),
               end: const Alignment(1.0, 0.3),

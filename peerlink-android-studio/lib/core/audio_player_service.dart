@@ -320,7 +320,6 @@ class AudioPlayerService {
           String.fromCharCodes(bytes.sublist(0, 4)) == 'RIFF' &&
           String.fromCharCodes(bytes.sublist(8, 12)) == 'WAVE') {
         int offset = 12;
-        int sampleRate = 44100;
         int byteRate = 176400;
         int dataSize = bytes.length - 44;
 
@@ -331,7 +330,6 @@ class AudioPlayerService {
 
           if (chunkId == 'fmt ' && offset + 8 + chunkSize <= bytes.length) {
             final fmtData = ByteData.sublistView(bytes, offset + 8, offset + 8 + chunkSize);
-            sampleRate = fmtData.getUint32(4, Endian.little);
             byteRate = fmtData.getUint32(8, Endian.little);
           } else if (chunkId == 'data') {
             dataSize = chunkSize;

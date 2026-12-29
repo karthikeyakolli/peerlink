@@ -7,7 +7,6 @@ import '../../core/received_files_service.dart';
 import '../../core/node_ipc_client.dart';
 import '../../core/device_trust_service.dart';
 import '../../design_system/components/resource_origin_badge.dart';
-import '../../design_system/components/contextual_share_sheet.dart';
 import '../../design_system/components/peerlink_logo_mark.dart';
 import '../../design_system/components/send_receive_hero.dart';
 import '../share/peerlink_send_select_view.dart';

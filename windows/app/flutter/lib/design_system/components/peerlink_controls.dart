@@ -63,7 +63,6 @@ class _PeerLinkButtonState extends State<PeerLinkButton> {
       case PeerLinkControlSize.prominent:
         return PeerLinkTokens.controlHeightProminent;
       case PeerLinkControlSize.regular:
-      default:
         return PeerLinkTokens.controlHeightRegular;
     }
   }
@@ -75,7 +74,6 @@ class _PeerLinkButtonState extends State<PeerLinkButton> {
       case PeerLinkControlSize.prominent:
         return 15.0;
       case PeerLinkControlSize.regular:
-      default:
         return 13.5;
     }
   }
@@ -87,7 +85,6 @@ class _PeerLinkButtonState extends State<PeerLinkButton> {
       case PeerLinkControlSize.prominent:
         return 20.0;
       case PeerLinkControlSize.regular:
-      default:
         return 17.0;
     }
   }
@@ -99,7 +96,6 @@ class _PeerLinkButtonState extends State<PeerLinkButton> {
       case PeerLinkControlSize.prominent:
         return const EdgeInsets.symmetric(horizontal: 20.0);
       case PeerLinkControlSize.regular:
-      default:
         return const EdgeInsets.symmetric(horizontal: 14.0);
     }
   }
@@ -299,7 +295,6 @@ class _PeerLinkIconButtonState extends State<PeerLinkIconButton> {
       case PeerLinkControlSize.prominent:
         return PeerLinkTokens.controlHeightProminent;
       case PeerLinkControlSize.regular:
-      default:
         return PeerLinkTokens.controlHeightRegular;
     }
   }
@@ -311,7 +306,6 @@ class _PeerLinkIconButtonState extends State<PeerLinkIconButton> {
       case PeerLinkControlSize.prominent:
         return 22.0;
       case PeerLinkControlSize.regular:
-      default:
         return 19.0;
     }
   }

@@ -228,7 +228,6 @@ class _BluetoothShareModalState extends State<BluetoothShareModal> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
 
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),

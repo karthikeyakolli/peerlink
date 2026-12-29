@@ -199,7 +199,6 @@ class _PeerLinkReceiveRadarViewState extends State<PeerLinkReceiveRadarView>
   Widget build(BuildContext context) {
     final devices = DeviceTrustService.instance.devices;
     final localId = NodeIpcClient.instance.currentState.peerId ?? 'peer_local';
-    final localFp = DeviceTrustService.instance.getLocalFingerprint(localId);
 
     return Scaffold(
       backgroundColor: colorBackground,

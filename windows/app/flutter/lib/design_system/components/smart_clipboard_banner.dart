@@ -25,8 +25,6 @@ class SmartClipboardBanner extends StatelessWidget {
         ? targetPeerName!
         : 'Nearby Peer';
 
-    final surfaceColor = isDark ? const Color(0xFF151C28) : Colors.white;
-    final borderColor = isDark ? const Color(0xFF263248) : const Color(0xFFE2E8F0);
     final textPrimary = isDark ? const Color(0xFFF8FAFC) : const Color(0xFF0F172A);
     final textSecondary = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
 

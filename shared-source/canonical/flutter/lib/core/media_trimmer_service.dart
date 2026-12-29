@@ -37,7 +37,6 @@ class MediaTrimmerService {
 
     // Read byte slice and write with container header preservation
     final inStream = inputFile.openSync(mode: FileMode.read);
-    final headerBytes = inStream.readSync(1024.clamp(0, totalBytes));
     inStream.setPositionSync(0);
     final contentBytes = inStream.readSync(sliceSize);
     inStream.closeSync();

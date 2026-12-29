@@ -242,7 +242,6 @@ class QuickDropPeerCarousel extends StatelessWidget {
 
   Widget _buildPeerCard(BuildContext context, ThemeData theme, QuickDropPeerItem peer, int stagedCount) {
     final hasStaged = stagedCount > 0;
-    final isDark = theme.brightness == Brightness.dark;
 
     return InkWell(
       borderRadius: BorderRadius.circular(16),

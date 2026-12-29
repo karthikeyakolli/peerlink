@@ -473,9 +473,6 @@ class _DevicesScreenState extends State<DevicesScreen> {
     final myPeerId = isAndroid
         ? (_androidPeerId ?? 'android-node-initializing')
         : (_client.currentState.peerId ?? 'local-desktop-node');
-    final localFingerprint = isAndroid && _androidFingerprint != null && _androidFingerprint!.isNotEmpty
-        ? _androidFingerprint!
-        : DeviceTrustService.instance.getLocalFingerprint(myPeerId);
 
     return Scaffold(
       appBar: AppBar(

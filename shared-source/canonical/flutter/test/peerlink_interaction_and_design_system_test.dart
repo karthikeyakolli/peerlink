@@ -110,7 +110,7 @@ void main() {
       expect(find.text('Extract Pages'), findsOneWidget);
       // Verify semantics disabled
       final semantics = tester.getSemantics(find.byType(PeerLinkButton));
-      expect(semantics.hasFlag(SemanticsFlag.isEnabled), isFalse);
+      expect(semantics.flagsCollection.isEnabled, isNot(Tristate.isTrue));
     });
 
     testWidgets('Supports compact, regular, and prominent sizing', (tester) async {
