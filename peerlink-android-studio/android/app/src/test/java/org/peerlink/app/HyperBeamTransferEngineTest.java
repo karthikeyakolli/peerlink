@@ -205,6 +205,69 @@ public class HyperBeamTransferEngineTest {
         }
     }
 
+    @Test
+    public void hasSufficientSpaceHandlesReserveBoundariesAndEdgeCases() {
+        long reserve = HyperBeamTransferEngine.DEFAULT_STORAGE_RESERVE_BYTES;
+        assertEquals(64L * 1024L * 1024L, reserve);
+
+        // Zero reserve
+        assertTrue(HyperBeamTransferEngine.hasSufficientSpace(1024L, 1024L, 0L));
+        assertFalse(HyperBeamTransferEngine.hasSufficientSpace(1025L, 1024L, 0L));
+
+        // With reserve
+        assertTrue(HyperBeamTransferEngine.hasSufficientSpace(100L, 100L + reserve, reserve));
+        assertFalse(HyperBeamTransferEngine.hasSufficientSpace(101L, 100L + reserve, reserve));
+        assertFalse(HyperBeamTransferEngine.hasSufficientSpace(1L, reserve - 1L, reserve));
+
+        // Unknown / unreported usable space should not falsely reject
+        assertTrue(HyperBeamTransferEngine.hasSufficientSpace(Long.MAX_VALUE, 0L, reserve));
+        assertTrue(HyperBeamTransferEngine.hasSufficientSpace(1024L, -1L, reserve));
+
+        // Negative fileSize rejected
+        assertFalse(HyperBeamTransferEngine.hasSufficientSpace(-1L, 10_000L, 0L));
+
+        // Negative reserve clamped to 0
+        assertTrue(HyperBeamTransferEngine.hasSufficientSpace(500L, 500L, -100L));
+        assertFalse(HyperBeamTransferEngine.hasSufficientSpace(501L, 500L, -100L));
+    }
+
+    @Test
+    public void manifestExceedingUsableSpaceReturnsCancelFileWithoutCreatingPartFile() throws Exception {
+        File receiveDir = tempFolder.newFolder("rx_disk_full");
+        long usable = receiveDir.getUsableSpace();
+        if (usable <= 0L) {
+            return; // Usable space unreported on this filesystem
+        }
+
+        long oversizedBytes = usable + 1L;
+        int chunkSize = HyperBeamFrameCodec.adaptiveChunkSize(oversizedBytes);
+        int totalChunks = (int) ((oversizedBytes + chunkSize - 1L) / chunkSize);
+        String fileName = "too_big.bin";
+        String sha256Hex = "a".repeat(64);
+        File partFile = new File(receiveDir, fileName + ".part");
+
+        try (HyperBeamTransferEngine engine = new HyperBeamTransferEngine()) {
+            engine.startServer(0, receiveDir);
+            int port = engine.getBoundPort();
+
+            try (Socket socket = new Socket("127.0.0.1", port);
+                 DataInputStream in = new DataInputStream(new BufferedInputStream(socket.getInputStream()));
+                 DataOutputStream out = new DataOutputStream(new BufferedOutputStream(socket.getOutputStream()))) {
+
+                byte[] manifest = encodeManifest(fileName, oversizedBytes, chunkSize, totalChunks, sha256Hex);
+                writeTestFrame(out, new Frame(FrameType.MANIFEST, 1L, manifest));
+
+                Frame response = readTestFrame(in);
+                assertEquals(FrameType.CANCEL_FILE, response.getType());
+                assertEquals(
+                        "Insufficient storage space",
+                        new String(response.getPayload(), StandardCharsets.UTF_8));
+            }
+
+            assertFalse(".part file must NOT be created when storage is insufficient", partFile.exists());
+        }
+    }
+
     private static byte[] encodeManifest(
             String fileName,
             long fileSize,

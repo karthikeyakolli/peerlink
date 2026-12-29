@@ -56,6 +56,8 @@ import org.peerlink.core.transport.HyperBeamFrameCodec.FrameType;
 public final class HyperBeamTransferEngine implements AutoCloseable {
 
     public static final int SOCKET_BUFFER_BYTES = 4 * 1024 * 1024;
+    public static final long DEFAULT_STORAGE_RESERVE_BYTES = 64L * 1024L * 1024L;
+    private static final String INSUFFICIENT_STORAGE_MESSAGE = "Insufficient storage space";
     private static final int DEFAULT_CONNECT_TIMEOUT_MS = 10_000;
     private static final int DEFAULT_READ_TIMEOUT_MS = 30_000;
     private static final int IO_BUFFER_BYTES = 64 * 1024;
@@ -139,6 +141,12 @@ public final class HyperBeamTransferEngine implements AutoCloseable {
         PendingChunk(int chunkIndex, int length) {
             this.chunkIndex = chunkIndex;
             this.length = length;
+        }
+    }
+
+    private static final class InsufficientStorageException extends IOException {
+        InsufficientStorageException(String message) {
+            super(message);
         }
     }
 
@@ -306,6 +314,39 @@ public final class HyperBeamTransferEngine implements AutoCloseable {
     }
 
     /**
+     * Checks whether {@code usableBytes} can accommodate {@code fileSize} while
+     * preserving {@code reserveBytes} of free headroom.
+     *
+     * <p>Returns {@code true} if {@code usableBytes <= 0} (filesystem free space
+     * is unavailable/unreported) so transfers are not falsely rejected on virtual
+     * or restricted filesystems.
+     */
+    public static boolean hasSufficientSpace(long fileSize, long usableBytes, long reserveBytes) {
+        if (fileSize < 0) {
+            return false;
+        }
+        if (usableBytes <= 0) {
+            return true;
+        }
+        long effectiveReserve = Math.max(0L, reserveBytes);
+        if (usableBytes < effectiveReserve) {
+            return false;
+        }
+        return fileSize <= (usableBytes - effectiveReserve);
+    }
+
+    /**
+     * Checks whether {@code dir} has enough usable space for {@code fileSize}
+     * plus {@code reserveBytes}.
+     */
+    public static boolean hasSufficientStorage(File dir, long fileSize, long reserveBytes) {
+        if (dir == null) {
+            return false;
+        }
+        return hasSufficientSpace(fileSize, dir.getUsableSpace(), reserveBytes);
+    }
+
+    /**
      * Starts the PLHB/1 TCP receiver server on {@code port} (supports {@code 0} for ephemeral).
      */
     public synchronized void startServer(int port, File saveDir) throws IOException {
@@ -434,7 +475,18 @@ public final class HyperBeamTransferEngine implements AutoCloseable {
 
                 switch (frame.getType()) {
                     case MANIFEST -> {
-                        TransferSession session = openOrResumeSession(frame.getPayload());
+                        TransferSession session;
+                        try {
+                            session = openOrResumeSession(frame.getPayload());
+                        } catch (InsufficientStorageException e) {
+                            byte[] reason = INSUFFICIENT_STORAGE_MESSAGE.getBytes(StandardCharsets.UTF_8);
+                            writeFrame(out, new Frame(FrameType.CANCEL_FILE, nextNonce(), reason));
+                            TransferSession previous = activeSession.getAndSet(null);
+                            if (previous != null) {
+                                previous.close();
+                            }
+                            return;
+                        }
                         TransferSession previous = activeSession.getAndSet(session);
                         if (previous != null && previous != session) {
                             previous.close();
@@ -525,6 +577,10 @@ public final class HyperBeamTransferEngine implements AutoCloseable {
                 || !partFile.toPath().startsWith(dirPath)
                 || !resumeFile.toPath().startsWith(dirPath)) {
             throw new SecurityException("Resolved path escapes save directory");
+        }
+
+        if (!hasSufficientStorage(dir, fileSize, 0L)) {
+            throw new InsufficientStorageException(INSUFFICIENT_STORAGE_MESSAGE);
         }
 
         HyperBeamResumeBitmask bitmask = loadOrCreateBitmask(partFile, resumeFile, totalChunks);

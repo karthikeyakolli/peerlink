@@ -361,6 +361,15 @@ bool EnsureDirectoryExists(const std::wstring& dir) {
   return GetLastError() == ERROR_ALREADY_EXISTS;
 }
 
+bool HasSufficientDiskSpace(const std::wstring& dir, uint64_t required_bytes) {
+  ULARGE_INTEGER free_bytes_available{};
+  if (!GetDiskFreeSpaceExW(dir.c_str(), &free_bytes_available, nullptr,
+                           nullptr)) {
+    return true;
+  }
+  return free_bytes_available.QuadPart >= required_bytes;
+}
+
 std::string FormatWsaError(const char* prefix, int code) {
   return std::string(prefix) + " (WSA error " + std::to_string(code) + ")";
 }
@@ -776,6 +785,16 @@ void WindowsHyperBeamEngine::HandleClient(uintptr_t client_sock, std::string sav
       if (!SanitizeFilename(raw_name, &safe_name)) {
         SetLastError("Rejected unsafe filename in MANIFEST");
         Frame cancel{FrameType::kCancelFile, tx_nonce++, {}};
+        SendFrame(sock, cancel);
+        break;
+      }
+
+      if (!HasSufficientDiskSpace(wide_save_dir, file_size)) {
+        SetLastError("Insufficient storage space on receiver");
+        const std::string reason = "Insufficient storage space";
+        std::vector<uint8_t> cancel_payload(reason.begin(), reason.end());
+        Frame cancel{FrameType::kCancelFile, tx_nonce++,
+                     std::move(cancel_payload)};
         SendFrame(sock, cancel);
         break;
       }
