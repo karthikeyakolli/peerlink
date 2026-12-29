@@ -11,6 +11,7 @@
 
 #include "win32_window.h"
 #include "windows_bluetooth_bridge.h"
+#include "windows_hyperbeam_engine.h"
 #include "windows_mesh_bridge.h"
 
 // A window that hosts the Flutter view with native Windows Explorer drag-and-drop
@@ -57,6 +58,10 @@ class FlutterWindow : public Win32Window {
 
   // Honest Win32 BLE Mesh runtime status contract bridge (org.peerlink/mesh).
   std::unique_ptr<WindowsMeshBridge> mesh_bridge_;
+
+  // Native Win32/Winsock2 PLHB/1 HyperBeam transfer engine (org.peerlink/hyperbeam).
+  std::unique_ptr<WindowsHyperBeamEngine> hyperbeam_engine_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> hyperbeam_channel_;
 
   bool IsRunAtStartupEnabled();
   bool SetRunAtStartupEnabled(bool enable);

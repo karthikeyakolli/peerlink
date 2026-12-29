@@ -9,6 +9,7 @@ project(runner LANGUAGES CXX)
 add_executable(${BINARY_NAME} WIN32
   "flutter_window.cpp"
   "windows_bluetooth_bridge.cpp"
+  "windows_hyperbeam_engine.cpp"
   "windows_mesh_bridge.cpp"
   "windows_network_accel.cpp"
   "main.cpp"

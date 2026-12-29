@@ -230,6 +230,79 @@ bool FlutterWindow::OnCreate() {
   mesh_bridge_ = std::make_unique<WindowsMeshBridge>(
       flutter_controller_->engine()->messenger());
 
+  // Initialize native Win32/Winsock2 PLHB/1 HyperBeam transfer engine
+  hyperbeam_engine_ = std::make_unique<WindowsHyperBeamEngine>();
+  hyperbeam_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(),
+          "org.peerlink/hyperbeam",
+          &flutter::StandardMethodCodec::GetInstance());
+  hyperbeam_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+        const auto& method = call.method_name();
+        if (method == "getStatus") {
+          const HyperBeamStatus st = hyperbeam_engine_->GetStatus();
+          flutter::EncodableMap map;
+          map[flutter::EncodableValue("running")] = flutter::EncodableValue(st.running);
+          map[flutter::EncodableValue("port")] = flutter::EncodableValue(st.port);
+          map[flutter::EncodableValue("saveDir")] = flutter::EncodableValue(st.save_dir);
+          map[flutter::EncodableValue("activeTransfers")] = flutter::EncodableValue(st.active_transfers);
+          map[flutter::EncodableValue("bytesSent")] =
+              flutter::EncodableValue(static_cast<int64_t>(st.bytes_sent));
+          map[flutter::EncodableValue("bytesReceived")] =
+              flutter::EncodableValue(static_cast<int64_t>(st.bytes_received));
+          map[flutter::EncodableValue("lastError")] = flutter::EncodableValue(st.last_error);
+          result->Success(flutter::EncodableValue(map));
+        } else if (method == "startServer") {
+          int port = WindowsHyperBeamEngine::kDefaultPort;
+          std::string save_dir;
+          if (const auto* args = std::get_if<flutter::EncodableMap>(call.arguments())) {
+            auto it_p = args->find(flutter::EncodableValue("port"));
+            if (it_p != args->end()) {
+              if (const auto* v = std::get_if<int32_t>(&it_p->second)) {
+                port = *v;
+              } else if (const auto* v64 = std::get_if<int64_t>(&it_p->second)) {
+                port = static_cast<int>(*v64);
+              }
+            }
+            auto it_d = args->find(flutter::EncodableValue("saveDir"));
+            if (it_d != args->end()) {
+              if (const auto* s = std::get_if<std::string>(&it_d->second)) save_dir = *s;
+            }
+          }
+          result->Success(flutter::EncodableValue(hyperbeam_engine_->StartServer(port, save_dir)));
+        } else if (method == "stopServer") {
+          hyperbeam_engine_->StopServer();
+          result->Success(flutter::EncodableValue(true));
+        } else if (method == "sendFile") {
+          std::string host;
+          int port = WindowsHyperBeamEngine::kDefaultPort;
+          std::string file_path;
+          if (const auto* args = std::get_if<flutter::EncodableMap>(call.arguments())) {
+            auto it_h = args->find(flutter::EncodableValue("host"));
+            if (it_h != args->end()) {
+              if (const auto* s = std::get_if<std::string>(&it_h->second)) host = *s;
+            }
+            auto it_p = args->find(flutter::EncodableValue("port"));
+            if (it_p != args->end()) {
+              if (const auto* v = std::get_if<int32_t>(&it_p->second)) {
+                port = *v;
+              } else if (const auto* v64 = std::get_if<int64_t>(&it_p->second)) {
+                port = static_cast<int>(*v64);
+              }
+            }
+            auto it_f = args->find(flutter::EncodableValue("filePath"));
+            if (it_f != args->end()) {
+              if (const auto* s = std::get_if<std::string>(&it_f->second)) file_path = *s;
+            }
+          }
+          result->Success(flutter::EncodableValue(hyperbeam_engine_->SendFile(host, port, file_path)));
+        } else {
+          result->NotImplemented();
+        }
+      });
+
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
   });
@@ -248,6 +321,11 @@ void FlutterWindow::OnDestroy() {
     hotkey_registered_ = false;
   }
   RemoveTrayIcon();
+  if (hyperbeam_engine_) {
+    hyperbeam_engine_->Dispose();
+    hyperbeam_engine_ = nullptr;
+  }
+  hyperbeam_channel_ = nullptr;
   if (mesh_bridge_) {
     mesh_bridge_->Dispose();
     mesh_bridge_ = nullptr;

@@ -1,0 +1,825 @@
+package org.peerlink.core.transport;
+
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.EOFException;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.RandomAccessFile;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.net.SocketException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
+
+import org.peerlink.core.transport.HyperBeamFrameCodec.Frame;
+import org.peerlink.core.transport.HyperBeamFrameCodec.FrameType;
+
+/**
+ * Native Java/Android multi-stream HyperBeam transfer engine speaking PLHB/1.
+ *
+ * <p>Reuses {@link HyperBeamFrameCodec} for 16-byte big-endian framing and
+ * {@link HyperBeamResumeBitmask} for crash-safe 1-bit-per-chunk resume tracking.
+ * Received files are verified by full SHA-256 before atomic promotion from
+ * {@code .part} to final path and are never auto-executed.
+ */
+public final class HyperBeamTransferEngine implements AutoCloseable {
+
+    public static final int SOCKET_BUFFER_BYTES = 4 * 1024 * 1024;
+    private static final int DEFAULT_CONNECT_TIMEOUT_MS = 10_000;
+    private static final int DEFAULT_READ_TIMEOUT_MS = 30_000;
+    private static final int IO_BUFFER_BYTES = 64 * 1024;
+    private static final int MAX_FILE_NAME_BYTES = 1024;
+    private static final int MAX_SHA256_HEX_BYTES = 128;
+
+    private final AtomicBoolean running = new AtomicBoolean(false);
+    private final AtomicLong nonceCounter = new AtomicLong(1);
+    private final AtomicReference<TransferSession> activeSession = new AtomicReference<>();
+
+    private volatile ServerSocket serverSocket;
+    private volatile File saveDirectory;
+    private volatile ExecutorService connectionPool;
+    private volatile Thread acceptThread;
+
+    @FunctionalInterface
+    public interface ProgressListener {
+        void onProgress(long bytesTransferred, long totalBytes, int chunksCompleted, int totalChunks);
+    }
+
+    public static final class TransferResult {
+        private final String fileName;
+        private final long fileSize;
+        private final int totalChunks;
+        private final int chunksSent;
+        private final long bytesSent;
+        private final String sha256Hex;
+        private final int streamsUsed;
+
+        public TransferResult(
+                String fileName,
+                long fileSize,
+                int totalChunks,
+                int chunksSent,
+                long bytesSent,
+                String sha256Hex,
+                int streamsUsed) {
+            this.fileName = fileName;
+            this.fileSize = fileSize;
+            this.totalChunks = totalChunks;
+            this.chunksSent = chunksSent;
+            this.bytesSent = bytesSent;
+            this.sha256Hex = sha256Hex;
+            this.streamsUsed = streamsUsed;
+        }
+
+        public String getFileName() {
+            return fileName;
+        }
+
+        public long getFileSize() {
+            return fileSize;
+        }
+
+        public int getTotalChunks() {
+            return totalChunks;
+        }
+
+        public int getChunksSent() {
+            return chunksSent;
+        }
+
+        public long getBytesSent() {
+            return bytesSent;
+        }
+
+        public String getSha256Hex() {
+            return sha256Hex;
+        }
+
+        public int getStreamsUsed() {
+            return streamsUsed;
+        }
+    }
+
+    private static final class TransferSession implements AutoCloseable {
+        final String fileName;
+        final File partFile;
+        final File resumeFile;
+        final File finalFile;
+        final long fileSize;
+        final int chunkSize;
+        final int totalChunks;
+        final String expectedSha256Hex;
+        final HyperBeamResumeBitmask bitmask;
+        private RandomAccessFile randomAccessFile;
+        private boolean closed = false;
+
+        TransferSession(
+                String fileName,
+                File partFile,
+                File resumeFile,
+                File finalFile,
+                long fileSize,
+                int chunkSize,
+                int totalChunks,
+                String expectedSha256Hex,
+                HyperBeamResumeBitmask bitmask) throws IOException {
+            this.fileName = fileName;
+            this.partFile = partFile;
+            this.resumeFile = resumeFile;
+            this.finalFile = finalFile;
+            this.fileSize = fileSize;
+            this.chunkSize = chunkSize;
+            this.totalChunks = totalChunks;
+            this.expectedSha256Hex = expectedSha256Hex;
+            this.bitmask = bitmask;
+            this.randomAccessFile = new RandomAccessFile(partFile, "rw");
+        }
+
+        synchronized boolean writeChunk(int chunkIndex, byte[] data) throws IOException {
+            if (closed) {
+                return false;
+            }
+            if (chunkIndex < 0 || chunkIndex >= totalChunks) {
+                return false;
+            }
+            long offset = (long) chunkIndex * chunkSize;
+            long expectedLength = Math.min(chunkSize, fileSize - offset);
+            if (offset < 0 || offset + data.length > fileSize || data.length != expectedLength) {
+                return false;
+            }
+            randomAccessFile.seek(offset);
+            randomAccessFile.write(data);
+            bitmask.markComplete(chunkIndex);
+            persistResumeBitmask(resumeFile, bitmask);
+            return true;
+        }
+
+        synchronized byte[] bitmaskBytes() {
+            return bitmask.toBytes();
+        }
+
+        synchronized boolean verifyAndCommit() throws IOException {
+            if (closed) {
+                return false;
+            }
+            if (!bitmask.isAllComplete()) {
+                return false;
+            }
+            randomAccessFile.getFD().sync();
+            randomAccessFile.close();
+            closed = true;
+
+            if (partFile.length() != fileSize) {
+                return false;
+            }
+            String actualSha256 = computeSha256Hex(partFile);
+            if (!actualSha256.equalsIgnoreCase(expectedSha256Hex)) {
+                return false;
+            }
+
+            moveAtomically(partFile.toPath(), finalFile.toPath());
+            if (resumeFile.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                resumeFile.delete();
+            }
+            return true;
+        }
+
+        @Override
+        public synchronized void close() {
+            if (!closed && randomAccessFile != null) {
+                closed = true;
+                try {
+                    randomAccessFile.close();
+                } catch (IOException ignored) {
+                }
+            }
+        }
+    }
+
+    /**
+     * Sanitizes a remote-supplied file name by stripping any directory prefixes
+     * and rejecting empty names, {@code .}, {@code ..}, null bytes, control chars,
+     * and drive letters.
+     */
+    public static String sanitizeFileName(String raw) {
+        if (raw == null) {
+            throw new IllegalArgumentException("File name must not be null");
+        }
+        if (raw.indexOf('\0') >= 0) {
+            throw new IllegalArgumentException("File name must not contain null bytes");
+        }
+        String normalized = raw.replace('\\', '/');
+        int lastSlash = normalized.lastIndexOf('/');
+        String base = (lastSlash >= 0) ? normalized.substring(lastSlash + 1) : normalized;
+        if (base.isEmpty() || base.trim().isEmpty()) {
+            throw new IllegalArgumentException("File name must not be empty");
+        }
+        if (".".equals(base) || "..".equals(base)) {
+            throw new IllegalArgumentException("File name must not be '.' or '..'");
+        }
+        if (base.indexOf(':') >= 0) {
+            throw new IllegalArgumentException("File name must not contain drive letter or ':'");
+        }
+        for (int i = 0; i < base.length(); i++) {
+            char c = base.charAt(i);
+            if (c < 0x20 || c == 0x7F) {
+                throw new IllegalArgumentException("File name contains control character");
+            }
+        }
+        return base;
+    }
+
+    /**
+     * Starts the PLHB/1 TCP receiver server on {@code port} (supports {@code 0} for ephemeral).
+     */
+    public synchronized void startServer(int port, File saveDir) throws IOException {
+        Objects.requireNonNull(saveDir, "saveDir must not be null");
+        if (running.get()) {
+            throw new IllegalStateException("HyperBeam server is already running");
+        }
+        if (!saveDir.exists() && !saveDir.mkdirs()) {
+            throw new IOException("Failed to create save directory: " + saveDir.getAbsolutePath());
+        }
+        this.saveDirectory = saveDir.getCanonicalFile();
+
+        ServerSocket ss = new ServerSocket();
+        try {
+            ss.setReuseAddress(true);
+            ss.setReceiveBufferSize(SOCKET_BUFFER_BYTES);
+        } catch (SocketException ignored) {
+        }
+        ss.bind(new InetSocketAddress("0.0.0.0", port));
+        this.serverSocket = ss;
+
+        int poolSize = Math.max(4, Runtime.getRuntime().availableProcessors() * 2);
+        this.connectionPool = Executors.newFixedThreadPool(poolSize, newNamedDaemonFactory("HyperBeam-Server-Worker-"));
+        this.running.set(true);
+
+        Thread accepter = new Thread(this::acceptLoop, "HyperBeam-Server-Accept");
+        accepter.setDaemon(true);
+        this.acceptThread = accepter;
+        accepter.start();
+    }
+
+    public int getBoundPort() {
+        ServerSocket ss = this.serverSocket;
+        return (ss != null && !ss.isClosed()) ? ss.getLocalPort() : -1;
+    }
+
+    public boolean isRunning() {
+        return running.get();
+    }
+
+    public synchronized void stopServer() {
+        running.set(false);
+
+        ServerSocket ss = this.serverSocket;
+        this.serverSocket = null;
+        if (ss != null) {
+            try {
+                ss.close();
+            } catch (IOException ignored) {
+            }
+        }
+
+        TransferSession session = activeSession.getAndSet(null);
+        if (session != null) {
+            session.close();
+        }
+
+        ExecutorService pool = this.connectionPool;
+        this.connectionPool = null;
+        if (pool != null) {
+            pool.shutdownNow();
+            try {
+                pool.awaitTermination(2, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+
+        Thread accepter = this.acceptThread;
+        this.acceptThread = null;
+        if (accepter != null && accepter != Thread.currentThread()) {
+            try {
+                accepter.join(1_000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    @Override
+    public void close() {
+        stopServer();
+    }
+
+    private void acceptLoop() {
+        while (running.get()) {
+            try {
+                ServerSocket ss = this.serverSocket;
+                if (ss == null || ss.isClosed()) {
+                    break;
+                }
+                Socket socket = ss.accept();
+                configureSocket(socket);
+                ExecutorService pool = this.connectionPool;
+                if (pool != null && !pool.isShutdown()) {
+                    pool.submit(() -> handleConnection(socket));
+                } else {
+                    safeClose(socket);
+                }
+            } catch (SocketException e) {
+                if (!running.get()) {
+                    break;
+                }
+            } catch (IOException e) {
+                if (!running.get()) {
+                    break;
+                }
+            }
+        }
+    }
+
+    private void handleConnection(Socket socket) {
+        try (Socket s = socket;
+             DataInputStream in = new DataInputStream(new BufferedInputStream(s.getInputStream(), IO_BUFFER_BYTES));
+             DataOutputStream out = new DataOutputStream(new BufferedOutputStream(s.getOutputStream(), IO_BUFFER_BYTES))) {
+
+            s.setSoTimeout(DEFAULT_READ_TIMEOUT_MS);
+
+            while (running.get()) {
+                Frame frame;
+                try {
+                    frame = readFrame(in);
+                } catch (EOFException e) {
+                    break;
+                }
+
+                switch (frame.getType()) {
+                    case MANIFEST -> {
+                        TransferSession session = openOrResumeSession(frame.getPayload());
+                        TransferSession previous = activeSession.getAndSet(session);
+                        if (previous != null && previous != session) {
+                            previous.close();
+                        }
+                        byte[] acceptPayload = encodeAcceptPayload(session.totalChunks, session.bitmaskBytes());
+                        writeFrame(out, new Frame(FrameType.ACCEPT, nextNonce(), acceptPayload));
+                    }
+                    case CHUNK_DATA -> {
+                        TransferSession session = activeSession.get();
+                        ByteBuffer buf = ByteBuffer.wrap(frame.getPayload()).order(ByteOrder.BIG_ENDIAN);
+                        if (buf.remaining() < 4) {
+                            writeFrame(out, new Frame(FrameType.CHUNK_ACK, nextNonce(), encodeChunkAckPayload(-1, false)));
+                            break;
+                        }
+                        int chunkIndex = buf.getInt();
+                        byte[] chunkBytes = new byte[buf.remaining()];
+                        buf.get(chunkBytes);
+                        boolean ok = session != null && session.writeChunk(chunkIndex, chunkBytes);
+                        writeFrame(out, new Frame(FrameType.CHUNK_ACK, nextNonce(), encodeChunkAckPayload(chunkIndex, ok)));
+                    }
+                    case COMPLETE -> {
+                        TransferSession session = activeSession.get();
+                        boolean ok = false;
+                        if (session != null) {
+                            ok = session.verifyAndCommit();
+                            if (ok) {
+                                activeSession.compareAndSet(session, null);
+                            }
+                        }
+                        writeFrame(out, new Frame(FrameType.COMPLETE, nextNonce(), encodeCompletePayload(ok)));
+                        return;
+                    }
+                    case HELLO -> writeFrame(out, new Frame(FrameType.HELLO, nextNonce(), frame.getPayload()));
+                    case LINK_PROBE -> writeFrame(out, new Frame(FrameType.LINK_PROBE, nextNonce(), frame.getPayload()));
+                    case CANCEL_FILE, CANCEL_ALL -> {
+                        TransferSession session = activeSession.getAndSet(null);
+                        if (session != null) {
+                            session.close();
+                        }
+                        return;
+                    }
+                    default -> {
+                        // Ignore unexpected client-side frames safely.
+                    }
+                }
+            }
+        } catch (IOException | RuntimeException ignored) {
+            // Connection dropped or malformed frame; close socket cleanly without crashing server.
+        }
+    }
+
+    private TransferSession openOrResumeSession(byte[] manifestPayload) throws IOException {
+        ByteBuffer buf = ByteBuffer.wrap(manifestPayload).order(ByteOrder.BIG_ENDIAN);
+        int nameLen = readBoundedLength(buf, MAX_FILE_NAME_BYTES, "nameLen");
+        byte[] nameBytes = new byte[nameLen];
+        buf.get(nameBytes);
+        String safeName = sanitizeFileName(new String(nameBytes, StandardCharsets.UTF_8));
+
+        if (buf.remaining() < 8 + 4 + 4 + 4) {
+            throw new IOException("Truncated MANIFEST payload");
+        }
+        long fileSize = buf.getLong();
+        int chunkSize = buf.getInt();
+        int totalChunks = buf.getInt();
+        int shaLen = readBoundedLength(buf, MAX_SHA256_HEX_BYTES, "sha256Len");
+        byte[] shaBytes = new byte[shaLen];
+        buf.get(shaBytes);
+        String sha256Hex = new String(shaBytes, StandardCharsets.UTF_8);
+
+        if (fileSize < 0) {
+            throw new IOException("Negative fileSize in MANIFEST: " + fileSize);
+        }
+        if (chunkSize <= 0 || chunkSize > HyperBeamFrameCodec.MAX_PAYLOAD_BYTES - 4) {
+            throw new IOException("Invalid chunkSize in MANIFEST: " + chunkSize);
+        }
+        int expectedChunks = computeTotalChunks(fileSize, chunkSize);
+        if (totalChunks != expectedChunks) {
+            throw new IOException("totalChunks mismatch: got " + totalChunks + ", expected " + expectedChunks);
+        }
+
+        File dir = this.saveDirectory;
+        File finalFile = new File(dir, safeName).getCanonicalFile();
+        File partFile = new File(dir, safeName + ".part").getCanonicalFile();
+        File resumeFile = new File(dir, safeName + ".resume").getCanonicalFile();
+
+        Path dirPath = dir.toPath();
+        if (!finalFile.toPath().startsWith(dirPath)
+                || !partFile.toPath().startsWith(dirPath)
+                || !resumeFile.toPath().startsWith(dirPath)) {
+            throw new SecurityException("Resolved path escapes save directory");
+        }
+
+        HyperBeamResumeBitmask bitmask = loadOrCreateBitmask(partFile, resumeFile, totalChunks);
+        return new TransferSession(safeName, partFile, resumeFile, finalFile, fileSize, chunkSize, totalChunks, sha256Hex, bitmask);
+    }
+
+    /**
+     * Sends {@code file} to a PLHB/1 HyperBeam server using up to {@code parallelStreams}
+     * concurrent TCP data connections, skipping chunks already marked complete in {@code ACCEPT}.
+     */
+    public TransferResult sendFile(
+            String host,
+            int port,
+            File file,
+            int parallelStreams,
+            ProgressListener listener) throws IOException {
+        Objects.requireNonNull(host, "host must not be null");
+        Objects.requireNonNull(file, "file must not be null");
+        if (!file.isFile()) {
+            throw new IOException("File does not exist or is not a regular file: " + file.getAbsolutePath());
+        }
+
+        String safeName = sanitizeFileName(file.getName());
+        long fileSize = file.length();
+        int chunkSize = HyperBeamFrameCodec.adaptiveChunkSize(fileSize);
+        int totalChunks = computeTotalChunks(fileSize, chunkSize);
+        String sha256Hex = computeSha256Hex(file);
+
+        try (Socket controlSocket = openConfiguredSocket(host, port);
+             DataInputStream controlIn = new DataInputStream(new BufferedInputStream(controlSocket.getInputStream(), IO_BUFFER_BYTES));
+             DataOutputStream controlOut = new DataOutputStream(new BufferedOutputStream(controlSocket.getOutputStream(), IO_BUFFER_BYTES))) {
+
+            byte[] manifestPayload = encodeManifestPayload(safeName, fileSize, chunkSize, totalChunks, sha256Hex);
+            writeFrame(controlOut, new Frame(FrameType.MANIFEST, nextNonce(), manifestPayload));
+
+            Frame acceptFrame = readFrame(controlIn);
+            if (acceptFrame.getType() != FrameType.ACCEPT) {
+                throw new IOException("Expected ACCEPT frame, got " + acceptFrame.getType());
+            }
+            HyperBeamResumeBitmask remoteBitmask = decodeAcceptPayload(acceptFrame.getPayload(), totalChunks);
+            List<Integer> missing = remoteBitmask.missingChunks();
+
+            long initialBytes = completedBytes(remoteBitmask, fileSize, chunkSize);
+            AtomicLong bytesTransferred = new AtomicLong(initialBytes);
+            AtomicInteger chunksCompleted = new AtomicInteger(remoteBitmask.completedCount());
+            AtomicInteger chunksSent = new AtomicInteger(0);
+            AtomicLong bytesSent = new AtomicLong(0);
+
+            int streamsUsed = 0;
+            if (!missing.isEmpty()) {
+                streamsUsed = Math.max(1, Math.min(Math.max(1, parallelStreams), missing.size()));
+                ConcurrentLinkedQueue<Integer> workQueue = new ConcurrentLinkedQueue<>(missing);
+                AtomicReference<Throwable> firstError = new AtomicReference<>();
+
+                ExecutorService workers = Executors.newFixedThreadPool(streamsUsed, newNamedDaemonFactory("HyperBeam-Client-Worker-"));
+                List<Future<?>> futures = new ArrayList<>(streamsUsed);
+                try {
+                    for (int w = 0; w < streamsUsed; w++) {
+                        futures.add(workers.submit(() -> {
+                            try (Socket workerSocket = openConfiguredSocket(host, port);
+                                 DataInputStream win = new DataInputStream(new BufferedInputStream(workerSocket.getInputStream(), IO_BUFFER_BYTES));
+                                 DataOutputStream wout = new DataOutputStream(new BufferedOutputStream(workerSocket.getOutputStream(), IO_BUFFER_BYTES));
+                                 RandomAccessFile raf = new RandomAccessFile(file, "r")) {
+
+                                Integer chunkIndex;
+                                while (firstError.get() == null && (chunkIndex = workQueue.poll()) != null) {
+                                    long offset = (long) chunkIndex * chunkSize;
+                                    int len = (int) Math.min(chunkSize, fileSize - offset);
+                                    byte[] chunkData = new byte[len];
+                                    raf.seek(offset);
+                                    raf.readFully(chunkData);
+
+                                    byte[] payload = encodeChunkDataPayload(chunkIndex, chunkData);
+                                    writeFrame(wout, new Frame(FrameType.CHUNK_DATA, nextNonce(), payload));
+
+                                    Frame ack = readFrame(win);
+                                    if (ack.getType() != FrameType.CHUNK_ACK) {
+                                        throw new IOException("Expected CHUNK_ACK, got " + ack.getType());
+                                    }
+                                    ByteBuffer ackBuf = ByteBuffer.wrap(ack.getPayload()).order(ByteOrder.BIG_ENDIAN);
+                                    if (ackBuf.remaining() < 5) {
+                                        throw new IOException("Truncated CHUNK_ACK payload");
+                                    }
+                                    int ackIndex = ackBuf.getInt();
+                                    byte ackOk = ackBuf.get();
+                                    if (ackIndex != chunkIndex || ackOk != 1) {
+                                        throw new IOException("CHUNK_ACK failed for chunk " + chunkIndex + " (ackIndex=" + ackIndex + ", ok=" + ackOk + ")");
+                                    }
+
+                                    chunksSent.incrementAndGet();
+                                    bytesSent.addAndGet(len);
+                                    long totalDone = bytesTransferred.addAndGet(len);
+                                    int doneChunks = chunksCompleted.incrementAndGet();
+                                    if (listener != null) {
+                                        listener.onProgress(totalDone, fileSize, doneChunks, totalChunks);
+                                    }
+                                }
+                            } catch (Throwable t) {
+                                firstError.compareAndSet(null, t);
+                            }
+                        }));
+                    }
+
+                    for (Future<?> f : futures) {
+                        try {
+                            f.get();
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                            throw new IOException("Interrupted waiting for HyperBeam worker", e);
+                        } catch (ExecutionException e) {
+                            firstError.compareAndSet(null, e.getCause());
+                        }
+                    }
+                } finally {
+                    workers.shutdownNow();
+                }
+
+                Throwable err = firstError.get();
+                if (err != null) {
+                    if (err instanceof IOException ioe) {
+                        throw ioe;
+                    }
+                    throw new IOException("HyperBeam multi-stream transfer failed", err);
+                }
+            } else if (listener != null) {
+                listener.onProgress(fileSize, fileSize, totalChunks, totalChunks);
+            }
+
+            writeFrame(controlOut, new Frame(FrameType.COMPLETE, nextNonce(), new byte[0]));
+            Frame completeAck = readFrame(controlIn);
+            if (completeAck.getType() != FrameType.COMPLETE || completeAck.getPayloadLength() < 1 || completeAck.getPayload()[0] != 1) {
+                throw new IOException("Receiver rejected COMPLETE verification");
+            }
+
+            return new TransferResult(safeName, fileSize, totalChunks, chunksSent.get(), bytesSent.get(), sha256Hex, streamsUsed);
+        }
+    }
+
+    private long nextNonce() {
+        return nonceCounter.getAndIncrement();
+    }
+
+    private static Socket openConfiguredSocket(String host, int port) throws IOException {
+        Socket socket = new Socket();
+        configureSocket(socket);
+        socket.connect(new InetSocketAddress(host, port), DEFAULT_CONNECT_TIMEOUT_MS);
+        socket.setSoTimeout(DEFAULT_READ_TIMEOUT_MS);
+        return socket;
+    }
+
+    private static void configureSocket(Socket socket) {
+        try {
+            socket.setTcpNoDelay(true);
+        } catch (SocketException ignored) {
+        }
+        try {
+            socket.setSendBufferSize(SOCKET_BUFFER_BYTES);
+        } catch (SocketException ignored) {
+        }
+        try {
+            socket.setReceiveBufferSize(SOCKET_BUFFER_BYTES);
+        } catch (SocketException ignored) {
+        }
+    }
+
+    private static void writeFrame(DataOutputStream out, Frame frame) throws IOException {
+        byte[] encoded = frame.encode();
+        out.write(encoded);
+        out.flush();
+    }
+
+    private static Frame readFrame(DataInputStream in) throws IOException {
+        byte[] header = new byte[HyperBeamFrameCodec.HEADER_SIZE];
+        in.readFully(header);
+        ByteBuffer hb = ByteBuffer.wrap(header).order(ByteOrder.BIG_ENDIAN);
+        long payloadLength = Integer.toUnsignedLong(hb.getInt(4));
+        if (payloadLength > HyperBeamFrameCodec.MAX_PAYLOAD_BYTES) {
+            throw new IOException("PLHB/1 payload exceeds MAX_PAYLOAD_BYTES: " + payloadLength);
+        }
+        byte[] fullFrame = new byte[HyperBeamFrameCodec.HEADER_SIZE + (int) payloadLength];
+        System.arraycopy(header, 0, fullFrame, 0, HyperBeamFrameCodec.HEADER_SIZE);
+        if (payloadLength > 0) {
+            in.readFully(fullFrame, HyperBeamFrameCodec.HEADER_SIZE, (int) payloadLength);
+        }
+        return Frame.decode(fullFrame);
+    }
+
+    private static byte[] encodeManifestPayload(
+            String fileName,
+            long fileSize,
+            int chunkSize,
+            int totalChunks,
+            String sha256Hex) {
+        byte[] nameBytes = fileName.getBytes(StandardCharsets.UTF_8);
+        byte[] shaBytes = sha256Hex.getBytes(StandardCharsets.UTF_8);
+        ByteBuffer buf = ByteBuffer.allocate(4 + nameBytes.length + 8 + 4 + 4 + 4 + shaBytes.length)
+                .order(ByteOrder.BIG_ENDIAN);
+        buf.putInt(nameBytes.length);
+        buf.put(nameBytes);
+        buf.putLong(fileSize);
+        buf.putInt(chunkSize);
+        buf.putInt(totalChunks);
+        buf.putInt(shaBytes.length);
+        buf.put(shaBytes);
+        return buf.array();
+    }
+
+    private static byte[] encodeAcceptPayload(int totalChunks, byte[] bitmaskBytes) {
+        ByteBuffer buf = ByteBuffer.allocate(4 + bitmaskBytes.length).order(ByteOrder.BIG_ENDIAN);
+        buf.putInt(totalChunks);
+        buf.put(bitmaskBytes);
+        return buf.array();
+    }
+
+    private static HyperBeamResumeBitmask decodeAcceptPayload(byte[] payload, int expectedChunks) throws IOException {
+        ByteBuffer buf = ByteBuffer.wrap(payload).order(ByteOrder.BIG_ENDIAN);
+        if (buf.remaining() < 4) {
+            throw new IOException("Truncated ACCEPT payload");
+        }
+        int totalChunks = buf.getInt();
+        if (totalChunks != expectedChunks) {
+            throw new IOException("ACCEPT totalChunks mismatch: got " + totalChunks + ", expected " + expectedChunks);
+        }
+        byte[] bits = new byte[buf.remaining()];
+        buf.get(bits);
+        return HyperBeamResumeBitmask.fromBytes(totalChunks, bits);
+    }
+
+    private static byte[] encodeChunkDataPayload(int chunkIndex, byte[] chunkBytes) {
+        ByteBuffer buf = ByteBuffer.allocate(4 + chunkBytes.length).order(ByteOrder.BIG_ENDIAN);
+        buf.putInt(chunkIndex);
+        buf.put(chunkBytes);
+        return buf.array();
+    }
+
+    private static byte[] encodeChunkAckPayload(int chunkIndex, boolean ok) {
+        ByteBuffer buf = ByteBuffer.allocate(5).order(ByteOrder.BIG_ENDIAN);
+        buf.putInt(chunkIndex);
+        buf.put((byte) (ok ? 1 : 0));
+        return buf.array();
+    }
+
+    private static byte[] encodeCompletePayload(boolean ok) {
+        return new byte[]{(byte) (ok ? 1 : 0)};
+    }
+
+    private static int readBoundedLength(ByteBuffer buf, int maxLen, String fieldName) throws IOException {
+        if (buf.remaining() < 4) {
+            throw new IOException("Truncated " + fieldName);
+        }
+        int len = buf.getInt();
+        if (len < 0 || len > maxLen || len > buf.remaining()) {
+            throw new IOException("Invalid " + fieldName + ": " + len);
+        }
+        return len;
+    }
+
+    private static int computeTotalChunks(long fileSize, int chunkSize) {
+        if (fileSize == 0) {
+            return 0;
+        }
+        return (int) ((fileSize + chunkSize - 1L) / chunkSize);
+    }
+
+    private static long completedBytes(HyperBeamResumeBitmask bitmask, long fileSize, int chunkSize) {
+        long total = 0;
+        int n = bitmask.getTotalChunks();
+        for (int i = 0; i < n; i++) {
+            if (bitmask.isComplete(i)) {
+                long offset = (long) i * chunkSize;
+                total += Math.min(chunkSize, fileSize - offset);
+            }
+        }
+        return total;
+    }
+
+    private static HyperBeamResumeBitmask loadOrCreateBitmask(File partFile, File resumeFile, int totalChunks) {
+        int expectedBytes = (totalChunks + 7) / 8;
+        if (partFile.exists() && resumeFile.exists() && resumeFile.length() >= expectedBytes) {
+            try {
+                byte[] bits = Files.readAllBytes(resumeFile.toPath());
+                return HyperBeamResumeBitmask.fromBytes(totalChunks, bits);
+            } catch (IOException | IllegalArgumentException ignored) {
+                // Corrupt resume metadata; fall back to clean bitmask.
+            }
+        }
+        return new HyperBeamResumeBitmask(totalChunks);
+    }
+
+    private static void persistResumeBitmask(File resumeFile, HyperBeamResumeBitmask bitmask) throws IOException {
+        try (FileOutputStream fos = new FileOutputStream(resumeFile, false)) {
+            fos.write(bitmask.toBytes());
+        }
+    }
+
+    private static void moveAtomically(Path source, Path target) throws IOException {
+        try {
+            Files.move(source, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException e) {
+            Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    public static String computeSha256Hex(File file) throws IOException {
+        MessageDigest digest;
+        try {
+            digest = MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 unavailable", e);
+        }
+        byte[] buffer = new byte[IO_BUFFER_BYTES];
+        try (FileInputStream fis = new FileInputStream(file)) {
+            int read;
+            while ((read = fis.read(buffer)) != -1) {
+                digest.update(buffer, 0, read);
+            }
+        }
+        byte[] hash = digest.digest();
+        char[] hex = new char[hash.length * 2];
+        final char[] digits = "0123456789abcdef".toCharArray();
+        for (int i = 0; i < hash.length; i++) {
+            int v = hash[i] & 0xFF;
+            hex[i * 2] = digits[v >>> 4];
+            hex[i * 2 + 1] = digits[v & 0x0F];
+        }
+        return new String(hex);
+    }
+
+    private static ThreadFactory newNamedDaemonFactory(String prefix) {
+        AtomicInteger idx = new AtomicInteger(1);
+        return r -> {
+            Thread t = new Thread(r, prefix + idx.getAndIncrement());
+            t.setDaemon(true);
+            return t;
+        };
+    }
+
+    private static void safeClose(Socket socket) {
+        if (socket != null) {
+            try {
+                socket.close();
+            } catch (IOException ignored) {
+            }
+        }
+    }
+}
