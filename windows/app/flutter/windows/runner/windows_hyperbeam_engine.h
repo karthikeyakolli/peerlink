@@ -79,6 +79,7 @@ class WindowsHyperBeamEngine {
 
  private:
   struct TransferSession;
+  struct RuntimeState;
 
   void AcceptLoop(uintptr_t listen_sock, std::string save_dir);
   void HandleClient(uintptr_t client_sock, std::string save_dir);
@@ -86,8 +87,11 @@ class WindowsHyperBeamEngine {
   void SetLastError(const std::string& error);
   bool EnsureWsaInitialized();
   void ClearActiveSession();
+  void RegisterActiveSocket(uintptr_t sock);
+  void CloseActiveSocket(uintptr_t sock);
 
   mutable std::mutex state_mutex_;
+  std::unique_ptr<RuntimeState> runtime_;
   uintptr_t listen_socket_ = static_cast<uintptr_t>(~0ULL);
   std::shared_ptr<TransferSession> active_session_;
   bool wsa_initialized_ = false;

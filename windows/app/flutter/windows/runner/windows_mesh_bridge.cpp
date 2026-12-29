@@ -101,10 +101,10 @@ flutter::EncodableMap WindowsMeshBridge::BuildStatusMap() {
 }
 
 void WindowsMeshBridge::EmitStatus() {
+  flutter::EncodableMap evt = BuildStatusMap();
+  evt[flutter::EncodableValue("type")] = flutter::EncodableValue("meshStatus");
   std::lock_guard<std::mutex> lock(sink_mutex_);
   if (event_sink_) {
-    flutter::EncodableMap evt = BuildStatusMap();
-    evt[flutter::EncodableValue("type")] = flutter::EncodableValue("meshStatus");
     event_sink_->Success(flutter::EncodableValue(evt));
   }
 }

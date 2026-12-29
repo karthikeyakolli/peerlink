@@ -233,7 +233,10 @@ class _ContextualShareSheetState extends State<ContextualShareSheet> {
   }
 
   String _basename(String path) {
-    final clean = Uri.decodeComponent(path);
+    String clean = path;
+    try {
+      clean = Uri.decodeComponent(path);
+    } catch (_) {}
     final parts = clean.split(RegExp(r'[\\/]')).where((s) => s.isNotEmpty).toList();
     if (parts.isEmpty) return path;
     final last = parts.last;

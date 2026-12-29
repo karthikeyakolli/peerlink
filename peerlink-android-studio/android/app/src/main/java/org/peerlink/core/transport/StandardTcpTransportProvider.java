@@ -23,7 +23,7 @@ public class StandardTcpTransportProvider implements TransportProvider {
     private static final int CONNECT_TIMEOUT_MS = 8000;
 
     private final String bindHost;
-    private ServerSocketChannel serverChannel;
+    private volatile ServerSocketChannel serverChannel;
     private int listeningPort = 0;
     private final AtomicBoolean isListening = new AtomicBoolean(false);
     private Thread acceptThread;
@@ -78,25 +78,43 @@ public class StandardTcpTransportProvider implements TransportProvider {
     }
 
     private void runAcceptLoop(TransportConnectionListener listener) {
-        while (isListening.get() && serverChannel.isOpen()) {
+        while (isListening.get()) {
+            ServerSocketChannel ch = serverChannel;
+            if (ch == null || !ch.isOpen()) {
+                break;
+            }
+            SocketChannel clientChannel = null;
+            StandardTcpTransportConnection connection = null;
             try {
-                SocketChannel clientChannel = serverChannel.accept();
+                clientChannel = ch.accept();
                 if (clientChannel != null) {
                     configureSocket(clientChannel);
-                    StandardTcpTransportConnection connection = new StandardTcpTransportConnection(
+                    connection = new StandardTcpTransportConnection(
                             clientChannel, TransportType.TRANSPORT_TYPE_DIRECT_TCP_TLS);
                     connection.startReading();
-                    try {
-                        listener.onConnectionAccepted(connection);
-                    } catch (Exception e) {
-                        log.error("Error in connection listener on accepted connection: {}", e.getMessage(), e);
-                    }
+                    listener.onConnectionAccepted(connection);
                 }
             } catch (Exception e) {
-                if (isListening.get()) {
-                    log.debug("Accept loop terminated or interrupted: {}", e.getMessage());
+                if (connection != null) {
+                    try {
+                        connection.close();
+                    } catch (IOException closeEx) {
+                        log.debug("Error closing failed accepted connection: {}", closeEx.getMessage());
+                    }
+                } else if (clientChannel != null) {
+                    try {
+                        clientChannel.close();
+                    } catch (IOException closeEx) {
+                        log.debug("Error closing failed accepted socket channel: {}", closeEx.getMessage());
+                    }
                 }
-                break;
+                if (!isListening.get() || !ch.isOpen()) {
+                    if (isListening.get()) {
+                        log.debug("Accept loop terminated or interrupted: {}", e.getMessage());
+                    }
+                    break;
+                }
+                log.error("Error handling accepted TCP connection: {}", e.getMessage(), e);
             }
         }
     }
@@ -129,8 +147,9 @@ public class StandardTcpTransportProvider implements TransportProvider {
     @Override
     public CompletableFuture<TransportConnection> connectAsync(InetSocketAddress remoteAddress, PreConnectSocketBinder socketBinder) {
         return CompletableFuture.supplyAsync(() -> {
+            SocketChannel channel = null;
             try {
-                SocketChannel channel = SocketChannel.open();
+                channel = SocketChannel.open();
                 configureSocket(channel);
                 if (socketBinder != null) {
                     socketBinder.bind(channel.socket());
@@ -140,8 +159,18 @@ public class StandardTcpTransportProvider implements TransportProvider {
                         channel, TransportType.TRANSPORT_TYPE_DIRECT_TCP_TLS);
                 connection.startReading();
                 return connection;
-            } catch (IOException e) {
-                throw new RuntimeException("Failed to connect to " + remoteAddress + ": " + e.getMessage(), e);
+            } catch (Throwable t) {
+                if (channel != null) {
+                    try {
+                        channel.close();
+                    } catch (IOException closeEx) {
+                        t.addSuppressed(closeEx);
+                    }
+                }
+                if (t instanceof IOException) {
+                    throw new RuntimeException("Failed to connect to " + remoteAddress + ": " + t.getMessage(), t);
+                }
+                throw t instanceof RuntimeException ? (RuntimeException) t : new RuntimeException(t);
             }
         });
     }

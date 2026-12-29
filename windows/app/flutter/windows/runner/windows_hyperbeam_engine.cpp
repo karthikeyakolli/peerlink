@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <climits>
 #include <cstring>
 #include <thread>
 #include <utility>
@@ -19,9 +20,10 @@ namespace {
 constexpr uint64_t kFourMb = 4ULL * 1024ULL * 1024ULL;
 constexpr uint64_t kFiveHundredMb = 500ULL * 1024ULL * 1024ULL;
 constexpr uint32_t kMaxFileNameBytes = 1024;
-constexpr uint32_t kMaxSha256HexBytes = 128;
+constexpr size_t kSha256HexLength = 64;
 constexpr size_t kMaxParallelSendStreams = 4;
 constexpr DWORD kHashIoBufferBytes = 64 * 1024;
+constexpr DWORD kSocketTimeoutMs = 30000;
 
 bool EqualsIgnoreCase(const std::string& a, const std::string& b) {
   if (a.size() != b.size()) return false;
@@ -163,6 +165,11 @@ void TuneHyperBeamSocket(SOCKET sock) {
   int nodelay = 1;
   setsockopt(sock, IPPROTO_TCP, TCP_NODELAY,
              reinterpret_cast<const char*>(&nodelay), sizeof(nodelay));
+  DWORD timeout_ms = kSocketTimeoutMs;
+  setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO,
+             reinterpret_cast<const char*>(&timeout_ms), sizeof(timeout_ms));
+  setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO,
+             reinterpret_cast<const char*>(&timeout_ms), sizeof(timeout_ms));
 }
 
 SOCKET ConnectHyperBeamSocket(const std::string& host, int port) {
@@ -349,11 +356,18 @@ std::string ExtractBaseName(const std::string& path) {
   return path.substr(pos + 1);
 }
 
+bool IsReparsePointPath(const std::wstring& path) {
+  DWORD attrs = GetFileAttributesW(path.c_str());
+  return attrs != INVALID_FILE_ATTRIBUTES &&
+         (attrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+}
+
 bool EnsureDirectoryExists(const std::wstring& dir) {
   if (dir.empty()) return false;
   DWORD attrs = GetFileAttributesW(dir.c_str());
   if (attrs != INVALID_FILE_ATTRIBUTES) {
-    return (attrs & FILE_ATTRIBUTE_DIRECTORY) != 0;
+    return (attrs & FILE_ATTRIBUTE_DIRECTORY) != 0 &&
+           (attrs & FILE_ATTRIBUTE_REPARSE_POINT) == 0;
   }
   if (CreateDirectoryW(dir.c_str(), nullptr)) {
     return true;
@@ -424,8 +438,16 @@ struct WindowsHyperBeamEngine::TransferSession {
       return false;
     }
     uint64_t offset = static_cast<uint64_t>(chunk_index) * chunk_size;
-    if (offset + len > file_size) {
-      if (out_error) *out_error = "CHUNK_DATA exceeds declared fileSize";
+    if (offset > file_size) {
+      if (out_error) *out_error = "CHUNK_DATA offset exceeds declared fileSize";
+      return false;
+    }
+    uint64_t expected_len =
+        std::min<uint64_t>(chunk_size, file_size - offset);
+    if (static_cast<uint64_t>(len) != expected_len) {
+      if (out_error) {
+        *out_error = "CHUNK_DATA length does not match expected chunk size";
+      }
       return false;
     }
     LARGE_INTEGER li{};
@@ -462,17 +484,31 @@ struct WindowsHyperBeamEngine::TransferSession {
 
     LARGE_INTEGER end_li{};
     end_li.QuadPart = static_cast<LONGLONG>(file_size);
-    SetFilePointerEx(part_handle, end_li, nullptr, FILE_BEGIN);
-    SetEndOfFile(part_handle);
+    if (!SetFilePointerEx(part_handle, end_li, nullptr, FILE_BEGIN)) {
+      if (out_error) *out_error = "Failed to seek to declared file size";
+      return false;
+    }
+    if (!SetEndOfFile(part_handle)) {
+      if (out_error) *out_error = "Failed to truncate .part file";
+      return false;
+    }
     CloseLocked();
 
-    if (!expected_sha256_hex.empty()) {
-      std::string actual_sha256 = ComputeSha256Hex(part_path);
-      if (actual_sha256.empty() ||
-          !EqualsIgnoreCase(actual_sha256, expected_sha256_hex)) {
-        if (out_error) *out_error = "SHA-256 verification failed";
-        return false;
-      }
+    if (expected_sha256_hex.size() != kSha256HexLength) {
+      if (out_error) *out_error = "Missing or invalid expected SHA-256 digest";
+      return false;
+    }
+    std::string actual_sha256 = ComputeSha256Hex(part_path);
+    if (actual_sha256.empty() ||
+        !EqualsIgnoreCase(actual_sha256, expected_sha256_hex)) {
+      if (out_error) *out_error = "SHA-256 verification failed";
+      return false;
+    }
+
+    if (IsReparsePointPath(part_path) || IsReparsePointPath(final_path) ||
+        IsReparsePointPath(resume_path)) {
+      if (out_error) *out_error = "Rejected reparse point during commit";
+      return false;
     }
 
     // Atomic rename .part -> final file; never auto-execute received files.
@@ -486,7 +522,30 @@ struct WindowsHyperBeamEngine::TransferSession {
   }
 };
 
-WindowsHyperBeamEngine::WindowsHyperBeamEngine() = default;
+struct WindowsHyperBeamEngine::RuntimeState {
+  struct TrackedThread {
+    std::thread thread;
+    std::shared_ptr<std::atomic<bool>> done;
+  };
+  std::thread accept_thread;
+  std::vector<TrackedThread> worker_threads;
+  std::vector<uintptr_t> active_sockets;
+
+  void ReapFinishedLocked() {
+    auto it = worker_threads.begin();
+    while (it != worker_threads.end()) {
+      if (it->done && it->done->load()) {
+        if (it->thread.joinable()) it->thread.join();
+        it = worker_threads.erase(it);
+      } else {
+        ++it;
+      }
+    }
+  }
+};
+
+WindowsHyperBeamEngine::WindowsHyperBeamEngine()
+    : runtime_(std::make_unique<RuntimeState>()) {}
 
 WindowsHyperBeamEngine::~WindowsHyperBeamEngine() {
   Dispose();
@@ -561,7 +620,7 @@ bool WindowsHyperBeamEngine::SanitizeFilename(const std::string& raw_name,
 
   // Reject control characters and forbidden Windows filename characters.
   for (unsigned char ch : name) {
-    if (ch < 0x20 || ch == '<' || ch == '>' || ch == '"' ||
+    if (ch < 0x20 || ch == 0x7F || ch == '<' || ch == '>' || ch == '"' ||
         ch == '|' || ch == '?' || ch == '*') {
       return false;
     }
@@ -588,6 +647,31 @@ bool WindowsHyperBeamEngine::EnsureWsaInitialized() {
 void WindowsHyperBeamEngine::SetLastError(const std::string& error) {
   std::lock_guard<std::mutex> lock(state_mutex_);
   last_error_ = error;
+}
+
+void WindowsHyperBeamEngine::RegisterActiveSocket(uintptr_t sock) {
+  if (sock == static_cast<uintptr_t>(INVALID_SOCKET)) return;
+  std::lock_guard<std::mutex> lock(state_mutex_);
+  runtime_->active_sockets.push_back(sock);
+}
+
+void WindowsHyperBeamEngine::CloseActiveSocket(uintptr_t sock) {
+  if (sock == static_cast<uintptr_t>(INVALID_SOCKET)) return;
+  bool should_close = false;
+  {
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    auto& sockets = runtime_->active_sockets;
+    auto it = std::find(sockets.begin(), sockets.end(), sock);
+    if (it != sockets.end()) {
+      sockets.erase(it);
+      should_close = true;
+    }
+  }
+  if (should_close) {
+    SOCKET s = static_cast<SOCKET>(sock);
+    shutdown(s, SD_BOTH);
+    closesocket(s);
+  }
 }
 
 bool WindowsHyperBeamEngine::StartServer(int port, const std::string& save_dir) {
@@ -648,11 +732,11 @@ bool WindowsHyperBeamEngine::StartServer(int port, const std::string& save_dir) 
     server_port_ = port;
     save_dir_ = save_dir;
     last_error_.clear();
+    runtime_->accept_thread = std::thread(
+        [this, sock_ptr = static_cast<uintptr_t>(sock), save_dir]() {
+          AcceptLoop(sock_ptr, save_dir);
+        });
   }
-
-  std::thread([this, sock_ptr = static_cast<uintptr_t>(sock), save_dir]() {
-    AcceptLoop(sock_ptr, save_dir);
-  }).detach();
 
   return true;
 }
@@ -671,6 +755,7 @@ void WindowsHyperBeamEngine::ClearActiveSession() {
 void WindowsHyperBeamEngine::StopServer() {
   SOCKET sock_to_close = INVALID_SOCKET;
   std::shared_ptr<TransferSession> previous_session;
+  std::thread accept_to_join;
   {
     std::lock_guard<std::mutex> lock(state_mutex_);
     if (listen_socket_ != static_cast<uintptr_t>(~0ULL)) {
@@ -679,9 +764,17 @@ void WindowsHyperBeamEngine::StopServer() {
     }
     previous_session = std::move(active_session_);
     server_running_ = false;
+    if (runtime_->accept_thread.joinable()) {
+      accept_to_join = std::move(runtime_->accept_thread);
+    }
   }
   if (sock_to_close != INVALID_SOCKET) {
+    shutdown(sock_to_close, SD_BOTH);
     closesocket(sock_to_close);
+  }
+  if (accept_to_join.joinable() &&
+      accept_to_join.get_id() != std::this_thread::get_id()) {
+    accept_to_join.join();
   }
   if (previous_session) {
     previous_session->Close();
@@ -699,9 +792,22 @@ void WindowsHyperBeamEngine::AcceptLoop(uintptr_t listen_sock, std::string save_
       break;
     }
     TuneHyperBeamSocket(client_sock);
-    std::thread([this, c = static_cast<uintptr_t>(client_sock), save_dir]() {
-      HandleClient(c, save_dir);
-    }).detach();
+    uintptr_t c = static_cast<uintptr_t>(client_sock);
+    auto done = std::make_shared<std::atomic<bool>>(false);
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    if (disposed_.load()) {
+      shutdown(client_sock, SD_BOTH);
+      closesocket(client_sock);
+      break;
+    }
+    runtime_->ReapFinishedLocked();
+    runtime_->active_sockets.push_back(c);
+    runtime_->worker_threads.push_back(RuntimeState::TrackedThread{
+        std::thread([this, c, save_dir, done]() {
+          HandleClient(c, save_dir);
+          done->store(true);
+        }),
+        done});
   }
 
   std::lock_guard<std::mutex> lock(state_mutex_);
@@ -764,18 +870,22 @@ void WindowsHyperBeamEngine::HandleClient(uintptr_t client_sock, std::string sav
       uint32_t sha_len = ReadBe32(p + 16);
       p += 20;
       rem -= 20;
-      if (sha_len > kMaxSha256HexBytes || sha_len > rem) {
-        SetLastError("MANIFEST sha256 length mismatch");
+      if (sha_len != kSha256HexLength || sha_len > rem) {
+        SetLastError("MANIFEST requires a 64-character SHA-256 hex digest");
         break;
       }
       std::string sha256_hex(reinterpret_cast<const char*>(p), sha_len);
 
+      if (file_size > static_cast<uint64_t>(INT64_MAX)) {
+        SetLastError("MANIFEST fileSize exceeds supported maximum");
+        break;
+      }
       if (chunk_size == 0 || chunk_size > kMaxPayloadBytes - 4) {
         SetLastError("Invalid chunkSize in MANIFEST");
         break;
       }
       uint64_t expected_chunks =
-          file_size == 0 ? 0 : ((file_size + chunk_size - 1) / chunk_size);
+          file_size == 0 ? 0 : (((file_size - 1) / chunk_size) + 1);
       if (expected_chunks != total_chunks) {
         SetLastError("MANIFEST totalChunks mismatch");
         break;
@@ -809,24 +919,57 @@ void WindowsHyperBeamEngine::HandleClient(uintptr_t client_sock, std::string sav
       session->total_chunks = total_chunks;
       session->expected_sha256_hex = std::move(sha256_hex);
 
-      LoadResumeMask(session->resume_path, total_chunks, &session->resume_mask);
+      if (IsReparsePointPath(wide_save_dir) ||
+          IsReparsePointPath(session->final_path) ||
+          IsReparsePointPath(session->part_path) ||
+          IsReparsePointPath(session->resume_path)) {
+        SetLastError("Rejected reparse point destination path");
+        const std::string reason = "Rejected unsafe path";
+        std::vector<uint8_t> cancel_payload(reason.begin(), reason.end());
+        Frame cancel{FrameType::kCancelFile, tx_nonce++,
+                     std::move(cancel_payload)};
+        SendFrame(sock, cancel);
+        break;
+      }
+
+      {
+        std::lock_guard<std::mutex> lock(state_mutex_);
+        if (active_session_) {
+          SetLastError("Rejected concurrent MANIFEST: server busy");
+          const std::string reason = "Server busy";
+          std::vector<uint8_t> cancel_payload(reason.begin(), reason.end());
+          Frame cancel{FrameType::kCancelFile, tx_nonce++,
+                       std::move(cancel_payload)};
+          SendFrame(sock, cancel);
+          break;
+        }
+        active_session_ = session;
+      }
+
+      DWORD part_attrs = GetFileAttributesW(session->part_path.c_str());
+      if (part_attrs != INVALID_FILE_ATTRIBUTES &&
+          (part_attrs & FILE_ATTRIBUTE_DIRECTORY) == 0) {
+        LoadResumeMask(session->resume_path, total_chunks,
+                       &session->resume_mask);
+      } else {
+        session->resume_mask.assign(BitmaskByteCount(total_chunks), 0);
+        DeleteFileW(session->resume_path.c_str());
+      }
 
       session->part_handle =
           CreateFileW(session->part_path.c_str(), GENERIC_READ | GENERIC_WRITE,
                       FILE_SHARE_READ, nullptr, OPEN_ALWAYS,
                       FILE_ATTRIBUTE_NORMAL, nullptr);
       if (session->part_handle == INVALID_HANDLE_VALUE) {
+        session->Close();
+        {
+          std::lock_guard<std::mutex> lock(state_mutex_);
+          if (active_session_ == session) {
+            active_session_.reset();
+          }
+        }
         SetLastError("Failed to open .part file for writing: " + safe_name);
         break;
-      }
-
-      std::shared_ptr<TransferSession> previous;
-      {
-        std::lock_guard<std::mutex> lock(state_mutex_);
-        previous = std::exchange(active_session_, session);
-      }
-      if (previous && previous != session) {
-        previous->Close();
       }
 
       std::vector<uint8_t> bitmask = session->GetBitmaskCopy();
@@ -835,6 +978,11 @@ void WindowsHyperBeamEngine::HandleClient(uintptr_t client_sock, std::string sav
       accept_payload.insert(accept_payload.end(), bitmask.begin(), bitmask.end());
       Frame accept{FrameType::kAccept, tx_nonce++, std::move(accept_payload)};
       if (!SendFrame(sock, accept)) {
+        session->Close();
+        std::lock_guard<std::mutex> lock(state_mutex_);
+        if (active_session_ == session) {
+          active_session_.reset();
+        }
         break;
       }
       continue;
@@ -848,6 +996,11 @@ void WindowsHyperBeamEngine::HandleClient(uintptr_t client_sock, std::string sav
       }
       if (frame.payload.size() < 4) {
         SetLastError("Malformed CHUNK_DATA frame");
+        std::vector<uint8_t> ack_payload;
+        WriteBe32(ack_payload, 0xFFFFFFFFU);
+        ack_payload.push_back(0);
+        Frame ack{FrameType::kChunkAck, tx_nonce++, std::move(ack_payload)};
+        SendFrame(sock, ack);
         break;
       }
       uint32_t chunk_index = ReadBe32(frame.payload.data());
@@ -886,12 +1039,14 @@ void WindowsHyperBeamEngine::HandleClient(uintptr_t client_sock, std::string sav
       }
       std::string err;
       bool ok = session && session->VerifyAndCommit(&err);
-      if (ok) {
+      if (session) {
+        session->Close();
         std::lock_guard<std::mutex> lock(state_mutex_);
         if (active_session_ == session) {
           active_session_.reset();
         }
-      } else if (!err.empty()) {
+      }
+      if (!ok && !err.empty()) {
         SetLastError(err);
       }
 
@@ -907,7 +1062,7 @@ void WindowsHyperBeamEngine::HandleClient(uintptr_t client_sock, std::string sav
     }
   }
 
-  closesocket(sock);
+  CloseActiveSocket(client_sock);
   active_transfers_.fetch_sub(1);
 }
 
@@ -929,9 +1084,18 @@ bool WindowsHyperBeamEngine::SendFile(const std::string& host,
     return false;
   }
 
-  std::thread([this, host, port, file_path]() {
-    SendFileWorker(host, port, file_path);
-  }).detach();
+  {
+    auto done = std::make_shared<std::atomic<bool>>(false);
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    if (disposed_.load()) return false;
+    runtime_->ReapFinishedLocked();
+    runtime_->worker_threads.push_back(RuntimeState::TrackedThread{
+        std::thread([this, host, port, file_path, done]() {
+          SendFileWorker(host, port, file_path);
+          done->store(true);
+        }),
+        done});
+  }
   return true;
 }
 
@@ -939,11 +1103,12 @@ void WindowsHyperBeamEngine::SendFileWorker(std::string host,
                                             int port,
                                             std::string file_path) {
   active_transfers_.fetch_add(1);
+  SetLastError("");
   SOCKET control_sock = INVALID_SOCKET;
 
   auto cleanup = [&]() {
     if (control_sock != INVALID_SOCKET) {
-      closesocket(control_sock);
+      CloseActiveSocket(static_cast<uintptr_t>(control_sock));
       control_sock = INVALID_SOCKET;
     }
     active_transfers_.fetch_sub(1);
@@ -973,7 +1138,7 @@ void WindowsHyperBeamEngine::SendFileWorker(std::string host,
   uint32_t total_chunks =
       file_size == 0
           ? 0
-          : static_cast<uint32_t>((file_size + chunk_size - 1) / chunk_size);
+          : static_cast<uint32_t>(((file_size - 1) / chunk_size) + 1);
 
   std::string raw_name = ExtractBaseName(file_path);
   std::string safe_name;
@@ -996,6 +1161,7 @@ void WindowsHyperBeamEngine::SendFileWorker(std::string host,
     cleanup();
     return;
   }
+  RegisterActiveSocket(static_cast<uintptr_t>(control_sock));
 
   std::atomic<uint64_t> tx_nonce{1};
   std::vector<uint8_t> manifest_payload;
@@ -1072,11 +1238,12 @@ void WindowsHyperBeamEngine::SendFileWorker(std::string host,
                        std::to_string(port));
           return;
         }
+        RegisterActiveSocket(static_cast<uintptr_t>(ws));
         HANDLE fh = CreateFileW(wide_path.c_str(), GENERIC_READ,
                                 FILE_SHARE_READ, nullptr, OPEN_EXISTING,
                                 FILE_ATTRIBUTE_NORMAL, nullptr);
         if (fh == INVALID_HANDLE_VALUE) {
-          closesocket(ws);
+          CloseActiveSocket(static_cast<uintptr_t>(ws));
           record_error("Worker failed to open source file: " + file_path);
           return;
         }
@@ -1120,9 +1287,9 @@ void WindowsHyperBeamEngine::SendFileWorker(std::string host,
           Frame ack_frame;
           if (!RecvFrame(ws, &ack_frame) ||
               ack_frame.type != FrameType::kChunkAck ||
-              ack_frame.payload.size() < 4 ||
+              ack_frame.payload.size() < 5 ||
               ReadBe32(ack_frame.payload.data()) != idx ||
-              (ack_frame.payload.size() >= 5 && ack_frame.payload[4] != 1)) {
+              ack_frame.payload[4] != 1) {
             record_error("Missing or mismatched CHUNK_ACK");
             break;
           }
@@ -1131,7 +1298,7 @@ void WindowsHyperBeamEngine::SendFileWorker(std::string host,
         }
 
         CloseHandle(fh);
-        closesocket(ws);
+        CloseActiveSocket(static_cast<uintptr_t>(ws));
       });
     }
 
@@ -1169,7 +1336,6 @@ void WindowsHyperBeamEngine::SendFileWorker(std::string host,
     return;
   }
 
-  SetLastError("");
   cleanup();
 }
 
@@ -1191,6 +1357,29 @@ HyperBeamStatus WindowsHyperBeamEngine::GetStatus() const {
 void WindowsHyperBeamEngine::Dispose() {
   disposed_.store(true);
   StopServer();
+
+  std::vector<SOCKET> sockets_to_close;
+  std::vector<std::thread> threads_to_join;
+  {
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    for (uintptr_t s : runtime_->active_sockets) {
+      sockets_to_close.push_back(static_cast<SOCKET>(s));
+    }
+    runtime_->active_sockets.clear();
+    for (auto& entry : runtime_->worker_threads) {
+      if (entry.thread.joinable()) {
+        threads_to_join.push_back(std::move(entry.thread));
+      }
+    }
+    runtime_->worker_threads.clear();
+  }
+  for (SOCKET s : sockets_to_close) {
+    shutdown(s, SD_BOTH);
+    closesocket(s);
+  }
+  for (auto& t : threads_to_join) {
+    if (t.joinable()) t.join();
+  }
 
   std::lock_guard<std::mutex> lock(state_mutex_);
   if (wsa_initialized_) {

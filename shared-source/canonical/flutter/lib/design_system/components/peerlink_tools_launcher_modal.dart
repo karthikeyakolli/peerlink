@@ -26,6 +26,7 @@ import 'bluetooth_share_modal.dart';
 import 'bluetooth_chat_sheet.dart';
 import 'bluetooth_calling_modal.dart';
 import '../../core/bluetooth_service.dart';
+import '../../core/web_beam_server_service.dart';
 
 /// Descriptor for each distinct tool in PeerLink
 class _ToolEntry {
@@ -355,12 +356,18 @@ class _PeerLinkToolsLauncherModalState extends State<PeerLinkToolsLauncherModal>
         color: const Color(0xFF003FA3),
         category: 'collab',
         categoryBadge: 'COLLABORATION',
-        onLaunch: (ctx) => WebBeamModal.show(
-          ctx,
-          fileName: 'Local Web Beam',
-          fileSize: 'Portal Port 8080',
-          portalUrl: 'http://192.168.1.3:8080',
-        ),
+        onLaunch: (ctx) {
+          final state = WebBeamServerService.instance.currentState;
+          final url = state.isRunning && state.portalUrl.isNotEmpty
+              ? state.portalUrl
+              : 'http://127.0.0.1:8080';
+          return WebBeamModal.show(
+            ctx,
+            fileName: 'Local Web Beam',
+            fileSize: 'Portal Port 8080',
+            portalUrl: url,
+          );
+        },
       ),
       _ToolEntry(
         id: 'clipboard',

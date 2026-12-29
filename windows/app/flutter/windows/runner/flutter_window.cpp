@@ -104,10 +104,17 @@ bool FlutterWindow::OnCreate() {
               result->Success(flutter::EncodableValue(false));
               return;
             }
+            // Trim trailing spaces and dots (Windows strips them when resolving).
+            while (!lower.empty() &&
+                   (lower.back() == L' ' || lower.back() == L'.')) {
+              lower.pop_back();
+            }
             static const wchar_t* const kBlockedExts[] = {
                 L".exe", L".bat", L".cmd", L".ps1", L".vbs", L".vbe", L".js",
                 L".jse", L".wsf", L".wsh", L".msi", L".msp", L".hta", L".scr",
-                L".pif", L".com", L".lnk", L".reg", L".dll"};
+                L".pif", L".com", L".lnk", L".reg", L".dll", L".py",  L".pyw",
+                L".jar", L".cpl", L".msc", L".scf", L".application",
+                L".appref-ms", L".gadget", L".inf", L".chm"};
             for (const wchar_t* ext : kBlockedExts) {
               size_t ext_len = wcslen(ext);
               if (lower.size() >= ext_len &&
@@ -261,8 +268,16 @@ bool FlutterWindow::OnCreate() {
             auto it_p = args->find(flutter::EncodableValue("port"));
             if (it_p != args->end()) {
               if (const auto* v = std::get_if<int32_t>(&it_p->second)) {
+                if (*v < 1 || *v > 65535) {
+                  result->Success(flutter::EncodableValue(false));
+                  return;
+                }
                 port = *v;
               } else if (const auto* v64 = std::get_if<int64_t>(&it_p->second)) {
+                if (*v64 < 1 || *v64 > 65535) {
+                  result->Success(flutter::EncodableValue(false));
+                  return;
+                }
                 port = static_cast<int>(*v64);
               }
             }
@@ -287,8 +302,16 @@ bool FlutterWindow::OnCreate() {
             auto it_p = args->find(flutter::EncodableValue("port"));
             if (it_p != args->end()) {
               if (const auto* v = std::get_if<int32_t>(&it_p->second)) {
+                if (*v < 1 || *v > 65535) {
+                  result->Success(flutter::EncodableValue(false));
+                  return;
+                }
                 port = *v;
               } else if (const auto* v64 = std::get_if<int64_t>(&it_p->second)) {
+                if (*v64 < 1 || *v64 > 65535) {
+                  result->Success(flutter::EncodableValue(false));
+                  return;
+                }
                 port = static_cast<int>(*v64);
               }
             }
@@ -329,11 +352,14 @@ void FlutterWindow::OnDestroy() {
     mdns_advertiser_->Stop();
     mdns_advertiser_ = nullptr;
   }
+  if (hyperbeam_channel_) {
+    hyperbeam_channel_->SetMethodCallHandler(nullptr);
+    hyperbeam_channel_ = nullptr;
+  }
   if (hyperbeam_engine_) {
     hyperbeam_engine_->Dispose();
     hyperbeam_engine_ = nullptr;
   }
-  hyperbeam_channel_ = nullptr;
   if (mesh_bridge_) {
     mesh_bridge_->Dispose();
     mesh_bridge_ = nullptr;
@@ -550,7 +576,9 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
 
   switch (message) {
     case WM_FONTCHANGE:
-      flutter_controller_->engine()->ReloadSystemFonts();
+      if (flutter_controller_ && flutter_controller_->engine()) {
+        flutter_controller_->engine()->ReloadSystemFonts();
+      }
       break;
     case WM_DROPFILES:
       HandleDroppedFiles(hwnd, reinterpret_cast<HDROP>(wparam));

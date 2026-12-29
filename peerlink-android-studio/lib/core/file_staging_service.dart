@@ -107,7 +107,11 @@ class FileStagingService {
         }
       } else {
         if (name.contains('%2F') || name.contains('%2f')) {
-          name = Uri.decodeComponent(name).split('/').last;
+          try {
+            name = Uri.decodeComponent(name).split('/').last;
+          } catch (_) {
+            name = name.split('/').last;
+          }
         }
         size = 1024 * 500; // Estimated baseline for SAF content URIs
       }

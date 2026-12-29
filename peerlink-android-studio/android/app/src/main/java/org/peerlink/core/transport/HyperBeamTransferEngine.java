@@ -44,6 +44,8 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 import org.peerlink.core.transport.HyperBeamFrameCodec.Frame;
 import org.peerlink.core.transport.HyperBeamFrameCodec.FrameType;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Native Java/Android multi-stream HyperBeam transfer engine speaking PLHB/1.
@@ -55,9 +57,11 @@ import org.peerlink.core.transport.HyperBeamFrameCodec.FrameType;
  */
 public final class HyperBeamTransferEngine implements AutoCloseable {
 
+    private static final Logger log = LoggerFactory.getLogger(HyperBeamTransferEngine.class);
     public static final int SOCKET_BUFFER_BYTES = 4 * 1024 * 1024;
     public static final long DEFAULT_STORAGE_RESERVE_BYTES = 64L * 1024L * 1024L;
     private static final String INSUFFICIENT_STORAGE_MESSAGE = "Insufficient storage space";
+    private static final String SERVER_BUSY_MESSAGE = "Server busy";
     private static final int DEFAULT_CONNECT_TIMEOUT_MS = 10_000;
     private static final int DEFAULT_READ_TIMEOUT_MS = 30_000;
     private static final int IO_BUFFER_BYTES = 64 * 1024;
@@ -189,6 +193,13 @@ public final class HyperBeamTransferEngine implements AutoCloseable {
                     StandardOpenOption.CREATE,
                     StandardOpenOption.READ,
                     StandardOpenOption.WRITE);
+            if (bitmask.completedCount() == 0 && this.fileChannel.size() > fileSize) {
+                this.fileChannel.truncate(fileSize);
+            }
+        }
+
+        boolean isClosed() {
+            return closed;
         }
 
         boolean writeChunk(int chunkIndex, byte[] data) throws IOException {
@@ -217,8 +228,11 @@ public final class HyperBeamTransferEngine implements AutoCloseable {
                 if (closed) {
                     return false;
                 }
+                byte[] updatedBits = bitmask.toBytes();
+                int byteIndex = chunkIndex / 8;
+                updatedBits[byteIndex] |= (byte) (1 << (chunkIndex % 8));
+                persistResumeBitmask(resumeFile, updatedBits);
                 bitmask.markComplete(chunkIndex);
-                persistResumeBitmask(resumeFile, bitmask);
             }
             return true;
         }
@@ -240,27 +254,36 @@ public final class HyperBeamTransferEngine implements AutoCloseable {
                         return false;
                     }
                 }
-                fileChannel.force(true);
-                fileChannel.close();
-                closed = true;
+                try {
+                    fileChannel.force(true);
+                } finally {
+                    closed = true;
+                    fileChannel.close();
+                }
             } finally {
                 channelLock.writeLock().unlock();
             }
 
             if (partFile.length() != fileSize) {
+                deleteResumeFileQuietly(resumeFile);
                 return false;
             }
             String actualSha256 = computeSha256Hex(partFile);
             if (!actualSha256.equalsIgnoreCase(expectedSha256Hex)) {
+                deleteResumeFileQuietly(resumeFile);
                 return false;
             }
 
             moveAtomically(partFile.toPath(), finalFile.toPath());
-            if (resumeFile.exists()) {
+            deleteResumeFileQuietly(resumeFile);
+            return true;
+        }
+
+        private static void deleteResumeFileQuietly(File resumeFile) {
+            if (resumeFile != null && resumeFile.exists()) {
                 //noinspection ResultOfMethodCallIgnored
                 resumeFile.delete();
             }
-            return true;
         }
 
         @Override
@@ -301,16 +324,42 @@ public final class HyperBeamTransferEngine implements AutoCloseable {
         if (".".equals(base) || "..".equals(base)) {
             throw new IllegalArgumentException("File name must not be '.' or '..'");
         }
+        if (base.endsWith(".") || base.endsWith(" ")) {
+            throw new IllegalArgumentException("File name must not end with '.' or space");
+        }
         if (base.indexOf(':') >= 0) {
             throw new IllegalArgumentException("File name must not contain drive letter or ':'");
         }
         for (int i = 0; i < base.length(); i++) {
             char c = base.charAt(i);
-            if (c < 0x20 || c == 0x7F) {
-                throw new IllegalArgumentException("File name contains control character");
+            if (c < 0x20 || c == 0x7F || c == '<' || c == '>' || c == '"' || c == '|' || c == '?' || c == '*') {
+                throw new IllegalArgumentException("File name contains forbidden character");
             }
         }
+        int dotIndex = base.indexOf('.');
+        String stem = (dotIndex >= 0) ? base.substring(0, dotIndex) : base;
+        if (isWindowsReservedName(stem)) {
+            throw new IllegalArgumentException("File name uses a reserved Windows device name: " + stem);
+        }
         return base;
+    }
+
+    private static boolean isWindowsReservedName(String stem) {
+        String upper = stem.toUpperCase(java.util.Locale.ROOT);
+        switch (upper) {
+            case "CON":
+            case "PRN":
+            case "AUX":
+            case "NUL":
+                return true;
+            default:
+                if (upper.length() == 4
+                        && (upper.startsWith("COM") || upper.startsWith("LPT"))) {
+                    char digit = upper.charAt(3);
+                    return digit >= '1' && digit <= '9';
+                }
+                return false;
+        }
     }
 
     /**
@@ -475,21 +524,37 @@ public final class HyperBeamTransferEngine implements AutoCloseable {
 
                 switch (frame.getType()) {
                     case MANIFEST -> {
+                        TransferSession existing = activeSession.get();
+                        if (existing != null && !existing.isClosed()) {
+                            byte[] reason = SERVER_BUSY_MESSAGE.getBytes(StandardCharsets.UTF_8);
+                            writeFrame(out, new Frame(FrameType.CANCEL_FILE, nextNonce(), reason));
+                            return;
+                        }
                         TransferSession session;
                         try {
                             session = openOrResumeSession(frame.getPayload());
                         } catch (InsufficientStorageException e) {
                             byte[] reason = INSUFFICIENT_STORAGE_MESSAGE.getBytes(StandardCharsets.UTF_8);
                             writeFrame(out, new Frame(FrameType.CANCEL_FILE, nextNonce(), reason));
-                            TransferSession previous = activeSession.getAndSet(null);
-                            if (previous != null) {
-                                previous.close();
-                            }
                             return;
                         }
-                        TransferSession previous = activeSession.getAndSet(session);
-                        if (previous != null && previous != session) {
-                            previous.close();
+                        boolean installed = false;
+                        while (true) {
+                            TransferSession current = activeSession.get();
+                            if (current != null && !current.isClosed()) {
+                                session.close();
+                                byte[] reason = SERVER_BUSY_MESSAGE.getBytes(StandardCharsets.UTF_8);
+                                writeFrame(out, new Frame(FrameType.CANCEL_FILE, nextNonce(), reason));
+                                return;
+                            }
+                            if (activeSession.compareAndSet(current, session)) {
+                                installed = true;
+                                break;
+                            }
+                        }
+                        if (!installed) {
+                            session.close();
+                            return;
                         }
                         byte[] acceptPayload = encodeAcceptPayload(session.totalChunks, session.bitmaskBytes());
                         writeFrame(out, new Frame(FrameType.ACCEPT, nextNonce(), acceptPayload));
@@ -511,9 +576,11 @@ public final class HyperBeamTransferEngine implements AutoCloseable {
                         TransferSession session = activeSession.get();
                         boolean ok = false;
                         if (session != null) {
-                            ok = session.verifyAndCommit();
-                            if (ok) {
+                            try {
+                                ok = session.verifyAndCommit();
+                            } finally {
                                 activeSession.compareAndSet(session, null);
+                                session.close();
                             }
                         }
                         writeFrame(out, new Frame(FrameType.COMPLETE, nextNonce(), encodeCompletePayload(ok)));
@@ -533,8 +600,8 @@ public final class HyperBeamTransferEngine implements AutoCloseable {
                     }
                 }
             }
-        } catch (IOException | RuntimeException ignored) {
-            // Connection dropped or malformed frame; close socket cleanly without crashing server.
+        } catch (IOException | RuntimeException e) {
+            log.debug("HyperBeam connection closed with error: {}", e.getMessage());
         }
     }
 
@@ -583,7 +650,7 @@ public final class HyperBeamTransferEngine implements AutoCloseable {
             throw new InsufficientStorageException(INSUFFICIENT_STORAGE_MESSAGE);
         }
 
-        HyperBeamResumeBitmask bitmask = loadOrCreateBitmask(partFile, resumeFile, totalChunks);
+        HyperBeamResumeBitmask bitmask = loadOrCreateBitmask(partFile, resumeFile, fileSize, totalChunks);
         return new TransferSession(safeName, partFile, resumeFile, finalFile, fileSize, chunkSize, totalChunks, sha256Hex, bitmask);
     }
 
@@ -617,6 +684,10 @@ public final class HyperBeamTransferEngine implements AutoCloseable {
             writeFrame(controlOut, new Frame(FrameType.MANIFEST, nextNonce(), manifestPayload));
 
             Frame acceptFrame = readFrame(controlIn);
+            if (acceptFrame.getType() == FrameType.CANCEL_FILE) {
+                String reason = new String(acceptFrame.getPayload(), StandardCharsets.UTF_8);
+                throw new IOException("Transfer rejected by receiver: " + reason);
+            }
             if (acceptFrame.getType() != FrameType.ACCEPT) {
                 throw new IOException("Expected ACCEPT frame, got " + acceptFrame.getType());
             }
@@ -661,6 +732,7 @@ public final class HyperBeamTransferEngine implements AutoCloseable {
                                         listener);
                             } catch (Throwable t) {
                                 firstError.compareAndSet(null, t);
+                                workers.shutdownNow();
                             }
                         }));
                     }
@@ -910,11 +982,15 @@ public final class HyperBeamTransferEngine implements AutoCloseable {
         return len;
     }
 
-    private static int computeTotalChunks(long fileSize, int chunkSize) {
+    private static int computeTotalChunks(long fileSize, int chunkSize) throws IOException {
         if (fileSize == 0) {
             return 0;
         }
-        return (int) ((fileSize + chunkSize - 1L) / chunkSize);
+        long chunks = (fileSize - 1L) / chunkSize + 1L;
+        if (chunks > Integer.MAX_VALUE) {
+            throw new IOException("File requires too many chunks: " + chunks);
+        }
+        return (int) chunks;
     }
 
     private static long completedBytes(HyperBeamResumeBitmask bitmask, long fileSize, int chunkSize) {
@@ -929,9 +1005,16 @@ public final class HyperBeamTransferEngine implements AutoCloseable {
         return total;
     }
 
-    private static HyperBeamResumeBitmask loadOrCreateBitmask(File partFile, File resumeFile, int totalChunks) {
-        int expectedBytes = (totalChunks + 7) / 8;
-        if (partFile.exists() && resumeFile.exists() && resumeFile.length() >= expectedBytes) {
+    private static HyperBeamResumeBitmask loadOrCreateBitmask(
+            File partFile,
+            File resumeFile,
+            long fileSize,
+            int totalChunks) {
+        int expectedBytes = (int) (((long) totalChunks + 7L) / 8L);
+        if (partFile.exists()
+                && partFile.length() <= fileSize
+                && resumeFile.exists()
+                && resumeFile.length() >= expectedBytes) {
             try {
                 byte[] bits = Files.readAllBytes(resumeFile.toPath());
                 return HyperBeamResumeBitmask.fromBytes(totalChunks, bits);
@@ -942,9 +1025,21 @@ public final class HyperBeamTransferEngine implements AutoCloseable {
         return new HyperBeamResumeBitmask(totalChunks);
     }
 
-    private static void persistResumeBitmask(File resumeFile, HyperBeamResumeBitmask bitmask) throws IOException {
-        try (FileOutputStream fos = new FileOutputStream(resumeFile, false)) {
-            fos.write(bitmask.toBytes());
+    private static void persistResumeBitmask(File resumeFile, byte[] bits) throws IOException {
+        File tmpFile = new File(resumeFile.getParentFile(), resumeFile.getName() + ".tmp");
+        try {
+            try (FileOutputStream fos = new FileOutputStream(tmpFile, false)) {
+                fos.write(bits);
+                fos.flush();
+                fos.getFD().sync();
+            }
+            moveAtomically(tmpFile.toPath(), resumeFile.toPath());
+        } catch (IOException e) {
+            if (tmpFile.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                tmpFile.delete();
+            }
+            throw e;
         }
     }
 

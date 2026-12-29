@@ -304,22 +304,34 @@ bool WindowsMdnsAdvertiser::Start(uint16_t service_port,
                                   const std::string& instance_name) {
   if (running_.load()) return true;
 
-  WSADATA wsa_data{};
-  if (WSAStartup(MAKEWORD(2, 2), &wsa_data) != 0) {
-    return false;
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!wsa_initialized_) {
+      WSADATA wsa_data{};
+      if (WSAStartup(MAKEWORD(2, 2), &wsa_data) != 0) {
+        return false;
+      }
+      wsa_initialized_ = true;
+    }
   }
-  wsa_initialized_ = true;
 
   service_port_ = service_port;
   host_name_ = GetLocalHostnameLabel();
   instance_name_ =
       instance_name.empty() ? host_name_ : SanitizeDnsLabel(instance_name);
-  local_ipv4_nbo_ = ResolveLocalIpv4Nbo();
+  const uint32_t initial_ipv4 = ResolveLocalIpv4Nbo();
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    local_ipv4_nbo_ = initial_ipv4;
+  }
 
   SOCKET sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
   if (sock == INVALID_SOCKET) {
-    WSACleanup();
-    wsa_initialized_ = false;
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (wsa_initialized_) {
+      WSACleanup();
+      wsa_initialized_ = false;
+    }
     return false;
   }
 
@@ -334,16 +346,30 @@ bool WindowsMdnsAdvertiser::Start(uint16_t service_port,
   if (bind(sock, reinterpret_cast<const sockaddr*>(&bind_addr),
            sizeof(bind_addr)) != 0) {
     closesocket(sock);
-    WSACleanup();
-    wsa_initialized_ = false;
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (wsa_initialized_) {
+      WSACleanup();
+      wsa_initialized_ = false;
+    }
     return false;
   }
 
   ip_mreq mreq{};
   inet_pton(AF_INET, kMdnsMulticastAddr, &mreq.imr_multiaddr);
   mreq.imr_interface.s_addr = htonl(INADDR_ANY);
-  setsockopt(sock, IPPROTO_IP, IP_ADD_MEMBERSHIP,
-             reinterpret_cast<const char*>(&mreq), sizeof(mreq));
+  if (setsockopt(sock, IPPROTO_IP, IP_ADD_MEMBERSHIP,
+                 reinterpret_cast<const char*>(&mreq),
+                 sizeof(mreq)) == SOCKET_ERROR) {
+    // Keep running so periodic announcements retry once a network is ready.
+    OutputDebugStringA("PeerLink mDNS: IP_ADD_MEMBERSHIP failed; will retry.\n");
+  }
+
+  if (initial_ipv4 != 0) {
+    in_addr mcast_if{};
+    mcast_if.s_addr = initial_ipv4;
+    setsockopt(sock, IPPROTO_IP, IP_MULTICAST_IF,
+               reinterpret_cast<const char*>(&mcast_if), sizeof(mcast_if));
+  }
 
   DWORD mcast_ttl = 255;
   setsockopt(sock, IPPROTO_IP, IP_MULTICAST_TTL,
@@ -371,6 +397,7 @@ bool WindowsMdnsAdvertiser::Start(uint16_t service_port,
 void WindowsMdnsAdvertiser::Stop() {
   const bool was_running = running_.exchange(false);
   if (!was_running) {
+    std::lock_guard<std::mutex> lock(mutex_);
     if (wsa_initialized_) {
       WSACleanup();
       wsa_initialized_ = false;
@@ -378,31 +405,43 @@ void WindowsMdnsAdvertiser::Stop() {
     return;
   }
 
-  // Send RFC 6762 goodbye packet (TTL=0) before closing the socket.
+  // Send RFC 6762 goodbye packet (TTL=0) before shutting down the socket.
   SendAnnouncement(0);
 
+  // Signal stop and shut down the socket before joining threads.
   stop_cv_.notify_all();
-
-  if (announcer_thread_.joinable()) {
-    announcer_thread_.join();
-  }
-
   SOCKET sock_to_close = INVALID_SOCKET;
   {
     std::lock_guard<std::mutex> lock(mutex_);
     if (socket_ != kInvalidSocketVal) {
       sock_to_close = static_cast<SOCKET>(socket_);
+    }
+  }
+  if (sock_to_close != INVALID_SOCKET) {
+    shutdown(sock_to_close, SD_BOTH);
+  }
+
+  if (announcer_thread_.joinable()) {
+    announcer_thread_.join();
+  }
+  if (listener_thread_.joinable()) {
+    listener_thread_.join();
+  }
+
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (socket_ != kInvalidSocketVal) {
+      sock_to_close = static_cast<SOCKET>(socket_);
       socket_ = kInvalidSocketVal;
+    } else {
+      sock_to_close = INVALID_SOCKET;
     }
   }
   if (sock_to_close != INVALID_SOCKET) {
     closesocket(sock_to_close);
   }
 
-  if (listener_thread_.joinable()) {
-    listener_thread_.join();
-  }
-
+  std::lock_guard<std::mutex> lock(mutex_);
   if (wsa_initialized_) {
     WSACleanup();
     wsa_initialized_ = false;
@@ -411,14 +450,16 @@ void WindowsMdnsAdvertiser::Stop() {
 
 void WindowsMdnsAdvertiser::SendAnnouncement(uint32_t ttl_seconds) {
   SOCKET sock = INVALID_SOCKET;
+  uint32_t ipv4_nbo = 0;
   {
     std::lock_guard<std::mutex> lock(mutex_);
     if (socket_ == kInvalidSocketVal) return;
     sock = static_cast<SOCKET>(socket_);
+    ipv4_nbo = local_ipv4_nbo_;
   }
 
   const std::vector<uint8_t> pkt = BuildAnnouncementPacket(
-      instance_name_, host_name_, service_port_, local_ipv4_nbo_, ttl_seconds);
+      instance_name_, host_name_, service_port_, ipv4_nbo, ttl_seconds);
 
   sockaddr_in dest{};
   dest.sin_family = AF_INET;
@@ -467,6 +508,17 @@ void WindowsMdnsAdvertiser::AnnouncerLoop() {
       break;
     }
     lock.unlock();
+    const uint32_t resolved_ipv4 = ResolveLocalIpv4Nbo();
+    {
+      std::lock_guard<std::mutex> ip_lock(mutex_);
+      local_ipv4_nbo_ = resolved_ipv4;
+      if (resolved_ipv4 != 0 && socket_ != kInvalidSocketVal) {
+        in_addr mcast_if{};
+        mcast_if.s_addr = resolved_ipv4;
+        setsockopt(static_cast<SOCKET>(socket_), IPPROTO_IP, IP_MULTICAST_IF,
+                   reinterpret_cast<const char*>(&mcast_if), sizeof(mcast_if));
+      }
+    }
     SendAnnouncement(kDefaultTtlSeconds);
     lock.lock();
   }

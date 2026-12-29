@@ -28,7 +28,7 @@ public final class HyperBeamResumeBitmask {
     }
 
     private static int requiredByteLength(int totalChunks) {
-        return (totalChunks + 7) / 8;
+        return (int) (((long) totalChunks + 7L) / 8L);
     }
 
     private void checkBounds(int chunkIndex) {

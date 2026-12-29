@@ -64,9 +64,25 @@ bool IsUsbOrRndisAdapter(const std::string& name_lower,
          ContainsAny(desc_lower, kUsbKeywords);
 }
 
+bool IsVirtualAdapter(const std::string& name_lower,
+                      const std::string& desc_lower) {
+  static const std::vector<const char*> kVirtualKeywords = {
+      "hyper-v",
+      "vethernet",
+      "wsl",
+      "vmware",
+      "virtualbox",
+      "tap",
+      "tun",
+  };
+  return ContainsAny(name_lower, kVirtualKeywords) ||
+         ContainsAny(desc_lower, kVirtualKeywords);
+}
+
 bool IsUsableIpv4(const std::string& ip) {
   if (ip.empty() || ip == "0.0.0.0") return false;
   if (ip.rfind("127.", 0) == 0) return false;
+  if (ip.rfind("169.254.", 0) == 0) return false;
   return true;
 }
 
@@ -93,6 +109,7 @@ std::vector<NetworkAdapterInfo> EnumerateActiveNetworkAdapters() {
     return adapters;
   }
 
+  std::vector<bool> is_virtual_flags;
   for (PIP_ADAPTER_ADDRESSES adapter =
            reinterpret_cast<PIP_ADAPTER_ADDRESSES>(buffer.data());
        adapter != nullptr; adapter = adapter->Next) {
@@ -107,6 +124,7 @@ std::vector<NetworkAdapterInfo> EnumerateActiveNetworkAdapters() {
     const bool is_wifi = adapter->IfType == IF_TYPE_IEEE80211;
     const bool is_usb =
         IsUsbOrRndisAdapter(name_lower, desc_lower, adapter->IfType);
+    const bool is_virtual = IsVirtualAdapter(name_lower, desc_lower);
     const bool is_ethernet_or_wifi =
         is_wifi || adapter->IfType == IF_TYPE_ETHERNET_CSMACD || is_usb;
     if (!is_ethernet_or_wifi) continue;
@@ -145,6 +163,7 @@ std::vector<NetworkAdapterInfo> EnumerateActiveNetworkAdapters() {
       info.is_wifi = is_wifi;
       info.is_recommended_fast_path = false;
       adapters.push_back(std::move(info));
+      is_virtual_flags.push_back(is_virtual);
     }
   }
 
@@ -161,6 +180,12 @@ std::vector<NetworkAdapterInfo> EnumerateActiveNetworkAdapters() {
     for (size_t i = 1; i < adapters.size(); ++i) {
       const auto& candidate = adapters[i];
       const auto& best = adapters[best_index];
+      const bool cand_virtual = is_virtual_flags[i];
+      const bool best_virtual = is_virtual_flags[best_index];
+      if (cand_virtual != best_virtual) {
+        if (!cand_virtual) best_index = i;
+        continue;
+      }
       if (candidate.link_speed_mbps > best.link_speed_mbps ||
           (candidate.link_speed_mbps == best.link_speed_mbps &&
            candidate.is_wifi && !best.is_wifi)) {

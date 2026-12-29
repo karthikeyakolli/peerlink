@@ -62,12 +62,16 @@ class AndroidWifiDirectAdapter(
     private var lastCallback: DiscoveryCallback? = null
 
     // Track active connection state and group generation
+    @Volatile
     internal var lastWifiP2pInfo: WifiP2pInfo? = null
         private set
+    @Volatile
     internal var lastInterfaceName: String? = null
         private set
+    @Volatile
     internal var lastOwnerDevice: WifiP2pDevice? = null
         private set
+    @Volatile
     internal var lastClientDevices: Collection<WifiP2pDevice>? = null
         private set
     internal var currentGroupGeneration: Int = 0
@@ -140,7 +144,7 @@ class AndroidWifiDirectAdapter(
                 addAction(WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION)
                 addAction(WifiP2pManager.WIFI_P2P_THIS_DEVICE_CHANGED_ACTION)
             }
-            peerBroadcastReceiver = object : BroadcastReceiver() {
+            val receiver = object : BroadcastReceiver() {
                 override fun onReceive(c: Context?, intent: Intent?) {
                     when (intent?.action) {
                         WifiP2pManager.WIFI_P2P_STATE_CHANGED_ACTION -> {
@@ -186,8 +190,10 @@ class AndroidWifiDirectAdapter(
                 }
             }
             try {
-                ctx.registerReceiver(peerBroadcastReceiver, filter)
+                ctx.registerReceiver(receiver, filter)
+                peerBroadcastReceiver = receiver
             } catch (e: Exception) {
+                peerBroadcastReceiver = null
                 log.error("Failed to register Wi-Fi Direct BroadcastReceiver", e)
             }
         }
@@ -204,8 +210,10 @@ class AndroidWifiDirectAdapter(
 
     internal fun handleDiscoveredDevices(devices: Collection<WifiP2pDevice>?) {
         if (devices == null || !isDiscovering) return
+        val activeAddresses = HashSet<String>()
         for (device in devices) {
             val address = device.deviceAddress ?: continue
+            activeAddresses.add(address)
             val peerIdStr = "p2p_" + address.replace(":", "").lowercase()
             val peerId = PeerId.newBuilder().setValue(peerIdStr).build()
             val name = if (!device.deviceName.isNullOrBlank()) device.deviceName else "Wi-Fi Direct Peer"
@@ -213,6 +221,7 @@ class AndroidWifiDirectAdapter(
             // Register discovered peer with no IP routes until group formation!
             notifyPeerDiscovered(peerId, name)
         }
+        discoveredDevices.keys.retainAll(activeAddresses)
         // If a group is currently active, refresh route for applicable peers
         lastWifiP2pInfo?.let { updateRoutesForGroup(it, lastInterfaceName, lastOwnerDevice, lastClientDevices) }
     }

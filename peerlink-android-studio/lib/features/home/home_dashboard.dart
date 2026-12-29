@@ -21,6 +21,7 @@ import '../share/peerlink_receive_radar_view.dart';
 import '../../core/app_constants.dart';
 import '../../core/app_settings_service.dart';
 import '../../core/permission_preflight.dart';
+import '../../core/network_utils.dart';
 import '../../design_system/components/bluetooth_chat_sheet.dart';
 import '../../design_system/components/bluetooth_calling_modal.dart';
 import '../../design_system/components/bluetooth_device_picker_sheet.dart';
@@ -764,118 +765,126 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
   }
 
   void _showConnectToPcSheet(BuildContext context) {
+    final ipFuture = NetworkUtils.getLocalIpAddress();
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        padding: const EdgeInsets.all(20),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-        ),
-        child: SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+      builder: (ctx) => FutureBuilder<String>(
+        future: ipFuture,
+        builder: (ctx, snapshot) {
+          final localIp = snapshot.data ?? '127.0.0.1';
+          final portalUrl = 'http://$localIp:8080';
+          return Container(
+            padding: const EdgeInsets.all(20),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+            ),
+            child: SafeArea(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEFF6FF),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(Icons.laptop_chromebook_rounded, color: Color(0xFF2563EB), size: 24),
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEFF6FF),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(Icons.laptop_chromebook_rounded, color: Color(0xFF2563EB), size: 24),
+                      ),
+                      const SizedBox(width: 12),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Connect to PC / Mac',
+                              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                            ),
+                            SizedBox(height: 2),
+                            Text(
+                              'Direct LAN file transfer without USB cables',
+                              style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 12),
-                  const Expanded(
+                  const SizedBox(height: 18),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          'Connect to PC / Mac',
-                          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                        const Text(
+                          'How to connect:',
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
                         ),
-                        SizedBox(height: 2),
+                        const SizedBox(height: 6),
                         Text(
-                          'Direct LAN file transfer without USB cables',
-                          style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                          '1. Ensure phone & PC are on the same Wi-Fi network.\n'
+                          '2. Open your computer browser and navigate to:\n'
+                          '   $portalUrl\n'
+                          '3. Drag and drop files to send, or download transfers instantly.',
+                          style: const TextStyle(fontSize: 12, color: Color(0xFF475569), height: 1.4),
                         ),
                       ],
                     ),
                   ),
-                ],
-              ),
-              const SizedBox(height: 18),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
-                ),
-                child: const Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'How to connect:',
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
-                    ),
-                    SizedBox(height: 6),
-                    Text(
-                      '1. Ensure phone & PC are on the same Wi-Fi network.\n'
-                      '2. Open your computer browser and navigate to:\n'
-                      '   http://192.168.1.3:8080\n'
-                      '3. Drag and drop files to send, or download transfers instantly.',
-                      style: TextStyle(fontSize: 12, color: Color(0xFF475569), height: 1.4),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 18),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  const SizedBox(height: 18),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                          icon: const Icon(Icons.copy_rounded, size: 18),
+                          label: const Text('Copy PC Link'),
+                          onPressed: () {
+                            Clipboard.setData(ClipboardData(text: portalUrl));
+                            Navigator.pop(ctx);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text('PC Link copied: $portalUrl')),
+                            );
+                          },
+                        ),
                       ),
-                      icon: const Icon(Icons.copy_rounded, size: 18),
-                      label: const Text('Copy PC Link'),
-                      onPressed: () {
-                        Clipboard.setData(const ClipboardData(text: 'http://192.168.1.3:8080'));
-                        Navigator.pop(ctx);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('PC Link copied: http://192.168.1.3:8080')),
-                        );
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF2563EB),
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF2563EB),
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                          icon: const Icon(Icons.send_rounded, size: 18),
+                          label: const Text('Send to PC'),
+                          onPressed: () {
+                            Navigator.pop(ctx);
+                            PeerLinkSendSelectView.open(context);
+                          },
+                        ),
                       ),
-                      icon: const Icon(Icons.send_rounded, size: 18),
-                      label: const Text('Send to PC'),
-                      onPressed: () {
-                        Navigator.pop(ctx);
-                        PeerLinkSendSelectView.open(context);
-                      },
-                    ),
+                    ],
                   ),
                 ],
               ),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
     );
   }
