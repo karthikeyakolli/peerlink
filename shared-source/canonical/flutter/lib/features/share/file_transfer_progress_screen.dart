@@ -134,6 +134,7 @@ class _FileTransferProgressScreenState extends State<FileTransferProgressScreen>
   String? _errorDetail;
   DateTime? _startedAt;
   DateTime? _finishedAt;
+  bool _isPaused = false;
   late final List<_QueuedFileEntry> _files;
 
   bool get _isActive =>
@@ -305,6 +306,7 @@ class _FileTransferProgressScreenState extends State<FileTransferProgressScreen>
         _setWakelock(false);
         setState(() {
           _phase = _TransferPhase.completed;
+          _isPaused = false;
           _finishedAt = DateTime.now();
           _progress = 1.0;
           _statusText = widget.isIncoming
@@ -339,6 +341,7 @@ class _FileTransferProgressScreenState extends State<FileTransferProgressScreen>
         setState(() {
           _phase =
               isCancelErr ? _TransferPhase.cancelled : _TransferPhase.failed;
+          _isPaused = false;
           _finishedAt = DateTime.now();
           _statusText = isCancelErr ? 'Transfer cancelled' : simple.title;
           _errorTitle = isCancelErr ? null : simple.title;
@@ -377,6 +380,7 @@ class _FileTransferProgressScreenState extends State<FileTransferProgressScreen>
     _setWakelock(true);
     setState(() {
       _phase = _TransferPhase.preparing;
+      _isPaused = false;
       _progress = 0.0;
       _bytesDone = 0;
       _bytesTotal = 0;
@@ -575,6 +579,7 @@ class _FileTransferProgressScreenState extends State<FileTransferProgressScreen>
     _setWakelock(false);
     setState(() {
       _phase = _TransferPhase.cancelled;
+      _isPaused = false;
       _finishedAt = DateTime.now();
       _statusText = 'Transfer cancelled';
       _speedLabel = '';
@@ -585,6 +590,51 @@ class _FileTransferProgressScreenState extends State<FileTransferProgressScreen>
           f.phase = _TransferPhase.cancelled;
           f.etaLabel = '';
         }
+      }
+    });
+  }
+
+  Future<void> _togglePauseResume() async {
+    if (!_isActive) return;
+    final txId = _activeTransferId;
+    final nextPaused = !_isPaused;
+
+    if (!PlatformCapabilities.isAndroid &&
+        txId != null &&
+        txId.isNotEmpty &&
+        NodeIpcClient.instance.isAuthenticated) {
+      try {
+        if (nextPaused) {
+          await NodeIpcClient.instance.pauseTransfer(txId, reason: 'User paused');
+        } else {
+          await NodeIpcClient.instance.resumeTransfer(txId);
+        }
+      } on StateError {
+        if (!mounted) return;
+        setState(() {
+          _statusText = 'Cannot pause or resume while offline';
+        });
+        return;
+      } catch (_) {
+        if (!mounted) return;
+        setState(() {
+          _statusText = nextPaused
+              ? 'Could not pause transfer'
+              : 'Could not resume transfer';
+        });
+        return;
+      }
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _isPaused = nextPaused;
+      _statusText = _isPaused
+          ? 'Paused'
+          : (widget.isIncoming ? 'Receiving files…' : 'Sending files…');
+      if (_isPaused) {
+        _speedLabel = '';
+        _etaLabel = '';
       }
     });
   }
@@ -1130,6 +1180,40 @@ class _FileTransferProgressScreenState extends State<FileTransferProgressScreen>
                 ),
                 child: Row(
                   children: [
+                    if (_isActive) ...[
+                      Expanded(
+                        child: SizedBox(
+                          height: 48,
+                          child: OutlinedButton.icon(
+                            key: const Key('transfer_pause_resume_button'),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: _blue,
+                              side: const BorderSide(color: Color(0xFFBFDBFE)),
+                              padding: const EdgeInsets.symmetric(horizontal: 10),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(24),
+                              ),
+                            ),
+                            onPressed: _togglePauseResume,
+                            icon: Icon(
+                              _isPaused
+                                  ? Icons.play_arrow_rounded
+                                  : Icons.pause_rounded,
+                              size: 18,
+                            ),
+                            label: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                _isPaused ? 'Resume' : 'Pause',
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
                     Expanded(
                       child: SizedBox(
                         height: 48,
@@ -1140,14 +1224,18 @@ class _FileTransferProgressScreenState extends State<FileTransferProgressScreen>
                                   foregroundColor: _red,
                                   side: const BorderSide(
                                       color: Color(0xFFFCA5A5)),
+                                  padding: const EdgeInsets.symmetric(horizontal: 10),
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(24),
                                   ),
                                 ),
                                 onPressed: _cancelAll,
-                                child: const Text(
-                                  'Cancel All',
-                                  style: TextStyle(fontWeight: FontWeight.w700),
+                                child: const FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    'Cancel All',
+                                    style: TextStyle(fontWeight: FontWeight.w700),
+                                  ),
                                 ),
                               )
                             : (_phase == _TransferPhase.failed
@@ -1185,7 +1273,7 @@ class _FileTransferProgressScreenState extends State<FileTransferProgressScreen>
                                   )),
                       ),
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: 8),
                     Expanded(
                       child: SizedBox(
                         height: 48,
@@ -1193,12 +1281,16 @@ class _FileTransferProgressScreenState extends State<FileTransferProgressScreen>
                           key: const Key('transfer_send_more_button'),
                           onPressed: _sendMoreFiles,
                           icon: const Icon(Icons.add_rounded, size: 19),
-                          label: const Text(
-                            'Share More',
-                            style: TextStyle(fontWeight: FontWeight.w700),
+                          label: const FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              'Share More',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
                           ),
                           style: FilledButton.styleFrom(
                             backgroundColor: _blue,
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(24),
                             ),

@@ -9,6 +9,7 @@ import '../../core/exif_scrubber_service.dart';
 import '../../core/file_staging_service.dart';
 import '../../core/node_ipc_client.dart';
 import '../../core/operation_journal_service.dart';
+import '../../core/transfer/transfer_receive_policy_service.dart';
 import '../../platform/android_node_bridge.dart';
 import '../../platform/desktop_shell_bridge.dart';
 import '../../platform/platform_capabilities.dart';
@@ -170,7 +171,9 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
           _sendFailed = !ok;
           _statusMessage = ok
               ? 'Sent ${widget.selectedPaths.length} ${widget.selectedPaths.length == 1 ? 'item' : 'items'} to ${_activePeerName ?? 'peer'}!'
-              : (err.isNotEmpty ? 'Transfer failed: $err' : 'Transfer failed — check receiver and try again');
+              : (err.isNotEmpty
+                  ? 'Transfer failed: ${TransferErrorTranslator.toFriendlyMessage(err)}'
+                  : 'Transfer failed — check receiver and try again');
         });
       }
     });
@@ -306,14 +309,15 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
       FileStagingService.instance.clear();
     } catch (e) {
       if (mounted) {
+        final friendlyError = TransferErrorTranslator.toFriendlyMessage(e.toString());
         setState(() {
           _isSending = false;
           _sendFailed = true;
-          _statusMessage = 'Transfer failed: $e';
+          _statusMessage = 'Transfer failed: $friendlyError';
         });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Transfer failed: $e'),
+            content: Text('Transfer failed: $friendlyError'),
             backgroundColor: const Color(0xFFDC2626),
             behavior: SnackBarBehavior.floating,
           ),

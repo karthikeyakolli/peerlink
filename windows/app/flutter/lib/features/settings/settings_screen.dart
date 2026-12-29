@@ -8,6 +8,7 @@ import '../../core/drop_zone_service.dart';
 import '../../core/node_ipc_client.dart';
 import '../../core/quarantine_service.dart';
 import '../../core/feedback_sound_service.dart';
+import '../../core/transfer/transfer_receive_policy_service.dart';
 import '../../design_system/components/glass_container.dart';
 import '../../design_system/components/interactive_glass_card.dart';
 import '../../design_system/components/qr_pairing_sheet.dart';
@@ -745,6 +746,89 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ],
                 ),
+              ),
+
+              const SizedBox(height: 16),
+
+              // 4b. Section: Receiving & Safety (Policy Service)
+              _buildSectionHeader('Receiving & Safety', Icons.download_for_offline_rounded, theme),
+              const SizedBox(height: 8),
+              ListenableBuilder(
+                listenable: TransferReceivePolicyService.instance,
+                builder: (context, _) {
+                  final policy = TransferReceivePolicyService.instance;
+                  return InteractiveGlassCard(
+                    borderRadius: BorderRadius.circular(16),
+                    padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SwitchListTile(
+                          key: const Key('settings_auto_accept_trusted_switch'),
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text(
+                            'Auto-accept trusted devices',
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                          ),
+                          subtitle: const Text(
+                            'Automatically accept incoming files from verified paired peers.',
+                            style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                          ),
+                          value: policy.autoAcceptTrusted,
+                          onChanged: policy.setAutoAcceptTrusted,
+                        ),
+                        const Divider(height: 1),
+                        SwitchListTile(
+                          key: const Key('settings_sort_by_category_switch'),
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text(
+                            'Sort received files by category',
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                          ),
+                          subtitle: const Text(
+                            'Organize downloads into Photos, Videos, Audio, Documents folders.',
+                            style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                          ),
+                          value: policy.sortByFileType,
+                          onChanged: policy.setSortByFileType,
+                        ),
+                        const Divider(height: 12),
+                        const Text(
+                          'When file already exists',
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                        ),
+                        const SizedBox(height: 6),
+                        DropdownButtonFormField<FileConflictPolicy>(
+                          key: const Key('settings_conflict_policy_dropdown'),
+                          isExpanded: true,
+                          initialValue: policy.conflictPolicy,
+                          decoration: const InputDecoration(
+                            border: OutlineInputBorder(),
+                            contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          ),
+                          items: const [
+                            DropdownMenuItem(
+                              value: FileConflictPolicy.keepBoth,
+                              child: Text('Keep Both', style: TextStyle(fontSize: 13)),
+                            ),
+                            DropdownMenuItem(
+                              value: FileConflictPolicy.skip,
+                              child: Text('Skip', style: TextStyle(fontSize: 13)),
+                            ),
+                            DropdownMenuItem(
+                              value: FileConflictPolicy.replace,
+                              child: Text('Replace', style: TextStyle(fontSize: 13)),
+                            ),
+                          ],
+                          onChanged: (val) {
+                            if (val != null) policy.setConflictPolicy(val);
+                          },
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                    ),
+                  );
+                },
               ),
 
               const SizedBox(height: 16),

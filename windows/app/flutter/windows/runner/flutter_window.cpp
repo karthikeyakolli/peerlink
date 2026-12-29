@@ -303,6 +303,10 @@ bool FlutterWindow::OnCreate() {
         }
       });
 
+  // Initialize native Win32/Winsock2 RFC 6762 mDNS advertiser on port 8765.
+  mdns_advertiser_ = std::make_unique<WindowsMdnsAdvertiser>();
+  mdns_advertiser_->Start(WindowsMdnsAdvertiser::kDefaultPort);
+
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
   });
@@ -321,6 +325,10 @@ void FlutterWindow::OnDestroy() {
     hotkey_registered_ = false;
   }
   RemoveTrayIcon();
+  if (mdns_advertiser_) {
+    mdns_advertiser_->Stop();
+    mdns_advertiser_ = nullptr;
+  }
   if (hyperbeam_engine_) {
     hyperbeam_engine_->Dispose();
     hyperbeam_engine_ = nullptr;
