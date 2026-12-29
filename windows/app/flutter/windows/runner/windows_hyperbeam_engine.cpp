@@ -6,6 +6,7 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
+#include <bcrypt.h>
 
 #include <algorithm>
 #include <cctype>
@@ -17,10 +18,97 @@ namespace {
 
 constexpr uint64_t kFourMb = 4ULL * 1024ULL * 1024ULL;
 constexpr uint64_t kFiveHundredMb = 500ULL * 1024ULL * 1024ULL;
+constexpr uint32_t kMaxFileNameBytes = 1024;
+constexpr uint32_t kMaxSha256HexBytes = 128;
+constexpr size_t kMaxParallelSendStreams = 4;
+constexpr DWORD kHashIoBufferBytes = 64 * 1024;
 
-void WriteBe16(std::vector<uint8_t>& out, uint16_t val) {
-  out.push_back(static_cast<uint8_t>((val >> 8) & 0xFF));
-  out.push_back(static_cast<uint8_t>(val & 0xFF));
+bool EqualsIgnoreCase(const std::string& a, const std::string& b) {
+  if (a.size() != b.size()) return false;
+  for (size_t i = 0; i < a.size(); ++i) {
+    if (std::tolower(static_cast<unsigned char>(a[i])) !=
+        std::tolower(static_cast<unsigned char>(b[i]))) {
+      return false;
+    }
+  }
+  return true;
+}
+
+std::string ComputeSha256Hex(const std::wstring& path) {
+  HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ,
+                            nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL,
+                            nullptr);
+  if (file == INVALID_HANDLE_VALUE) {
+    return {};
+  }
+
+  BCRYPT_ALG_HANDLE alg = nullptr;
+  BCRYPT_HASH_HANDLE hash = nullptr;
+  std::string hex_result;
+
+  do {
+    if (BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, nullptr,
+                                    0) != 0) {
+      break;
+    }
+
+    DWORD obj_len = 0;
+    DWORD cb_data = 0;
+    if (BCryptGetProperty(alg, BCRYPT_OBJECT_LENGTH,
+                          reinterpret_cast<PUCHAR>(&obj_len), sizeof(obj_len),
+                          &cb_data, 0) != 0 ||
+        obj_len == 0) {
+      break;
+    }
+
+    DWORD hash_len = 0;
+    if (BCryptGetProperty(alg, BCRYPT_HASH_LENGTH,
+                          reinterpret_cast<PUCHAR>(&hash_len), sizeof(hash_len),
+                          &cb_data, 0) != 0 ||
+        hash_len == 0) {
+      break;
+    }
+
+    std::vector<UCHAR> hash_obj(obj_len);
+    std::vector<UCHAR> digest(hash_len);
+    if (BCryptCreateHash(alg, &hash, hash_obj.data(), obj_len, nullptr, 0,
+                         0) != 0) {
+      break;
+    }
+
+    std::vector<UCHAR> buf(kHashIoBufferBytes);
+    bool read_ok = true;
+    while (true) {
+      DWORD bytes_read = 0;
+      if (!ReadFile(file, buf.data(), static_cast<DWORD>(buf.size()),
+                    &bytes_read, nullptr)) {
+        read_ok = false;
+        break;
+      }
+      if (bytes_read == 0) break;
+      if (BCryptHashData(hash, buf.data(), bytes_read, 0) != 0) {
+        read_ok = false;
+        break;
+      }
+    }
+    if (!read_ok) break;
+
+    if (BCryptFinishHash(hash, digest.data(), hash_len, 0) != 0) {
+      break;
+    }
+
+    static const char kHexDigits[] = "0123456789abcdef";
+    hex_result.reserve(hash_len * 2);
+    for (UCHAR byte : digest) {
+      hex_result.push_back(kHexDigits[(byte >> 4) & 0x0F]);
+      hex_result.push_back(kHexDigits[byte & 0x0F]);
+    }
+  } while (false);
+
+  if (hash) BCryptDestroyHash(hash);
+  if (alg) BCryptCloseAlgorithmProvider(alg, 0);
+  CloseHandle(file);
+  return hex_result;
 }
 
 void WriteBe32(std::vector<uint8_t>& out, uint32_t val) {
@@ -34,11 +122,6 @@ void WriteBe64(std::vector<uint8_t>& out, uint64_t val) {
   for (int shift = 56; shift >= 0; shift -= 8) {
     out.push_back(static_cast<uint8_t>((val >> shift) & 0xFF));
   }
-}
-
-uint16_t ReadBe16(const uint8_t* p) {
-  return static_cast<uint16_t>((static_cast<uint16_t>(p[0]) << 8) |
-                               static_cast<uint16_t>(p[1]));
 }
 
 uint32_t ReadBe32(const uint8_t* p) {
@@ -80,6 +163,33 @@ void TuneHyperBeamSocket(SOCKET sock) {
   int nodelay = 1;
   setsockopt(sock, IPPROTO_TCP, TCP_NODELAY,
              reinterpret_cast<const char*>(&nodelay), sizeof(nodelay));
+}
+
+SOCKET ConnectHyperBeamSocket(const std::string& host, int port) {
+  addrinfo hints{};
+  hints.ai_family = AF_UNSPEC;
+  hints.ai_socktype = SOCK_STREAM;
+  hints.ai_protocol = IPPROTO_TCP;
+  std::string port_str = std::to_string(port);
+  addrinfo* result = nullptr;
+  int rc = getaddrinfo(host.c_str(), port_str.c_str(), &hints, &result);
+  if (rc != 0 || !result) {
+    return INVALID_SOCKET;
+  }
+
+  SOCKET sock = INVALID_SOCKET;
+  for (addrinfo* p = result; p != nullptr; p = p->ai_next) {
+    sock = socket(p->ai_family, p->ai_socktype, p->ai_protocol);
+    if (sock == INVALID_SOCKET) continue;
+    TuneHyperBeamSocket(sock);
+    if (connect(sock, p->ai_addr, static_cast<int>(p->ai_addrlen)) == 0) {
+      break;
+    }
+    closesocket(sock);
+    sock = INVALID_SOCKET;
+  }
+  freeaddrinfo(result);
+  return sock;
 }
 
 bool SendAll(SOCKET sock, const uint8_t* data, size_t len) {
@@ -257,6 +367,116 @@ std::string FormatWsaError(const char* prefix, int code) {
 
 }  // namespace
 
+struct WindowsHyperBeamEngine::TransferSession {
+  std::mutex mutex;
+  std::wstring part_path;
+  std::wstring resume_path;
+  std::wstring final_path;
+  HANDLE part_handle = INVALID_HANDLE_VALUE;
+  uint64_t file_size = 0;
+  uint32_t chunk_size = 0;
+  uint32_t total_chunks = 0;
+  std::string expected_sha256_hex;
+  std::vector<uint8_t> resume_mask;
+  bool closed = false;
+
+  ~TransferSession() { CloseLocked(); }
+
+  void CloseLocked() {
+    if (part_handle != INVALID_HANDLE_VALUE) {
+      FlushFileBuffers(part_handle);
+      CloseHandle(part_handle);
+      part_handle = INVALID_HANDLE_VALUE;
+    }
+    closed = true;
+  }
+
+  void Close() {
+    std::lock_guard<std::mutex> lock(mutex);
+    CloseLocked();
+  }
+
+  std::vector<uint8_t> GetBitmaskCopy() {
+    std::lock_guard<std::mutex> lock(mutex);
+    return resume_mask;
+  }
+
+  bool WriteChunk(uint32_t chunk_index,
+                  const uint8_t* data,
+                  size_t len,
+                  std::string* out_error) {
+    std::lock_guard<std::mutex> lock(mutex);
+    if (closed || part_handle == INVALID_HANDLE_VALUE) {
+      if (out_error) *out_error = "Transfer session is closed";
+      return false;
+    }
+    if (chunk_index >= total_chunks) {
+      if (out_error) *out_error = "Out-of-range chunkIndex in CHUNK_DATA";
+      return false;
+    }
+    uint64_t offset = static_cast<uint64_t>(chunk_index) * chunk_size;
+    if (offset + len > file_size) {
+      if (out_error) *out_error = "CHUNK_DATA exceeds declared fileSize";
+      return false;
+    }
+    LARGE_INTEGER li{};
+    li.QuadPart = static_cast<LONGLONG>(offset);
+    if (!SetFilePointerEx(part_handle, li, nullptr, FILE_BEGIN)) {
+      if (out_error) *out_error = "Failed to seek in .part file";
+      return false;
+    }
+    DWORD written = 0;
+    if (len > 0 &&
+        (!WriteFile(part_handle, data, static_cast<DWORD>(len), &written,
+                    nullptr) ||
+         written != static_cast<DWORD>(len))) {
+      if (out_error) *out_error = "Failed to write chunk to .part file";
+      return false;
+    }
+    SetBit(resume_mask, chunk_index);
+    SaveResumeMask(resume_path, resume_mask);
+    return true;
+  }
+
+  bool VerifyAndCommit(std::string* out_error) {
+    std::lock_guard<std::mutex> lock(mutex);
+    if (closed || part_handle == INVALID_HANDLE_VALUE) {
+      if (out_error) *out_error = "Transfer session is closed";
+      return false;
+    }
+    if (!AreAllBitsSet(resume_mask, total_chunks)) {
+      if (out_error) {
+        *out_error = "COMPLETE received before all chunks were acknowledged";
+      }
+      return false;
+    }
+
+    LARGE_INTEGER end_li{};
+    end_li.QuadPart = static_cast<LONGLONG>(file_size);
+    SetFilePointerEx(part_handle, end_li, nullptr, FILE_BEGIN);
+    SetEndOfFile(part_handle);
+    CloseLocked();
+
+    if (!expected_sha256_hex.empty()) {
+      std::string actual_sha256 = ComputeSha256Hex(part_path);
+      if (actual_sha256.empty() ||
+          !EqualsIgnoreCase(actual_sha256, expected_sha256_hex)) {
+        if (out_error) *out_error = "SHA-256 verification failed";
+        return false;
+      }
+    }
+
+    // Atomic rename .part -> final file; never auto-execute received files.
+    if (!MoveFileExW(part_path.c_str(), final_path.c_str(),
+                     MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+      if (out_error) *out_error = "Failed to atomically finalize received file";
+      return false;
+    }
+    DeleteFileW(resume_path.c_str());
+    return true;
+  }
+};
+
 WindowsHyperBeamEngine::WindowsHyperBeamEngine() = default;
 
 WindowsHyperBeamEngine::~WindowsHyperBeamEngine() {
@@ -428,18 +648,34 @@ bool WindowsHyperBeamEngine::StartServer(int port, const std::string& save_dir) 
   return true;
 }
 
+void WindowsHyperBeamEngine::ClearActiveSession() {
+  std::shared_ptr<TransferSession> previous;
+  {
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    previous = std::move(active_session_);
+  }
+  if (previous) {
+    previous->Close();
+  }
+}
+
 void WindowsHyperBeamEngine::StopServer() {
   SOCKET sock_to_close = INVALID_SOCKET;
+  std::shared_ptr<TransferSession> previous_session;
   {
     std::lock_guard<std::mutex> lock(state_mutex_);
     if (listen_socket_ != static_cast<uintptr_t>(~0ULL)) {
       sock_to_close = static_cast<SOCKET>(listen_socket_);
       listen_socket_ = static_cast<uintptr_t>(~0ULL);
     }
+    previous_session = std::move(active_session_);
     server_running_ = false;
   }
   if (sock_to_close != INVALID_SOCKET) {
     closesocket(sock_to_close);
+  }
+  if (previous_session) {
+    previous_session->Close();
   }
 }
 
@@ -471,25 +707,7 @@ void WindowsHyperBeamEngine::HandleClient(uintptr_t client_sock, std::string sav
   active_transfers_.fetch_add(1);
 
   std::wstring wide_save_dir = Utf8ToWide(save_dir);
-  std::wstring part_path;
-  std::wstring resume_path;
-  std::wstring final_path;
-  HANDLE part_handle = INVALID_HANDLE_VALUE;
-
-  uint64_t file_size = 0;
-  uint32_t chunk_size = 0;
-  uint32_t total_chunks = 0;
-  std::vector<uint8_t> resume_mask;
   uint64_t tx_nonce = 1;
-  bool manifest_received = false;
-
-  auto close_part_file = [&]() {
-    if (part_handle != INVALID_HANDLE_VALUE) {
-      FlushFileBuffers(part_handle);
-      CloseHandle(part_handle);
-      part_handle = INVALID_HANDLE_VALUE;
-    }
-  };
 
   while (!disposed_.load()) {
     Frame frame;
@@ -510,20 +728,40 @@ void WindowsHyperBeamEngine::HandleClient(uintptr_t client_sock, std::string sav
     }
 
     if (frame.type == FrameType::kManifest) {
-      close_part_file();
-      if (frame.payload.size() < 18) {
+      const uint8_t* p = frame.payload.data();
+      size_t rem = frame.payload.size();
+      if (rem < 4) {
         SetLastError("Malformed MANIFEST frame");
         break;
       }
-      file_size = ReadBe64(frame.payload.data());
-      chunk_size = ReadBe32(frame.payload.data() + 8);
-      total_chunks = ReadBe32(frame.payload.data() + 12);
-      uint16_t name_len = ReadBe16(frame.payload.data() + 16);
-      if (frame.payload.size() != static_cast<size_t>(18 + name_len)) {
+      uint32_t name_len = ReadBe32(p);
+      p += 4;
+      rem -= 4;
+      if (name_len == 0 || name_len > kMaxFileNameBytes || name_len > rem) {
         SetLastError("MANIFEST filename length mismatch");
         break;
       }
-      if (chunk_size == 0 || chunk_size > kChunk4Mb) {
+      std::string raw_name(reinterpret_cast<const char*>(p), name_len);
+      p += name_len;
+      rem -= name_len;
+
+      if (rem < 8 + 4 + 4 + 4) {
+        SetLastError("Truncated MANIFEST payload");
+        break;
+      }
+      uint64_t file_size = ReadBe64(p);
+      uint32_t chunk_size = ReadBe32(p + 8);
+      uint32_t total_chunks = ReadBe32(p + 12);
+      uint32_t sha_len = ReadBe32(p + 16);
+      p += 20;
+      rem -= 20;
+      if (sha_len > kMaxSha256HexBytes || sha_len > rem) {
+        SetLastError("MANIFEST sha256 length mismatch");
+        break;
+      }
+      std::string sha256_hex(reinterpret_cast<const char*>(p), sha_len);
+
+      if (chunk_size == 0 || chunk_size > kMaxPayloadBytes - 4) {
         SetLastError("Invalid chunkSize in MANIFEST");
         break;
       }
@@ -534,8 +772,6 @@ void WindowsHyperBeamEngine::HandleClient(uintptr_t client_sock, std::string sav
         break;
       }
 
-      std::string raw_name(reinterpret_cast<const char*>(frame.payload.data() + 18),
-                           name_len);
       std::string safe_name;
       if (!SanitizeFilename(raw_name, &safe_name)) {
         SetLastError("Rejected unsafe filename in MANIFEST");
@@ -544,26 +780,40 @@ void WindowsHyperBeamEngine::HandleClient(uintptr_t client_sock, std::string sav
         break;
       }
 
+      auto session = std::make_shared<TransferSession>();
       std::wstring wide_name = Utf8ToWide(safe_name);
-      final_path = JoinPath(wide_save_dir, wide_name);
-      part_path = final_path + L".part";
-      resume_path = final_path + L".resume";
+      session->final_path = JoinPath(wide_save_dir, wide_name);
+      session->part_path = session->final_path + L".part";
+      session->resume_path = session->final_path + L".resume";
+      session->file_size = file_size;
+      session->chunk_size = chunk_size;
+      session->total_chunks = total_chunks;
+      session->expected_sha256_hex = std::move(sha256_hex);
 
-      LoadResumeMask(resume_path, total_chunks, &resume_mask);
+      LoadResumeMask(session->resume_path, total_chunks, &session->resume_mask);
 
-      part_handle = CreateFileW(part_path.c_str(), GENERIC_READ | GENERIC_WRITE,
-                                FILE_SHARE_READ, nullptr, OPEN_ALWAYS,
-                                FILE_ATTRIBUTE_NORMAL, nullptr);
-      if (part_handle == INVALID_HANDLE_VALUE) {
+      session->part_handle =
+          CreateFileW(session->part_path.c_str(), GENERIC_READ | GENERIC_WRITE,
+                      FILE_SHARE_READ, nullptr, OPEN_ALWAYS,
+                      FILE_ATTRIBUTE_NORMAL, nullptr);
+      if (session->part_handle == INVALID_HANDLE_VALUE) {
         SetLastError("Failed to open .part file for writing: " + safe_name);
         break;
       }
 
-      manifest_received = true;
+      std::shared_ptr<TransferSession> previous;
+      {
+        std::lock_guard<std::mutex> lock(state_mutex_);
+        previous = std::exchange(active_session_, session);
+      }
+      if (previous && previous != session) {
+        previous->Close();
+      }
 
+      std::vector<uint8_t> bitmask = session->GetBitmaskCopy();
       std::vector<uint8_t> accept_payload;
       WriteBe32(accept_payload, total_chunks);
-      accept_payload.insert(accept_payload.end(), resume_mask.begin(), resume_mask.end());
+      accept_payload.insert(accept_payload.end(), bitmask.begin(), bitmask.end());
       Frame accept{FrameType::kAccept, tx_nonce++, std::move(accept_payload)};
       if (!SendFrame(sock, accept)) {
         break;
@@ -572,89 +822,72 @@ void WindowsHyperBeamEngine::HandleClient(uintptr_t client_sock, std::string sav
     }
 
     if (frame.type == FrameType::kChunkData) {
-      if (!manifest_received || part_handle == INVALID_HANDLE_VALUE) {
-        SetLastError("Received CHUNK_DATA before MANIFEST");
-        break;
+      std::shared_ptr<TransferSession> session;
+      {
+        std::lock_guard<std::mutex> lock(state_mutex_);
+        session = active_session_;
       }
       if (frame.payload.size() < 4) {
         SetLastError("Malformed CHUNK_DATA frame");
         break;
       }
       uint32_t chunk_index = ReadBe32(frame.payload.data());
-      if (chunk_index >= total_chunks) {
-        SetLastError("Out-of-range chunkIndex in CHUNK_DATA");
-        break;
-      }
       const uint8_t* chunk_bytes = frame.payload.data() + 4;
       size_t chunk_len = frame.payload.size() - 4;
-      uint64_t offset = static_cast<uint64_t>(chunk_index) * chunk_size;
-      if (offset + chunk_len > file_size) {
-        SetLastError("CHUNK_DATA exceeds declared fileSize");
-        break;
-      }
 
-      LARGE_INTEGER li{};
-      li.QuadPart = static_cast<LONGLONG>(offset);
-      if (!SetFilePointerEx(part_handle, li, nullptr, FILE_BEGIN)) {
-        SetLastError("Failed to seek in .part file");
-        break;
+      std::string err;
+      bool ok = session && session->WriteChunk(chunk_index, chunk_bytes,
+                                               chunk_len, &err);
+      if (ok) {
+        bytes_received_.fetch_add(chunk_len);
+      } else if (!err.empty()) {
+        SetLastError(err);
+      } else {
+        SetLastError("Received CHUNK_DATA before MANIFEST");
       }
-      DWORD written = 0;
-      if (chunk_len > 0 &&
-          (!WriteFile(part_handle, chunk_bytes, static_cast<DWORD>(chunk_len),
-                      &written, nullptr) ||
-           written != static_cast<DWORD>(chunk_len))) {
-        SetLastError("Failed to write chunk to .part file");
-        break;
-      }
-
-      SetBit(resume_mask, chunk_index);
-      SaveResumeMask(resume_path, resume_mask);
-      bytes_received_.fetch_add(chunk_len);
 
       std::vector<uint8_t> ack_payload;
       WriteBe32(ack_payload, chunk_index);
+      ack_payload.push_back(ok ? 1 : 0);
       Frame ack{FrameType::kChunkAck, tx_nonce++, std::move(ack_payload)};
       if (!SendFrame(sock, ack)) {
+        break;
+      }
+      if (!ok) {
         break;
       }
       continue;
     }
 
     if (frame.type == FrameType::kComplete) {
-      if (!manifest_received || part_handle == INVALID_HANDLE_VALUE) {
-        break;
+      std::shared_ptr<TransferSession> session;
+      {
+        std::lock_guard<std::mutex> lock(state_mutex_);
+        session = active_session_;
       }
-      if (!AreAllBitsSet(resume_mask, total_chunks)) {
-        SetLastError("COMPLETE received before all chunks were acknowledged");
-        break;
+      std::string err;
+      bool ok = session && session->VerifyAndCommit(&err);
+      if (ok) {
+        std::lock_guard<std::mutex> lock(state_mutex_);
+        if (active_session_ == session) {
+          active_session_.reset();
+        }
+      } else if (!err.empty()) {
+        SetLastError(err);
       }
-      LARGE_INTEGER end_li{};
-      end_li.QuadPart = static_cast<LONGLONG>(file_size);
-      SetFilePointerEx(part_handle, end_li, nullptr, FILE_BEGIN);
-      SetEndOfFile(part_handle);
-      close_part_file();
 
-      // Atomic rename .part -> final file; never auto-execute received files.
-      if (!MoveFileExW(part_path.c_str(), final_path.c_str(),
-                       MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
-        SetLastError("Failed to atomically finalize received file");
-        break;
-      }
-      DeleteFileW(resume_path.c_str());
-
-      Frame done{FrameType::kComplete, tx_nonce++, {}};
+      Frame done{FrameType::kComplete, tx_nonce++, {static_cast<uint8_t>(ok ? 1 : 0)}};
       SendFrame(sock, done);
       break;
     }
 
     if (frame.type == FrameType::kCancelFile ||
         frame.type == FrameType::kCancelAll) {
+      ClearActiveSession();
       break;
     }
   }
 
-  close_part_file();
   closesocket(sock);
   active_transfers_.fetch_sub(1);
 }
@@ -687,40 +920,41 @@ void WindowsHyperBeamEngine::SendFileWorker(std::string host,
                                             int port,
                                             std::string file_path) {
   active_transfers_.fetch_add(1);
-  SOCKET sock = INVALID_SOCKET;
-  HANDLE file_handle = INVALID_HANDLE_VALUE;
+  SOCKET control_sock = INVALID_SOCKET;
 
   auto cleanup = [&]() {
-    if (file_handle != INVALID_HANDLE_VALUE) {
-      CloseHandle(file_handle);
-      file_handle = INVALID_HANDLE_VALUE;
-    }
-    if (sock != INVALID_SOCKET) {
-      closesocket(sock);
-      sock = INVALID_SOCKET;
+    if (control_sock != INVALID_SOCKET) {
+      closesocket(control_sock);
+      control_sock = INVALID_SOCKET;
     }
     active_transfers_.fetch_sub(1);
   };
 
   std::wstring wide_path = Utf8ToWide(file_path);
-  file_handle = CreateFileW(wide_path.c_str(), GENERIC_READ, FILE_SHARE_READ,
-                            nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-  if (file_handle == INVALID_HANDLE_VALUE) {
+  HANDLE size_handle = CreateFileW(wide_path.c_str(), GENERIC_READ,
+                                   FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+                                   FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (size_handle == INVALID_HANDLE_VALUE) {
     SetLastError("Failed to open source file: " + file_path);
     cleanup();
     return;
   }
 
   LARGE_INTEGER size_li{};
-  if (!GetFileSizeEx(file_handle, &size_li) || size_li.QuadPart < 0) {
+  bool got_size = GetFileSizeEx(size_handle, &size_li) && size_li.QuadPart >= 0;
+  CloseHandle(size_handle);
+  if (!got_size) {
     SetLastError("Failed to query source file size: " + file_path);
     cleanup();
     return;
   }
+
   uint64_t file_size = static_cast<uint64_t>(size_li.QuadPart);
   uint32_t chunk_size = AdaptiveChunkSize(file_size);
   uint32_t total_chunks =
-      file_size == 0 ? 0 : static_cast<uint32_t>((file_size + chunk_size - 1) / chunk_size);
+      file_size == 0
+          ? 0
+          : static_cast<uint32_t>((file_size + chunk_size - 1) / chunk_size);
 
   std::string raw_name = ExtractBaseName(file_path);
   std::string safe_name;
@@ -730,54 +964,43 @@ void WindowsHyperBeamEngine::SendFileWorker(std::string host,
     return;
   }
 
-  addrinfo hints{};
-  hints.ai_family = AF_UNSPEC;
-  hints.ai_socktype = SOCK_STREAM;
-  hints.ai_protocol = IPPROTO_TCP;
-  std::string port_str = std::to_string(port);
-  addrinfo* result = nullptr;
-  int rc = getaddrinfo(host.c_str(), port_str.c_str(), &hints, &result);
-  if (rc != 0 || !result) {
-    SetLastError("Failed to resolve host: " + host);
+  std::string sha256_hex = ComputeSha256Hex(wide_path);
+  if (sha256_hex.empty()) {
+    SetLastError("Failed to compute SHA-256 of source file: " + file_path);
     cleanup();
     return;
   }
 
-  for (addrinfo* p = result; p != nullptr; p = p->ai_next) {
-    sock = socket(p->ai_family, p->ai_socktype, p->ai_protocol);
-    if (sock == INVALID_SOCKET) continue;
-    TuneHyperBeamSocket(sock);
-    if (connect(sock, p->ai_addr, static_cast<int>(p->ai_addrlen)) == 0) {
-      break;
-    }
-    closesocket(sock);
-    sock = INVALID_SOCKET;
-  }
-  freeaddrinfo(result);
-
-  if (sock == INVALID_SOCKET) {
-    SetLastError("Failed to connect to " + host + ":" + port_str);
+  control_sock = ConnectHyperBeamSocket(host, port);
+  if (control_sock == INVALID_SOCKET) {
+    SetLastError("Failed to connect to " + host + ":" + std::to_string(port));
     cleanup();
     return;
   }
 
-  uint64_t tx_nonce = 1;
+  std::atomic<uint64_t> tx_nonce{1};
   std::vector<uint8_t> manifest_payload;
+  WriteBe32(manifest_payload, static_cast<uint32_t>(safe_name.size()));
+  manifest_payload.insert(manifest_payload.end(), safe_name.begin(),
+                          safe_name.end());
   WriteBe64(manifest_payload, file_size);
   WriteBe32(manifest_payload, chunk_size);
   WriteBe32(manifest_payload, total_chunks);
-  WriteBe16(manifest_payload, static_cast<uint16_t>(safe_name.size()));
-  manifest_payload.insert(manifest_payload.end(), safe_name.begin(), safe_name.end());
+  WriteBe32(manifest_payload, static_cast<uint32_t>(sha256_hex.size()));
+  manifest_payload.insert(manifest_payload.end(), sha256_hex.begin(),
+                          sha256_hex.end());
 
-  Frame manifest{FrameType::kManifest, tx_nonce++, std::move(manifest_payload)};
-  if (!SendFrame(sock, manifest)) {
+  Frame manifest{FrameType::kManifest, tx_nonce.fetch_add(1),
+                 std::move(manifest_payload)};
+  if (!SendFrame(control_sock, manifest)) {
     SetLastError("Failed to send MANIFEST frame");
     cleanup();
     return;
   }
 
   Frame accept_frame;
-  if (!RecvFrame(sock, &accept_frame) || accept_frame.type != FrameType::kAccept) {
+  if (!RecvFrame(control_sock, &accept_frame) ||
+      accept_frame.type != FrameType::kAccept) {
     SetLastError("Did not receive ACCEPT frame from peer");
     cleanup();
     return;
@@ -787,68 +1010,142 @@ void WindowsHyperBeamEngine::SendFileWorker(std::string host,
     cleanup();
     return;
   }
+  if (ReadBe32(accept_frame.payload.data()) != total_chunks) {
+    SetLastError("ACCEPT totalChunks mismatch");
+    cleanup();
+    return;
+  }
   std::vector<uint8_t> resume_mask(
       accept_frame.payload.begin() + 4,
-      accept_frame.payload.begin() + 4 + static_cast<ptrdiff_t>(BitmaskByteCount(total_chunks)));
+      accept_frame.payload.begin() + 4 +
+          static_cast<ptrdiff_t>(BitmaskByteCount(total_chunks)));
 
-  std::vector<uint8_t> chunk_buf(chunk_size);
+  std::vector<uint32_t> missing;
+  missing.reserve(total_chunks);
   for (uint32_t idx = 0; idx < total_chunks; ++idx) {
-    if (disposed_.load()) break;
-    if (IsBitSet(resume_mask, idx)) continue;
-
-    uint64_t offset = static_cast<uint64_t>(idx) * chunk_size;
-    uint32_t to_read = static_cast<uint32_t>(
-        std::min<uint64_t>(chunk_size, file_size - offset));
-
-    LARGE_INTEGER seek_li{};
-    seek_li.QuadPart = static_cast<LONGLONG>(offset);
-    if (!SetFilePointerEx(file_handle, seek_li, nullptr, FILE_BEGIN)) {
-      SetLastError("Failed to seek source file");
-      cleanup();
-      return;
+    if (!IsBitSet(resume_mask, idx)) {
+      missing.push_back(idx);
     }
-    DWORD bytes_read = 0;
-    if (!ReadFile(file_handle, chunk_buf.data(), to_read, &bytes_read, nullptr) ||
-        bytes_read != to_read) {
-      SetLastError("Failed to read source file chunk");
-      cleanup();
-      return;
-    }
-
-    std::vector<uint8_t> chunk_payload;
-    chunk_payload.reserve(4 + to_read);
-    WriteBe32(chunk_payload, idx);
-    chunk_payload.insert(chunk_payload.end(), chunk_buf.begin(),
-                         chunk_buf.begin() + to_read);
-
-    Frame data_frame{FrameType::kChunkData, tx_nonce++, std::move(chunk_payload)};
-    if (!SendFrame(sock, data_frame)) {
-      SetLastError("Failed to send CHUNK_DATA frame");
-      cleanup();
-      return;
-    }
-
-    Frame ack_frame;
-    if (!RecvFrame(sock, &ack_frame) || ack_frame.type != FrameType::kChunkAck ||
-        ack_frame.payload.size() < 4 || ReadBe32(ack_frame.payload.data()) != idx) {
-      SetLastError("Missing or mismatched CHUNK_ACK");
-      cleanup();
-      return;
-    }
-
-    bytes_sent_.fetch_add(to_read);
   }
 
-  Frame complete{FrameType::kComplete, tx_nonce++, {}};
-  if (!SendFrame(sock, complete)) {
+  if (!missing.empty()) {
+    size_t worker_count = std::min<size_t>(kMaxParallelSendStreams, missing.size());
+    std::atomic<uint32_t> next_pos{0};
+    std::atomic<bool> failed{false};
+    std::mutex error_mutex;
+    std::string first_error;
+
+    auto record_error = [&](const std::string& msg) {
+      bool expected = false;
+      if (failed.compare_exchange_strong(expected, true)) {
+        std::lock_guard<std::mutex> lock(error_mutex);
+        first_error = msg;
+      }
+    };
+
+    std::vector<std::thread> workers;
+    workers.reserve(worker_count);
+    for (size_t w = 0; w < worker_count; ++w) {
+      workers.emplace_back([&]() {
+        SOCKET ws = ConnectHyperBeamSocket(host, port);
+        if (ws == INVALID_SOCKET) {
+          record_error("Worker failed to connect to " + host + ":" +
+                       std::to_string(port));
+          return;
+        }
+        HANDLE fh = CreateFileW(wide_path.c_str(), GENERIC_READ,
+                                FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+                                FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (fh == INVALID_HANDLE_VALUE) {
+          closesocket(ws);
+          record_error("Worker failed to open source file: " + file_path);
+          return;
+        }
+
+        std::vector<uint8_t> chunk_buf(chunk_size);
+        while (!disposed_.load() && !failed.load()) {
+          uint32_t pos = next_pos.fetch_add(1);
+          if (pos >= missing.size()) break;
+          uint32_t idx = missing[pos];
+
+          uint64_t offset = static_cast<uint64_t>(idx) * chunk_size;
+          uint32_t to_read = static_cast<uint32_t>(
+              std::min<uint64_t>(chunk_size, file_size - offset));
+
+          LARGE_INTEGER seek_li{};
+          seek_li.QuadPart = static_cast<LONGLONG>(offset);
+          if (!SetFilePointerEx(fh, seek_li, nullptr, FILE_BEGIN)) {
+            record_error("Failed to seek source file");
+            break;
+          }
+          DWORD bytes_read = 0;
+          if (!ReadFile(fh, chunk_buf.data(), to_read, &bytes_read, nullptr) ||
+              bytes_read != to_read) {
+            record_error("Failed to read source file chunk");
+            break;
+          }
+
+          std::vector<uint8_t> chunk_payload;
+          chunk_payload.reserve(4 + to_read);
+          WriteBe32(chunk_payload, idx);
+          chunk_payload.insert(chunk_payload.end(), chunk_buf.begin(),
+                               chunk_buf.begin() + to_read);
+
+          Frame data_frame{FrameType::kChunkData, tx_nonce.fetch_add(1),
+                           std::move(chunk_payload)};
+          if (!SendFrame(ws, data_frame)) {
+            record_error("Failed to send CHUNK_DATA frame");
+            break;
+          }
+
+          Frame ack_frame;
+          if (!RecvFrame(ws, &ack_frame) ||
+              ack_frame.type != FrameType::kChunkAck ||
+              ack_frame.payload.size() < 4 ||
+              ReadBe32(ack_frame.payload.data()) != idx ||
+              (ack_frame.payload.size() >= 5 && ack_frame.payload[4] != 1)) {
+            record_error("Missing or mismatched CHUNK_ACK");
+            break;
+          }
+
+          bytes_sent_.fetch_add(to_read);
+        }
+
+        CloseHandle(fh);
+        closesocket(ws);
+      });
+    }
+
+    for (auto& t : workers) {
+      if (t.joinable()) t.join();
+    }
+
+    if (failed.load()) {
+      std::lock_guard<std::mutex> lock(error_mutex);
+      SetLastError(first_error.empty() ? "Parallel transfer worker failed"
+                                       : first_error);
+      cleanup();
+      return;
+    }
+    if (disposed_.load()) {
+      SetLastError("Transfer cancelled during dispose");
+      cleanup();
+      return;
+    }
+  }
+
+  Frame complete{FrameType::kComplete, tx_nonce.fetch_add(1), {}};
+  if (!SendFrame(control_sock, complete)) {
     SetLastError("Failed to send COMPLETE frame");
     cleanup();
     return;
   }
 
   Frame complete_ack;
-  if (!RecvFrame(sock, &complete_ack) || complete_ack.type != FrameType::kComplete) {
-    SetLastError("Did not receive COMPLETE acknowledgment");
+  if (!RecvFrame(control_sock, &complete_ack) ||
+      complete_ack.type != FrameType::kComplete ||
+      complete_ack.payload.empty() || complete_ack.payload[0] != 1) {
+    SetLastError("Receiver rejected COMPLETE verification");
     cleanup();
     return;
   }

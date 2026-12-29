@@ -9,21 +9,24 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.RandomAccessFile;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -37,6 +40,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 import org.peerlink.core.transport.HyperBeamFrameCodec.Frame;
 import org.peerlink.core.transport.HyperBeamFrameCodec.FrameType;
@@ -55,6 +59,7 @@ public final class HyperBeamTransferEngine implements AutoCloseable {
     private static final int DEFAULT_CONNECT_TIMEOUT_MS = 10_000;
     private static final int DEFAULT_READ_TIMEOUT_MS = 30_000;
     private static final int IO_BUFFER_BYTES = 64 * 1024;
+    private static final int DEFAULT_ACK_WINDOW_SIZE = 4;
     private static final int MAX_FILE_NAME_BYTES = 1024;
     private static final int MAX_SHA256_HEX_BYTES = 128;
 
@@ -127,6 +132,16 @@ public final class HyperBeamTransferEngine implements AutoCloseable {
         }
     }
 
+    private static final class PendingChunk {
+        final int chunkIndex;
+        final int length;
+
+        PendingChunk(int chunkIndex, int length) {
+            this.chunkIndex = chunkIndex;
+            this.length = length;
+        }
+    }
+
     private static final class TransferSession implements AutoCloseable {
         final String fileName;
         final File partFile;
@@ -137,8 +152,10 @@ public final class HyperBeamTransferEngine implements AutoCloseable {
         final int totalChunks;
         final String expectedSha256Hex;
         final HyperBeamResumeBitmask bitmask;
-        private RandomAccessFile randomAccessFile;
-        private boolean closed = false;
+        private final FileChannel fileChannel;
+        private final ReentrantReadWriteLock channelLock = new ReentrantReadWriteLock();
+        private final Object bitmaskLock = new Object();
+        private volatile boolean closed = false;
 
         TransferSession(
                 String fileName,
@@ -159,13 +176,14 @@ public final class HyperBeamTransferEngine implements AutoCloseable {
             this.totalChunks = totalChunks;
             this.expectedSha256Hex = expectedSha256Hex;
             this.bitmask = bitmask;
-            this.randomAccessFile = new RandomAccessFile(partFile, "rw");
+            this.fileChannel = FileChannel.open(
+                    partFile.toPath(),
+                    StandardOpenOption.CREATE,
+                    StandardOpenOption.READ,
+                    StandardOpenOption.WRITE);
         }
 
-        synchronized boolean writeChunk(int chunkIndex, byte[] data) throws IOException {
-            if (closed) {
-                return false;
-            }
+        boolean writeChunk(int chunkIndex, byte[] data) throws IOException {
             if (chunkIndex < 0 || chunkIndex >= totalChunks) {
                 return false;
             }
@@ -174,27 +192,52 @@ public final class HyperBeamTransferEngine implements AutoCloseable {
             if (offset < 0 || offset + data.length > fileSize || data.length != expectedLength) {
                 return false;
             }
-            randomAccessFile.seek(offset);
-            randomAccessFile.write(data);
-            bitmask.markComplete(chunkIndex);
-            persistResumeBitmask(resumeFile, bitmask);
+
+            // Read lock allows multiple worker threads to perform concurrent positional
+            // FileChannel.write calls without blocking on a shared file pointer.
+            channelLock.readLock().lock();
+            try {
+                if (closed) {
+                    return false;
+                }
+                writeFullyPositional(fileChannel, ByteBuffer.wrap(data), offset);
+            } finally {
+                channelLock.readLock().unlock();
+            }
+
+            synchronized (bitmaskLock) {
+                if (closed) {
+                    return false;
+                }
+                bitmask.markComplete(chunkIndex);
+                persistResumeBitmask(resumeFile, bitmask);
+            }
             return true;
         }
 
-        synchronized byte[] bitmaskBytes() {
-            return bitmask.toBytes();
+        byte[] bitmaskBytes() {
+            synchronized (bitmaskLock) {
+                return bitmask.toBytes();
+            }
         }
 
-        synchronized boolean verifyAndCommit() throws IOException {
-            if (closed) {
-                return false;
+        boolean verifyAndCommit() throws IOException {
+            channelLock.writeLock().lock();
+            try {
+                if (closed) {
+                    return false;
+                }
+                synchronized (bitmaskLock) {
+                    if (!bitmask.isAllComplete()) {
+                        return false;
+                    }
+                }
+                fileChannel.force(true);
+                fileChannel.close();
+                closed = true;
+            } finally {
+                channelLock.writeLock().unlock();
             }
-            if (!bitmask.isAllComplete()) {
-                return false;
-            }
-            randomAccessFile.getFD().sync();
-            randomAccessFile.close();
-            closed = true;
 
             if (partFile.length() != fileSize) {
                 return false;
@@ -213,13 +256,18 @@ public final class HyperBeamTransferEngine implements AutoCloseable {
         }
 
         @Override
-        public synchronized void close() {
-            if (!closed && randomAccessFile != null) {
-                closed = true;
-                try {
-                    randomAccessFile.close();
-                } catch (IOException ignored) {
+        public void close() {
+            channelLock.writeLock().lock();
+            try {
+                if (!closed) {
+                    closed = true;
+                    try {
+                        fileChannel.close();
+                    } catch (IOException ignored) {
+                    }
                 }
+            } finally {
+                channelLock.writeLock().unlock();
             }
         }
     }
@@ -533,47 +581,28 @@ public final class HyperBeamTransferEngine implements AutoCloseable {
 
                 ExecutorService workers = Executors.newFixedThreadPool(streamsUsed, newNamedDaemonFactory("HyperBeam-Client-Worker-"));
                 List<Future<?>> futures = new ArrayList<>(streamsUsed);
-                try {
+                try (FileChannel sourceChannel = FileChannel.open(file.toPath(), StandardOpenOption.READ)) {
                     for (int w = 0; w < streamsUsed; w++) {
                         futures.add(workers.submit(() -> {
                             try (Socket workerSocket = openConfiguredSocket(host, port);
                                  DataInputStream win = new DataInputStream(new BufferedInputStream(workerSocket.getInputStream(), IO_BUFFER_BYTES));
-                                 DataOutputStream wout = new DataOutputStream(new BufferedOutputStream(workerSocket.getOutputStream(), IO_BUFFER_BYTES));
-                                 RandomAccessFile raf = new RandomAccessFile(file, "r")) {
+                                 DataOutputStream wout = new DataOutputStream(new BufferedOutputStream(workerSocket.getOutputStream(), IO_BUFFER_BYTES))) {
 
-                                Integer chunkIndex;
-                                while (firstError.get() == null && (chunkIndex = workQueue.poll()) != null) {
-                                    long offset = (long) chunkIndex * chunkSize;
-                                    int len = (int) Math.min(chunkSize, fileSize - offset);
-                                    byte[] chunkData = new byte[len];
-                                    raf.seek(offset);
-                                    raf.readFully(chunkData);
-
-                                    byte[] payload = encodeChunkDataPayload(chunkIndex, chunkData);
-                                    writeFrame(wout, new Frame(FrameType.CHUNK_DATA, nextNonce(), payload));
-
-                                    Frame ack = readFrame(win);
-                                    if (ack.getType() != FrameType.CHUNK_ACK) {
-                                        throw new IOException("Expected CHUNK_ACK, got " + ack.getType());
-                                    }
-                                    ByteBuffer ackBuf = ByteBuffer.wrap(ack.getPayload()).order(ByteOrder.BIG_ENDIAN);
-                                    if (ackBuf.remaining() < 5) {
-                                        throw new IOException("Truncated CHUNK_ACK payload");
-                                    }
-                                    int ackIndex = ackBuf.getInt();
-                                    byte ackOk = ackBuf.get();
-                                    if (ackIndex != chunkIndex || ackOk != 1) {
-                                        throw new IOException("CHUNK_ACK failed for chunk " + chunkIndex + " (ackIndex=" + ackIndex + ", ok=" + ackOk + ")");
-                                    }
-
-                                    chunksSent.incrementAndGet();
-                                    bytesSent.addAndGet(len);
-                                    long totalDone = bytesTransferred.addAndGet(len);
-                                    int doneChunks = chunksCompleted.incrementAndGet();
-                                    if (listener != null) {
-                                        listener.onProgress(totalDone, fileSize, doneChunks, totalChunks);
-                                    }
-                                }
+                                sendChunksWithSlidingWindow(
+                                        sourceChannel,
+                                        fileSize,
+                                        chunkSize,
+                                        totalChunks,
+                                        workQueue,
+                                        wout,
+                                        win,
+                                        DEFAULT_ACK_WINDOW_SIZE,
+                                        firstError,
+                                        chunksSent,
+                                        bytesSent,
+                                        bytesTransferred,
+                                        chunksCompleted,
+                                        listener);
                             } catch (Throwable t) {
                                 firstError.compareAndSet(null, t);
                             }
@@ -612,6 +641,97 @@ public final class HyperBeamTransferEngine implements AutoCloseable {
             }
 
             return new TransferResult(safeName, fileSize, totalChunks, chunksSent.get(), bytesSent.get(), sha256Hex, streamsUsed);
+        }
+    }
+
+    private void sendChunksWithSlidingWindow(
+            FileChannel sourceChannel,
+            long fileSize,
+            int chunkSize,
+            int totalChunks,
+            ConcurrentLinkedQueue<Integer> workQueue,
+            DataOutputStream wout,
+            DataInputStream win,
+            int windowSize,
+            AtomicReference<Throwable> firstError,
+            AtomicInteger chunksSent,
+            AtomicLong bytesSent,
+            AtomicLong bytesTransferred,
+            AtomicInteger chunksCompleted,
+            ProgressListener listener) throws IOException {
+        int maxInFlight = Math.max(1, windowSize);
+        Deque<PendingChunk> inFlight = new ArrayDeque<>(maxInFlight);
+
+        while (firstError.get() == null) {
+            while (inFlight.size() < maxInFlight && firstError.get() == null) {
+                Integer chunkIndex = workQueue.poll();
+                if (chunkIndex == null) {
+                    break;
+                }
+                long offset = (long) chunkIndex * chunkSize;
+                int len = (int) Math.min(chunkSize, fileSize - offset);
+                byte[] chunkData = new byte[len];
+                readFullyPositional(sourceChannel, ByteBuffer.wrap(chunkData), offset);
+
+                byte[] payload = encodeChunkDataPayload(chunkIndex, chunkData);
+                byte[] encoded = new Frame(FrameType.CHUNK_DATA, nextNonce(), payload).encode();
+                wout.write(encoded);
+                inFlight.addLast(new PendingChunk(chunkIndex, len));
+            }
+
+            if (inFlight.isEmpty()) {
+                break;
+            }
+            wout.flush();
+
+            PendingChunk pending = inFlight.removeFirst();
+            awaitChunkAck(win, pending.chunkIndex);
+
+            chunksSent.incrementAndGet();
+            bytesSent.addAndGet(pending.length);
+            long totalDone = bytesTransferred.addAndGet(pending.length);
+            int doneChunks = chunksCompleted.incrementAndGet();
+            if (listener != null) {
+                listener.onProgress(totalDone, fileSize, doneChunks, totalChunks);
+            }
+        }
+    }
+
+    private static void awaitChunkAck(DataInputStream win, int expectedChunkIndex) throws IOException {
+        Frame ack = readFrame(win);
+        if (ack.getType() != FrameType.CHUNK_ACK) {
+            throw new IOException("Expected CHUNK_ACK, got " + ack.getType());
+        }
+        ByteBuffer ackBuf = ByteBuffer.wrap(ack.getPayload()).order(ByteOrder.BIG_ENDIAN);
+        if (ackBuf.remaining() < 5) {
+            throw new IOException("Truncated CHUNK_ACK payload");
+        }
+        int ackIndex = ackBuf.getInt();
+        byte ackOk = ackBuf.get();
+        if (ackIndex != expectedChunkIndex || ackOk != 1) {
+            throw new IOException("CHUNK_ACK failed for chunk " + expectedChunkIndex + " (ackIndex=" + ackIndex + ", ok=" + ackOk + ")");
+        }
+    }
+
+    private static void writeFullyPositional(FileChannel channel, ByteBuffer buffer, long offset) throws IOException {
+        long position = offset;
+        while (buffer.hasRemaining()) {
+            int written = channel.write(buffer, position);
+            if (written < 0) {
+                throw new IOException("Unexpected EOF during positional FileChannel write at offset " + position);
+            }
+            position += written;
+        }
+    }
+
+    private static void readFullyPositional(FileChannel channel, ByteBuffer buffer, long offset) throws IOException {
+        long position = offset;
+        while (buffer.hasRemaining()) {
+            int read = channel.read(buffer, position);
+            if (read < 0) {
+                throw new EOFException("Unexpected EOF during positional FileChannel read at offset " + position);
+            }
+            position += read;
         }
     }
 

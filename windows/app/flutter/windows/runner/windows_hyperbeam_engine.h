@@ -3,6 +3,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -77,14 +78,18 @@ class WindowsHyperBeamEngine {
   void Dispose();
 
  private:
+  struct TransferSession;
+
   void AcceptLoop(uintptr_t listen_sock, std::string save_dir);
   void HandleClient(uintptr_t client_sock, std::string save_dir);
   void SendFileWorker(std::string host, int port, std::string file_path);
   void SetLastError(const std::string& error);
   bool EnsureWsaInitialized();
+  void ClearActiveSession();
 
   mutable std::mutex state_mutex_;
   uintptr_t listen_socket_ = static_cast<uintptr_t>(~0ULL);
+  std::shared_ptr<TransferSession> active_session_;
   bool wsa_initialized_ = false;
   bool server_running_ = false;
   int server_port_ = kDefaultPort;
