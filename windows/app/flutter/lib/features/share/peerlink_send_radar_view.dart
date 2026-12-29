@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/app_settings_service.dart';
+import '../../core/desktop_lan_discovery_service.dart';
 import '../../core/device_trust_service.dart';
 import '../../core/exif_scrubber_service.dart';
 import '../../core/file_staging_service.dart';
@@ -10,6 +11,7 @@ import '../../core/node_ipc_client.dart';
 import '../../core/operation_journal_service.dart';
 import '../../platform/android_node_bridge.dart';
 import '../../platform/platform_capabilities.dart';
+import '../../platform/windows_node_manager.dart';
 import '../../design_system/components/qr_pairing_sheet.dart';
 import '../../design_system/components/web_beam_modal.dart';
 import '../../design_system/components/local_hotspot_modal.dart';
@@ -116,6 +118,9 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
 
     if (PlatformCapabilities.isAndroid) {
       AndroidNodeBridge.instance.refreshDiscovery();
+    } else if (Platform.isWindows && Platform.environment['FLUTTER_TEST'] != 'true') {
+      unawaited(WindowsNodeManager.instance.autoStartAndAuthenticate());
+      unawaited(DesktopLanDiscoveryService.instance.start());
     }
 
     _nodeEventSub = AndroidNodeBridge.instance.events.listen((event) {
@@ -316,6 +321,81 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
     }
   }
 
+  Widget _buildWindowsVerificationBar(DesktopDiscoverySnapshot snap) {
+    final isReady = snap.nodeState == WindowsNodeProcessState.running && snap.ipcConnected;
+    final hasError = snap.lastError != null && snap.lastError!.isNotEmpty;
+    final isStarting = snap.nodeState == WindowsNodeProcessState.starting || snap.isSubnetProbing;
+
+    final Color bg = hasError
+        ? const Color(0xFFFEF2F2)
+        : (isReady ? const Color(0xFFECFDF5) : const Color(0xFFFFFBEB));
+    final Color border = hasError
+        ? const Color(0xFFFECACA)
+        : (isReady ? const Color(0xFFA7F3D0) : const Color(0xFFFDE68A));
+    final Color dotColor = hasError
+        ? const Color(0xFFDC2626)
+        : (isReady ? const Color(0xFF059669) : const Color(0xFFD97706));
+
+    final String statusText;
+    if (hasError) {
+      statusText = snap.lastError!;
+    } else if (isReady) {
+      statusText = snap.isSubnetProbing
+          ? 'Node connected · Scanning LAN (${snap.localIp})…'
+          : 'Node connected · Ready on LAN (${snap.localIp})';
+    } else if (isStarting) {
+      statusText = 'Connecting local node & scanning LAN (${snap.localIp})…';
+    } else {
+      statusText = 'Local node starting · LAN ${snap.localIp.isEmpty ? 'detecting…' : snap.localIp}';
+    }
+
+    return Container(
+      key: const Key('send_radar_windows_status_bar'),
+      margin: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: border),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              statusText,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: hasError ? const Color(0xFF991B1B) : const Color(0xFF0F172A),
+              ),
+            ),
+          ),
+          if (hasError || !isReady)
+            TextButton(
+              onPressed: () {
+                unawaited(WindowsNodeManager.instance.autoStartAndAuthenticate());
+                unawaited(DesktopLanDiscoveryService.instance.rescanNow());
+              },
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                minimumSize: const Size(0, 28),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: const Text('Retry', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+            ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _showDirectIpDialog() async {
     final ipCtrl = TextEditingController();
     final portCtrl = TextEditingController(text: '8765');
@@ -466,10 +546,13 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
                           HapticFeedback.selectionClick();
                           if (PlatformCapabilities.isAndroid) {
                             AndroidNodeBridge.instance.refreshDiscovery();
+                          } else if (Platform.isWindows && Platform.environment['FLUTTER_TEST'] != 'true') {
+                            unawaited(WindowsNodeManager.instance.autoStartAndAuthenticate());
+                            unawaited(DesktopLanDiscoveryService.instance.rescanNow());
                           }
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
-                              content: Text('Scanning local Wi-Fi and Bluetooth LE for nearby PeerLink devices...'),
+                              content: Text('Scanning local Wi-Fi and Bluetooth for nearby PeerLink devices...'),
                               behavior: SnackBarBehavior.floating,
                               duration: Duration(seconds: 2),
                             ),
@@ -613,13 +696,25 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
               ),
             ),
 
-            // Discovered Peers List
+            // Discovered Peers List (real-time Android bridge OR real-time Windows discovery)
             Expanded(
-              child: StreamBuilder<List<DiscoveredPeer>>(
-                stream: AndroidNodeBridge.instance.discoveredPeersStream,
-                initialData: AndroidNodeBridge.instance.activeDiscoveredPeers,
-                builder: (context, snapshot) {
+              child: StreamBuilder<DesktopDiscoverySnapshot>(
+                stream: (!PlatformCapabilities.isAndroid &&
+                        Platform.isWindows &&
+                        Platform.environment['FLUTTER_TEST'] != 'true')
+                    ? DesktopLanDiscoveryService.instance.snapshotStream
+                    : const Stream.empty(),
+                initialData: DesktopLanDiscoveryService.instance.currentSnapshot,
+                builder: (context, winSnap) {
+                  return StreamBuilder<List<DiscoveredPeer>>(
+                    stream: AndroidNodeBridge.instance.discoveredPeersStream,
+                    initialData: AndroidNodeBridge.instance.activeDiscoveredPeers,
+                    builder: (context, snapshot) {
                   final live = snapshot.data ?? [];
+                  final isRealWindows = !PlatformCapabilities.isAndroid &&
+                      Platform.isWindows &&
+                      Platform.environment['FLUTTER_TEST'] != 'true';
+                  final desktopSnapshot = winSnap.data ?? DesktopLanDiscoveryService.instance.currentSnapshot;
                   List<RadarPeerInfo> peers = [];
 
                   if (PlatformCapabilities.isAndroid) {
@@ -662,6 +757,18 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
                       }
                     }
                     peers = byName.values.toList();
+                  } else if (isRealWindows) {
+                    peers = desktopSnapshot.peers
+                        .map((p) => RadarPeerInfo(
+                              id: p.id,
+                              name: p.name,
+                              deviceType: p.deviceType,
+                              isTrusted: DeviceTrustService.instance.devices.any((d) => d.id == p.id),
+                              ip: p.host,
+                              technology: p.rttMs != null ? '${p.technology} · ${p.rttMs} ms' : p.technology,
+                              routeCount: 1,
+                            ))
+                        .toList();
                   } else {
                     final trusted = DeviceTrustService.instance.devices;
                     if (trusted.isNotEmpty) {
@@ -684,6 +791,7 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      if (isRealWindows) _buildWindowsVerificationBar(desktopSnapshot),
                       if (_statusMessage != null)
                         Container(
                           margin: const EdgeInsets.fromLTRB(16, 10, 16, 4),
@@ -825,6 +933,8 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
                       ),
                     ],
                   );
+                },
+              );
                 },
               ),
             ),

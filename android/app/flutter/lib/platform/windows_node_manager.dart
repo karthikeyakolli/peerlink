@@ -156,6 +156,16 @@ class WindowsNodeManager {
       candidatePaths.add('${exeDir.parent.path}\\lib\\peerlink-windows-node-0.1.0-SNAPSHOT-all.jar');
       candidatePaths.add('${exeDir.path}\\lib\\peerlink-windows-node.jar');
       candidatePaths.add('${exeDir.path}\\peerlink-windows-node.jar');
+
+      // Walk up parent directories for dev/monorepo launches from build/windows/x64/runner/Release
+      var ancestor = exeDir;
+      for (var i = 0; i < 6; i++) {
+        candidatePaths.add('${ancestor.path}\\windows\\dist\\peerlink-windows-1.0.0-rc1\\lib\\peerlink-windows-node.jar');
+        candidatePaths.add('${ancestor.path}\\windows\\target\\peerlink-windows-node-0.1.0-SNAPSHOT-all.jar');
+        final parent = ancestor.parent;
+        if (parent.path == ancestor.path) break;
+        ancestor = parent;
+      }
     } catch (_) {}
 
     // Development / project working directory layout
