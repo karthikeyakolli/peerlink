@@ -24,6 +24,7 @@ class TransferReceivePolicyService extends ChangeNotifier {
   bool _autoAcceptTrusted = false;
   final Set<String> _blockedPeerIds = {};
   final Set<String> _pinnedPeerIds = {};
+  File? _backingFile;
 
   FileConflictPolicy get conflictPolicy => _conflictPolicy;
   bool get sortByFileType => _sortByFileType;
@@ -31,33 +32,56 @@ class TransferReceivePolicyService extends ChangeNotifier {
   Set<String> get blockedPeerIds => Set.unmodifiable(_blockedPeerIds);
   Set<String> get pinnedPeerIds => Set.unmodifiable(_pinnedPeerIds);
 
+  /// Binds a backing JSON file, loads existing settings, and auto-saves every future change.
+  Future<void> enableAutoPersistence(File file) async {
+    _backingFile = file;
+    try {
+      await loadFromFile(file);
+    } catch (_) {}
+  }
+
+  void _persistIfBound() {
+    final file = _backingFile;
+    if (file == null) return;
+    saveToFile(file).catchError((_) {});
+  }
+
   void setConflictPolicy(FileConflictPolicy policy) {
     if (_conflictPolicy == policy) return;
     _conflictPolicy = policy;
     notifyListeners();
+    _persistIfBound();
   }
 
   void setSortByFileType(bool enabled) {
     if (_sortByFileType == enabled) return;
     _sortByFileType = enabled;
     notifyListeners();
+    _persistIfBound();
   }
 
   void setAutoAcceptTrusted(bool enabled) {
     if (_autoAcceptTrusted == enabled) return;
     _autoAcceptTrusted = enabled;
     notifyListeners();
+    _persistIfBound();
   }
 
   void blockPeer(String peerId) {
     final id = peerId.trim();
     if (id.isEmpty) return;
     _pinnedPeerIds.remove(id);
-    if (_blockedPeerIds.add(id)) notifyListeners();
+    if (_blockedPeerIds.add(id)) {
+      notifyListeners();
+      _persistIfBound();
+    }
   }
 
   void unblockPeer(String peerId) {
-    if (_blockedPeerIds.remove(peerId.trim())) notifyListeners();
+    if (_blockedPeerIds.remove(peerId.trim())) {
+      notifyListeners();
+      _persistIfBound();
+    }
   }
 
   bool isBlocked(String peerId) => _blockedPeerIds.contains(peerId.trim());
@@ -69,6 +93,7 @@ class TransferReceivePolicyService extends ChangeNotifier {
       _pinnedPeerIds.add(id);
     }
     notifyListeners();
+    _persistIfBound();
   }
 
   bool isPinned(String peerId) => _pinnedPeerIds.contains(peerId.trim());
@@ -173,6 +198,7 @@ class TransferReceivePolicyService extends ChangeNotifier {
 
   /// Resets in-memory state (used by unit tests).
   void resetForTesting() {
+    _backingFile = null;
     _conflictPolicy = FileConflictPolicy.keepBoth;
     _sortByFileType = false;
     _autoAcceptTrusted = false;
