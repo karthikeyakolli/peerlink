@@ -1,6 +1,41 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/services.dart';
 import '../core/file_staging_service.dart';
+
+/// Describes a live Windows network adapter reported by the native shell runner.
+class WindowsNetworkAdapter {
+  final String name;
+  final String description;
+  final String ip;
+  final int linkSpeedMbps;
+  final bool isUsb;
+  final bool isWifi;
+  final bool isRecommendedFastPath;
+
+  const WindowsNetworkAdapter({
+    required this.name,
+    required this.description,
+    required this.ip,
+    required this.linkSpeedMbps,
+    required this.isUsb,
+    required this.isWifi,
+    required this.isRecommendedFastPath,
+  });
+
+  factory WindowsNetworkAdapter.fromMap(Map<dynamic, dynamic> map) {
+    final speedRaw = map['linkSpeedMbps'];
+    return WindowsNetworkAdapter(
+      name: (map['name'] ?? '').toString(),
+      description: (map['description'] ?? '').toString(),
+      ip: (map['ip'] ?? '').toString(),
+      linkSpeedMbps: speedRaw is num ? speedRaw.toInt() : int.tryParse('$speedRaw') ?? 0,
+      isUsb: map['isUsb'] == true,
+      isWifi: map['isWifi'] == true,
+      isRecommendedFastPath: map['isRecommendedFastPath'] == true,
+    );
+  }
+}
 
 /// Bridges native Windows Desktop shell events (Explorer drag-and-drop WM_DROPFILES,
 /// System Tray Quick-Send menu, and right-click "Send with PeerLink" CLI launch args)
@@ -125,6 +160,31 @@ class DesktopShellBridge {
   Future<bool> openFirewallSettings() async {
     try {
       return await _channel.invokeMethod<bool>('openFirewallSettings') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Queries live Windows network adapters (USB RNDIS, Wi-Fi, Ethernet) with link speeds.
+  Future<List<WindowsNetworkAdapter>> getNetworkAdapters() async {
+    if (!Platform.isWindows) return const [];
+    try {
+      final raw = await _channel.invokeMethod<List<dynamic>>('getNetworkAdapters');
+      if (raw == null) return const [];
+      return raw
+          .whereType<Map<dynamic, dynamic>>()
+          .map(WindowsNetworkAdapter.fromMap)
+          .toList(growable: false);
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Opens Windows Mobile Hotspot settings for direct no-router pairing.
+  Future<bool> openMobileHotspotSettings() async {
+    if (!Platform.isWindows) return false;
+    try {
+      return await _channel.invokeMethod<bool>('openMobileHotspotSettings') ?? false;
     } catch (_) {
       return false;
     }

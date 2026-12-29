@@ -5,6 +5,7 @@ import 'app_settings_service.dart';
 import 'bluetooth_service.dart';
 import 'network_utils.dart';
 import 'node_ipc_client.dart';
+import '../platform/desktop_shell_bridge.dart';
 import '../platform/windows_node_manager.dart';
 
 class DesktopPeerRecord {
@@ -36,6 +37,7 @@ class DesktopDiscoverySnapshot {
   final bool isScanning;
   final bool isSubnetProbing;
   final String localIp;
+  final WindowsNetworkAdapter? recommendedAdapter;
   final WindowsNodeProcessState nodeState;
   final bool ipcConnected;
   final String? lastError;
@@ -46,6 +48,7 @@ class DesktopDiscoverySnapshot {
     this.isScanning = false,
     this.isSubnetProbing = false,
     this.localIp = '',
+    this.recommendedAdapter,
     this.nodeState = WindowsNodeProcessState.stopped,
     this.ipcConnected = false,
     this.lastError,
@@ -82,6 +85,7 @@ class DesktopLanDiscoveryService {
   bool _started = false;
   bool _isSubnetProbing = false;
   String _localIp = '';
+  WindowsNetworkAdapter? _recommendedAdapter;
   String _localName = 'Windows Desktop';
   String _localId = '';
   String? _lastError;
@@ -102,6 +106,7 @@ class DesktopLanDiscoveryService {
     _started = true;
     _localName = await AppSettingsService.instance.resolveDeviceName();
     _localIp = await NetworkUtils.getLocalIpAddress();
+    await _refreshNetworkAdapters();
     _localId = 'win_${Platform.localHostname.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '_')}';
 
     _nodeSub?.cancel();
@@ -240,6 +245,7 @@ class DesktopLanDiscoveryService {
   /// Triggers an immediate real-time refresh across local node, Bluetooth, UDP beacon, and TCP:8765 subnet.
   Future<void> rescanNow() async {
     _localIp = await NetworkUtils.getLocalIpAddress();
+    await _refreshNetworkAdapters();
     _lastScanAt = DateTime.now();
     _emit();
 
@@ -320,6 +326,28 @@ class DesktopLanDiscoveryService {
     if (removed) _emit();
   }
 
+  Future<void> _refreshNetworkAdapters() async {
+    if (!Platform.isWindows) return;
+    final adapters = await DesktopShellBridge.instance.getNetworkAdapters();
+    if (adapters.isEmpty) {
+      _recommendedAdapter = null;
+      return;
+    }
+    _recommendedAdapter = adapters.firstWhere(
+      (a) => a.isRecommendedFastPath,
+      orElse: () => adapters.firstWhere(
+        (a) => a.isUsb && a.ip.isNotEmpty,
+        orElse: () => adapters.firstWhere(
+          (a) => a.isWifi && a.ip.isNotEmpty,
+          orElse: () => adapters.firstWhere(
+            (a) => a.ip.isNotEmpty,
+            orElse: () => adapters.first,
+          ),
+        ),
+      ),
+    );
+  }
+
   DesktopDiscoverySnapshot _buildSnapshot() {
     final lanList = _lanPeers.values.toList()
       ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
@@ -329,6 +357,7 @@ class DesktopLanDiscoveryService {
       isScanning: _started,
       isSubnetProbing: _isSubnetProbing,
       localIp: _localIp,
+      recommendedAdapter: _recommendedAdapter,
       nodeState: WindowsNodeManager.instance.state,
       ipcConnected: NodeIpcClient.instance.isAuthenticated,
       lastError: _lastError ?? (WindowsNodeManager.instance.state == WindowsNodeProcessState.error

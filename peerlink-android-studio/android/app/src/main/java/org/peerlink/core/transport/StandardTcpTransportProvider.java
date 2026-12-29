@@ -19,7 +19,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class StandardTcpTransportProvider implements TransportProvider {
 
     private static final Logger log = LoggerFactory.getLogger(StandardTcpTransportProvider.class);
-    private static final int SOCKET_BUFFER_BYTES = 512 * 1024;
+    private static final int SOCKET_BUFFER_BYTES = 4 * 1024 * 1024;
     private static final int CONNECT_TIMEOUT_MS = 8000;
 
     private final String bindHost;
@@ -82,10 +82,7 @@ public class StandardTcpTransportProvider implements TransportProvider {
             try {
                 SocketChannel clientChannel = serverChannel.accept();
                 if (clientChannel != null) {
-                    clientChannel.setOption(StandardSocketOptions.TCP_NODELAY, true);
-                    clientChannel.setOption(StandardSocketOptions.SO_KEEPALIVE, true);
-                    clientChannel.setOption(StandardSocketOptions.SO_RCVBUF, SOCKET_BUFFER_BYTES);
-                    clientChannel.setOption(StandardSocketOptions.SO_SNDBUF, SOCKET_BUFFER_BYTES);
+                    configureSocket(clientChannel);
                     StandardTcpTransportConnection connection = new StandardTcpTransportConnection(
                             clientChannel, TransportType.TRANSPORT_TYPE_DIRECT_TCP_TLS);
                     connection.startReading();
@@ -104,6 +101,21 @@ public class StandardTcpTransportProvider implements TransportProvider {
         }
     }
 
+    private void configureSocket(SocketChannel channel) throws IOException {
+        channel.setOption(StandardSocketOptions.TCP_NODELAY, true);
+        channel.setOption(StandardSocketOptions.SO_KEEPALIVE, true);
+        try {
+            channel.socket().setReceiveBufferSize(SOCKET_BUFFER_BYTES);
+        } catch (Exception e) {
+            log.debug("OS clamped or rejected SO_RCVBUF={}: {}", SOCKET_BUFFER_BYTES, e.getMessage());
+        }
+        try {
+            channel.socket().setSendBufferSize(SOCKET_BUFFER_BYTES);
+        } catch (Exception e) {
+            log.debug("OS clamped or rejected SO_SNDBUF={}: {}", SOCKET_BUFFER_BYTES, e.getMessage());
+        }
+    }
+
     @Override
     public int getListeningPort() {
         return listeningPort;
@@ -119,10 +131,7 @@ public class StandardTcpTransportProvider implements TransportProvider {
         return CompletableFuture.supplyAsync(() -> {
             try {
                 SocketChannel channel = SocketChannel.open();
-                channel.setOption(StandardSocketOptions.TCP_NODELAY, true);
-                channel.setOption(StandardSocketOptions.SO_KEEPALIVE, true);
-                channel.setOption(StandardSocketOptions.SO_RCVBUF, SOCKET_BUFFER_BYTES);
-                channel.setOption(StandardSocketOptions.SO_SNDBUF, SOCKET_BUFFER_BYTES);
+                configureSocket(channel);
                 if (socketBinder != null) {
                     socketBinder.bind(channel.socket());
                 }

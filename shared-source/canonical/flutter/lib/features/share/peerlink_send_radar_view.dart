@@ -10,6 +10,7 @@ import '../../core/file_staging_service.dart';
 import '../../core/node_ipc_client.dart';
 import '../../core/operation_journal_service.dart';
 import '../../platform/android_node_bridge.dart';
+import '../../platform/desktop_shell_bridge.dart';
 import '../../platform/platform_capabilities.dart';
 import '../../platform/windows_node_manager.dart';
 import '../../design_system/components/qr_pairing_sheet.dart';
@@ -336,17 +337,32 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
         ? const Color(0xFFDC2626)
         : (isReady ? const Color(0xFF059669) : const Color(0xFFD97706));
 
+    final adapter = snap.recommendedAdapter;
+    String? adapterLabel;
+    if (adapter != null) {
+      final kind = adapter.isUsb
+          ? 'USB Direct'
+          : (adapter.isWifi ? 'Wi-Fi' : (adapter.name.isNotEmpty ? adapter.name : 'LAN'));
+      adapterLabel = adapter.linkSpeedMbps > 0 ? '$kind · ${adapter.linkSpeedMbps} Mbps' : kind;
+    }
+
+    final hasLanPeers = snap.peers.any((p) => p.isLan);
+    final showHotspot = !hasLanPeers || !isReady;
+
     final String statusText;
     if (hasError) {
       statusText = snap.lastError!;
     } else if (isReady) {
-      statusText = snap.isSubnetProbing
+      final base = snap.isSubnetProbing
           ? 'Node connected · Scanning LAN (${snap.localIp})…'
           : 'Node connected · Ready on LAN (${snap.localIp})';
+      statusText = adapterLabel != null ? '$base · $adapterLabel' : base;
     } else if (isStarting) {
-      statusText = 'Connecting local node & scanning LAN (${snap.localIp})…';
+      final base = 'Connecting local node & scanning LAN (${snap.localIp})…';
+      statusText = adapterLabel != null ? '$base · $adapterLabel' : base;
     } else {
-      statusText = 'Local node starting · LAN ${snap.localIp.isEmpty ? 'detecting…' : snap.localIp}';
+      final base = 'Local node starting · LAN ${snap.localIp.isEmpty ? 'detecting…' : snap.localIp}';
+      statusText = adapterLabel != null ? '$base · $adapterLabel' : base;
     }
 
     return Container(
@@ -378,6 +394,19 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
               ),
             ),
           ),
+          if (showHotspot)
+            TextButton(
+              key: const Key('send_radar_windows_hotspot_button'),
+              onPressed: () {
+                unawaited(DesktopShellBridge.instance.openMobileHotspotSettings());
+              },
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                minimumSize: const Size(0, 28),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: const Text('Hotspot', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+            ),
           if (hasError || !isReady)
             TextButton(
               onPressed: () {
