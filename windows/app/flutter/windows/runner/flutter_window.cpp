@@ -7,6 +7,7 @@
 
 #include "flutter/generated_plugin_registrant.h"
 #include "resource.h"
+#include "windows_network_accel.h"
 
 namespace {
 constexpr UINT kTrayIconCallbackMessage = WM_APP + 101;
@@ -144,6 +145,10 @@ bool FlutterWindow::OnCreate() {
           HINSTANCE h = ShellExecuteW(
               nullptr, L"open", L"ms-settings:network-status", nullptr, nullptr, SW_SHOWNORMAL);
           result->Success(flutter::EncodableValue(reinterpret_cast<INT_PTR>(h) > 32));
+        } else if (method == "getNetworkAdapters") {
+          result->Success(flutter::EncodableValue(GetNetworkAdaptersEncodable()));
+        } else if (method == "openMobileHotspotSettings") {
+          result->Success(flutter::EncodableValue(OpenMobileHotspotSettings()));
         } else {
           result->NotImplemented();
         }

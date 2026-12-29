@@ -8,6 +8,8 @@ import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.NetworkCapabilities
 import android.net.NetworkInfo
+import android.net.wifi.WifiManager
+import android.net.wifi.p2p.WifiP2pConfig
 import android.net.wifi.p2p.WifiP2pDevice
 import android.net.wifi.p2p.WifiP2pDeviceList
 import android.net.wifi.p2p.WifiP2pGroup
@@ -43,6 +45,7 @@ class AndroidWifiDirectAdapter(
 ) {
     companion object {
         private val log = LoggerFactory.getLogger(AndroidWifiDirectAdapter::class.java)
+        internal const val HIGH_SPEED_SOCKET_BUFFER_BYTES = 4 * 1024 * 1024 // 4 MB (HyperBeam target)
     }
 
     private val p2pManager: WifiP2pManager? = try {
@@ -215,6 +218,143 @@ class AndroidWifiDirectAdapter(
     }
 
     /**
+     * Builds a Wi-Fi Direct group configuration requesting the 5 GHz band on API 29+
+     * with safe fallback (returns null on API < 29 or if unsupported by platform).
+     */
+    internal fun buildPreferred5GhzGroupConfig(): WifiP2pConfig? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return null
+        }
+        return try {
+            WifiP2pConfig.Builder()
+                .setGroupOperatingBand(WifiP2pConfig.GROUP_OWNER_BAND_5GHZ)
+                .build()
+        } catch (t: Throwable) {
+            log.warn("5 GHz WifiP2pConfig.Builder unavailable; will fall back to default band: {}", t.message)
+            null
+        }
+    }
+
+    /**
+     * Creates a Wi-Fi Direct group preferring 5 GHz (API 29+) for HyperBeam high throughput.
+     * Falls back cleanly to standard WifiP2pManager.createGroup if 5 GHz is unsupported or fails.
+     */
+    fun createHighSpeedGroup(listener: WifiP2pManager.ActionListener? = null) {
+        if (!isAvailable) {
+            listener?.onFailure(WifiP2pManager.P2P_UNSUPPORTED)
+            return
+        }
+        if (!hasNearbyWifiPermission()) {
+            listener?.onFailure(WifiP2pManager.ERROR)
+            return
+        }
+        val mgr = p2pManager
+        val ch = channel
+        if (mgr == null || ch == null) {
+            listener?.onFailure(WifiP2pManager.ERROR)
+            return
+        }
+
+        val config5g = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) buildPreferred5GhzGroupConfig() else null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && config5g != null) {
+            try {
+                mgr.createGroup(ch, config5g, object : WifiP2pManager.ActionListener {
+                    override fun onSuccess() {
+                        log.info("Wi-Fi Direct 5 GHz group created (linkSpeed={} Mbps, usbDirect={})",
+                            getWifiLinkSpeedMbps(), detectUsbDirectInterface() ?: "none")
+                        listener?.onSuccess()
+                    }
+
+                    override fun onFailure(reasonCode: Int) {
+                        log.warn("Wi-Fi Direct 5 GHz createGroup failed (reason={}); falling back to default band", reasonCode)
+                        createDefaultGroupFallback(mgr, ch, listener)
+                    }
+                })
+                return
+            } catch (se: SecurityException) {
+                log.warn("SecurityException creating 5 GHz Wi-Fi Direct group: {}", se.message)
+                listener?.onFailure(WifiP2pManager.ERROR)
+                return
+            } catch (t: Throwable) {
+                log.warn("5 GHz createGroup unsupported ({}); falling back to default band", t.message)
+            }
+        }
+        createDefaultGroupFallback(mgr, ch, listener)
+    }
+
+    private fun createDefaultGroupFallback(
+        mgr: WifiP2pManager,
+        ch: WifiP2pManager.Channel,
+        listener: WifiP2pManager.ActionListener?
+    ) {
+        try {
+            mgr.createGroup(ch, object : WifiP2pManager.ActionListener {
+                override fun onSuccess() {
+                    log.info("Wi-Fi Direct default-band group created (linkSpeed={} Mbps, usbDirect={})",
+                        getWifiLinkSpeedMbps(), detectUsbDirectInterface() ?: "none")
+                    listener?.onSuccess()
+                }
+
+                override fun onFailure(reasonCode: Int) {
+                    log.warn("Wi-Fi Direct default-band createGroup failed with code {}", reasonCode)
+                    listener?.onFailure(reasonCode)
+                }
+            })
+        } catch (se: SecurityException) {
+            log.warn("SecurityException creating default-band Wi-Fi Direct group: {}", se.message)
+            listener?.onFailure(WifiP2pManager.ERROR)
+        }
+    }
+
+    /**
+     * Best-effort Wi-Fi link speed telemetry in Mbps (-1 if unavailable).
+     */
+    fun getWifiLinkSpeedMbps(): Int {
+        return try {
+            val wm = context?.applicationContext?.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+            @Suppress("DEPRECATION")
+            wm?.connectionInfo?.linkSpeed ?: -1
+        } catch (_: Throwable) {
+            -1
+        }
+    }
+
+    /**
+     * Detects active USB Direct / RNDIS tethering interface (Tier 1 HyperBeam link) if present.
+     */
+    fun detectUsbDirectInterface(): String? {
+        return try {
+            val interfaces = NetworkInterface.getNetworkInterfaces() ?: return null
+            while (interfaces.hasMoreElements()) {
+                val iface = interfaces.nextElement()
+                val name = iface.name?.lowercase() ?: continue
+                if (iface.isUp && !iface.isLoopback && (name == "rndis0" || name == "usb0" || name.startsWith("rndis") || name.startsWith("usb"))) {
+                    return iface.name
+                }
+            }
+            null
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    /**
+     * Applies HyperBeam TCP tuning options to direct P2P data-plane sockets only.
+     * Each option is wrapped in try/catch to tolerate OS buffer clamping.
+     */
+    internal fun applyHighSpeedSocketOptions(socket: Socket) {
+        try {
+            socket.tcpNoDelay = true
+        } catch (_: Exception) {}
+        try {
+            socket.sendBufferSize = HIGH_SPEED_SOCKET_BUFFER_BYTES
+        } catch (_: Exception) {}
+        try {
+            socket.receiveBufferSize = HIGH_SPEED_SOCKET_BUFFER_BYTES
+        } catch (_: Exception) {}
+    }
+
+    /**
      * Handles dynamic Wi-Fi Direct connection changes (group formed/dissolved, role determined).
      */
     internal fun handleConnectionChanged(info: WifiP2pInfo?, group: WifiP2pGroup?) {
@@ -238,8 +378,9 @@ class AndroidWifiDirectAdapter(
         }
 
         currentGroupGeneration++
-        log.info("Wi-Fi Direct group formed [gen={}]: isGroupOwner={}, groupOwnerAddress={}",
-            currentGroupGeneration, info.isGroupOwner, info.groupOwnerAddress?.hostAddress)
+        log.info("Wi-Fi Direct group formed [gen={}]: isGroupOwner={}, groupOwnerAddress={}, wifiLinkSpeedMbps={}, usbDirect={}",
+            currentGroupGeneration, info.isGroupOwner, info.groupOwnerAddress?.hostAddress,
+            getWifiLinkSpeedMbps(), detectUsbDirectInterface() ?: "none")
 
         updateRoutesForGroup(info, interfaceName, ownerDevice, clientDevices)
     }
@@ -384,8 +525,9 @@ class AndroidWifiDirectAdapter(
                     if (isNetworkCandidateForWifiDirect(interfaceName, attrs, dynamicSubnetPrefix)) {
                         try {
                             network.bindSocket(socket)
-                            log.info("Successfully bound unconnected socket to Wi-Fi Direct Network {} (iface={})",
-                                network, lp?.interfaceName)
+                            applyHighSpeedSocketOptions(socket)
+                            log.info("Successfully bound unconnected socket to Wi-Fi Direct Network {} (iface={}, sndBuf={}, rcvBuf={}, tcpNoDelay=true)",
+                                network, lp?.interfaceName, socket.sendBufferSize, socket.receiveBufferSize)
                             return
                         } catch (e: Exception) {
                             log.warn("Failed to bind socket to candidate network {}: {}", network, e.message)
@@ -432,8 +574,9 @@ class AndroidWifiDirectAdapter(
                     if (addrsList.isNotEmpty()) {
                         for (addr in addrsList) {
                             socket.bind(InetSocketAddress(addr, 0))
-                            log.info("Bound unconnected socket to local Wi-Fi Direct interface {} source address {}",
-                                iface.name, addr.hostAddress)
+                            applyHighSpeedSocketOptions(socket)
+                            log.info("Bound unconnected socket to local Wi-Fi Direct interface {} source address {} (sndBuf={}, rcvBuf={}, tcpNoDelay=true)",
+                                iface.name, addr.hostAddress, socket.sendBufferSize, socket.receiveBufferSize)
                             return
                         }
                     }

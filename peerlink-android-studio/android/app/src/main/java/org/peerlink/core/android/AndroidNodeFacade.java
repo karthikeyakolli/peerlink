@@ -350,7 +350,14 @@ public class AndroidNodeFacade {
                 while (en.hasMoreElements()) {
                     java.net.NetworkInterface nif = en.nextElement();
                     if (nif.isUp()) {
-                        ifaces.add(nif.getName() + " (" + (nif.isLoopback() ? "loopback" : "active") + ")");
+                        String name = nif.getName();
+                        ifaces.add(name + " (" + (nif.isLoopback() ? "loopback" : "active") + ")");
+                        if (!nif.isLoopback() && name != null) {
+                            String lower = name.toLowerCase(Locale.ROOT);
+                            if (lower.equals("rndis0") || lower.equals("usb0") || lower.startsWith("rndis") || lower.startsWith("usb")) {
+                                log.info("HyperBeam Tier 1 USB Direct interface detected: {}", name);
+                            }
+                        }
                     }
                 }
             }
