@@ -65,7 +65,7 @@ class _MeshNearbyPeersScreenState extends State<MeshNearbyPeersScreen> {
                     Text('No nearby mesh peers detected', style: TextStyle(fontWeight: FontWeight.w700)),
                     SizedBox(height: 4),
                     Text(
-                      'Start Mesh Chat on two Android devices within BLE range. Only real discovered devices appear here.',
+                      'Scanning BLE…',
                       textAlign: TextAlign.center,
                       style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
                     ),

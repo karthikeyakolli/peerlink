@@ -162,15 +162,15 @@ class _HomeScreenState extends State<HomeScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'PeerLink is a private, decentralized personal data network connecting your own devices directly.',
+                'Private device-to-device network.',
                 style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
               ),
               SizedBox(height: 12),
               Text(
-                '• Direct P2P: Transfers travel directly between your laptop, desktop, and phone over local Wi-Fi or end-to-end encrypted relay without unencrypted storage on central servers.\n\n'
-                '• Cryptographic Trust: Devices verify each other using Ed25519 public key fingerprints instead of central passwords.\n\n'
-                '• Staged Safety: Files are verified with end-to-end SHA-256 checks in quarantine before touching your disk.\n\n'
-                '• Mass-Change Protection: Automated sync pauses if unexpected bulk deletions occur, ensuring your data is never lost accidentally.',
+                '• Direct P2P · No cloud\n'
+                '• Ed25519 device keys\n'
+                '• SHA-256 verified staging\n'
+                '• Bulk-delete guard',
                 style: TextStyle(fontSize: 12, height: 1.4),
               ),
             ],
@@ -527,7 +527,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           networkRouteInfo: is5G ? 'Wi-Fi Direct (5 GHz)' : 'Direct Link (2.4 GHz)',
                           performanceAdvice: is5G
                               ? null
-                              : 'Using 2.4 GHz band. Switch to 5 GHz or Direct Hotspot for maximum speed.',
+                              : '2.4 GHz · Use 5 GHz for max speed',
                           onCancel: () {
                             OperationJournalService.instance.updateState(
                               currentOp.operationId,

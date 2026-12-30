@@ -142,7 +142,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'PeerLink establishes direct, encrypted connections. Pair only with devices you physically own or directly control.',
+                  'Own devices only',
                   style: TextStyle(fontSize: 13, color: Colors.black87),
                 ),
                 const SizedBox(height: 16),
@@ -343,7 +343,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
               ),
               const SizedBox(height: 8),
               const Text(
-                'Device is currently offline or unreachable. Remote browsing is unavailable until this device comes online on the local network or established relay.',
+                'Device offline',
                 style: TextStyle(fontSize: 13, height: 1.4),
               ),
             ],
@@ -385,7 +385,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'Bypass restricted Wi-Fi / blocked mDNS multicast by connecting straight to a peer\'s LAN IP address and port.',
+                'Connect via LAN IP:Port',
                 style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
               ),
               const SizedBox(height: 12),
@@ -594,12 +594,6 @@ class _DevicesScreenState extends State<DevicesScreen> {
                       const Text(
                         'No paired devices yet',
                         style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Pair your laptop, tablet, or phone to enable instant direct P2P transfers and remote access.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
                       ),
                       const SizedBox(height: 16),
                       FilledButton.icon(

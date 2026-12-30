@@ -104,6 +104,6 @@ void main() {
     await tester.pumpAndSettle();
 
     // Must clearly state that peer is offline
-    expect(find.textContaining('Device is currently offline', findRichText: true), findsOneWidget);
+    expect(find.textContaining('Device offline', findRichText: true), findsOneWidget);
   });
 }

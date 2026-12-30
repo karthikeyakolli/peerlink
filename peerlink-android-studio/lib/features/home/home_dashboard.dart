@@ -951,8 +951,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                     ),
                     SizedBox(height: 6),
                     Text(
-                      'Friends on iOS, Linux, or PC simply open the live LAN link shown when you start WebShare.\n\n'
-                      'High-speed streaming over local Wi-Fi with zero data consumption.',
+                      'Open live LAN link in browser',
                       style: TextStyle(fontSize: 12, color: Color(0xFF475569), height: 1.4),
                     ),
                   ],
@@ -1058,7 +1057,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                   border: Border.all(color: const Color(0xFFE2E8F0)),
                 ),
                 child: const Text(
-                  'Create a local group hotspot room or join an existing session. Up to 8 peers can receive files in parallel over Wi-Fi Direct.',
+                  'Up to 8 peers · Wi-Fi Direct',
                   style: TextStyle(fontSize: 12.5, color: Color(0xFF475569), height: 1.4),
                 ),
               ),
@@ -1162,7 +1161,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
-                      'Migrate entire device contents over private Wi-Fi Direct with zero cloud leakage:',
+                      'Direct Wi-Fi · Zero cloud',
                       style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF334155)),
                     ),
                     const SizedBox(height: 10),
@@ -1440,7 +1439,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
             ),
             const SizedBox(height: 4),
             const Text(
-              'Storage permission is required to view, play, and read media obtained from PeerLink transfers.',
+              'Storage permission needed',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
             ),

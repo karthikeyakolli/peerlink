@@ -301,7 +301,7 @@ class _RemoteScopedBrowserSheetState extends State<RemoteScopedBrowserSheet> {
                     SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Safe Staging: Downloaded into quarantine (.part) with SHA-256 integrity verification. Never auto-executed (Rule 10 Enforced).',
+                        'SHA-256 verified · Never auto-run',
                         style: TextStyle(fontSize: 11, color: Color(0xFF065F46), height: 1.3),
                       ),
                     ),

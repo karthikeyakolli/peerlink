@@ -352,7 +352,7 @@ class _MeshChatHomeScreenState extends State<MeshChatHomeScreen> {
           const Text('No mesh conversations yet', style: TextStyle(fontWeight: FontWeight.w700)),
           const SizedBox(height: 4),
           const Text(
-            'Start the mesh or open Nearby Peers to connect with PeerLink or Bitchat devices.',
+            'No chats yet',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
           ),

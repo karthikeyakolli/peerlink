@@ -92,7 +92,7 @@ class _MeshConversationScreenState extends State<MeshConversationScreen> {
       _sending = false;
       if (res['error'] != null) {
         _errorText = res['error'] == 'NOISE_SESSION_REQUIRED'
-            ? 'Start encrypted Noise XX handshake before sending private Bitchat messages.'
+            ? 'Verify to chat'
             : 'Send failed: ${res['error']}';
       } else {
         _controller.clear();

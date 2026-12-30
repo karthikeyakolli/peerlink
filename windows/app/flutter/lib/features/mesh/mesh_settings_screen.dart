@@ -102,7 +102,7 @@ class _MeshSettingsScreenState extends State<MeshSettingsScreen> {
                   SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'Windows uses native Wi-Fi LAN, PeerRoom Watch, and Bluetooth Classic RFCOMM chat. Multi-hop BLE Mesh GATT & Bitchat interop currently require Android.',
+                      'Windows: LAN, PeerRoom Watch & BT RFCOMM',
                       style: TextStyle(fontSize: 12, color: Color(0xFF1E3A8A)),
                     ),
                   ),
@@ -138,7 +138,7 @@ class _MeshSettingsScreenState extends State<MeshSettingsScreen> {
               const ListTile(
                 leading: Icon(Icons.minimize_rounded, color: Color(0xFF059669)),
                 title: Text('Minimize to Tray on Close'),
-                subtitle: Text('Closing the window keeps PeerLink running in the tray (use tray Exit to quit)'),
+                subtitle: Text('Minimize to tray on close'),
               ),
               ListTile(
                 leading: const Icon(Icons.security_rounded, color: Color(0xFF0F766E)),

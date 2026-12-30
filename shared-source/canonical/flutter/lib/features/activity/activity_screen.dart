@@ -314,7 +314,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
                       ),
                       const SizedBox(height: 6),
                       const Text(
-                        'All operation journal states are consistent. No orphaned transfers, quarantine alerts, or uncertain commits.',
+                        'All clear',
                         textAlign: TextAlign.center,
                         style: TextStyle(color: Colors.grey, fontSize: 12),
                       ),
@@ -369,7 +369,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Unverified or corrupt payloads have been isolated to protect system integrity (Rule 9 & 10).',
+                      'Isolated · Unverified',
                       style: TextStyle(fontSize: 12, color: Colors.grey.shade400),
                     ),
                   ],
@@ -396,11 +396,11 @@ class _ActivityScreenState extends State<ActivityScreen> {
         : null;
 
     final whyExplanation = isUnknown
-        ? 'The payload was committed locally or on the target, but the network was severed before delivery confirmation. Rule 9 prohibits blind destructive replay.'
+        ? 'Outcome unknown · Verify first'
         : (simplified?.oneLineMessage ?? 'Operation encountered an unhandled network or filesystem condition.');
 
     final suggestedAction = isUnknown
-        ? 'Do NOT blindly re-send to avoid duplicate commits. Run real diagnostics to inspect staging and reconcile status.'
+        ? 'Inspect staging before retry.'
         : (simplified?.suggestedAction ?? 'Review error details and inspect node status to safely clear or retry the operation.');
 
     return InteractiveGlassCard(
@@ -546,7 +546,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
                 ),
                 const SizedBox(height: 6),
                 const Text(
-                  'Past completed, failed, and cancelled operations from the journal will be logged here.',
+                  'No history',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: Colors.grey, fontSize: 12),
                 ),

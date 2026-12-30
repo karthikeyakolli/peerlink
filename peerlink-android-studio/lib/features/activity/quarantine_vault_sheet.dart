@@ -78,7 +78,7 @@ class _QuarantineVaultSheetState extends State<QuarantineVaultSheet> {
           ],
         ),
         content: const Text(
-          'Cryptographically overwrite and shred all files currently in quarantine?',
+          'Shred all quarantined files?',
           style: TextStyle(fontSize: 13),
         ),
         actions: [
@@ -192,7 +192,7 @@ class _QuarantineVaultSheetState extends State<QuarantineVaultSheet> {
                       SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          'Zero-Trust Isolation: These files failed integrity checks or were aborted unexpectedly. Execute bits are stripped, and files are quarantined in isolation. PeerLink never auto-executes received files or blindly replays uncertain outcomes.',
+                          'Isolated · Never auto-executed',
                           style: TextStyle(fontSize: 11, color: Color(0xFF78350F), height: 1.3),
                         ),
                       ),
@@ -215,7 +215,7 @@ class _QuarantineVaultSheetState extends State<QuarantineVaultSheet> {
                         ),
                         const SizedBox(height: 4),
                         const Text(
-                          'All received and synced files have successfully passed SHA-256 verification.',
+                          'All files SHA-256 verified',
                           textAlign: TextAlign.center,
                           style: TextStyle(fontSize: 12, color: Colors.grey),
                         ),

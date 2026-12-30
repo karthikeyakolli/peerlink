@@ -59,31 +59,24 @@ class _AndroidNodeStatusWidgetState extends State<AndroidNodeStatusWidget> {
 
     switch (_currentState) {
       case AndroidNodeStateEnum.active:
-        stateDescription =
-            'The Android local node is running in the foreground with full network priority and real-time P2P transport.';
-        recommendation =
-            'All transfers and sync jobs operate at maximum throughput.';
+        stateDescription = 'Foreground service active';
+        recommendation = 'Full speed · Real-time P2P';
         break;
       case AndroidNodeStateEnum.backgroundCapable:
-        stateDescription =
-            'Device is connected to Wi-Fi and power, or running an active foreground service notification.';
-        recommendation =
-            'Transfers can continue in the background with moderate resource allocation.';
+        stateDescription = 'Full speed · Active notification';
+        recommendation = 'Background transfers enabled';
         break;
       case AndroidNodeStateEnum.osRestricted:
-        stateDescription =
-            'Android Doze mode or aggressive battery optimization is active. Network discovery pings are throttled to 120-second intervals.';
-        recommendation =
-            'For uninterrupted large transfers, keep PeerLink open on your screen or plug the phone into power.';
+        stateDescription = 'Battery limited · Keep app open';
+        recommendation = 'Discovery throttled (120s)';
         break;
       case AndroidNodeStateEnum.unavailable:
-        stateDescription =
-            'The Android node background service has terminated or was killed by the OS due to low system memory.';
-        recommendation = 'Reopen PeerLink to re-initialize the local daemon.';
+        stateDescription = 'Service stopped · Tap to restart';
+        recommendation = 'Reopen PeerLink to restart';
         break;
       case AndroidNodeStateEnum.unknown:
-        stateDescription = 'Connecting to Android local node IPC service...';
-        recommendation = 'Please wait while the daemon initializes.';
+        stateDescription = 'Connecting to local node…';
+        recommendation = 'Daemon initializing';
         break;
     }
 
@@ -128,7 +121,7 @@ class _AndroidNodeStatusWidgetState extends State<AndroidNodeStatusWidget> {
             ),
             const SizedBox(height: 12),
             const Text(
-              'Storage & Permissions:\nPeerLink utilizes Scoped Storage (`Downloads/PeerLinkReceived`) to avoid asking for dangerous system-wide storage permissions.',
+              'Storage & Permissions:\nDownloads/PeerLinkReceived (Scoped)',
               style: TextStyle(fontSize: 11, color: Colors.black54),
             ),
           ],
