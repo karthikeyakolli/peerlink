@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import '../../core/ai_gateway_service.dart';
 import '../../core/app_live_sync_service.dart';
 import '../../core/app_settings_service.dart';
 import '../../core/device_trust_service.dart';
@@ -16,6 +15,7 @@ import '../../features/activity/quarantine_vault_sheet.dart';
 import '../../platform/platform_capabilities.dart';
 import '../../platform/android_node_bridge.dart';
 import '../onboarding/first_run_permissions_screen.dart';
+import '../spaces/spaces_screen.dart';
 import '../../design_system/components/hardware_access_card.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -1108,8 +1108,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               const SizedBox(height: 16),
 
-              // 9. Section: Non-Authoritative AI Gateway (Phase 15, Rule 11)
-              _buildSectionHeader('AI Assistant & Gateway (Non-Authoritative)', Icons.auto_awesome_rounded, theme),
+              // 9. Section: Sync & Backup (moved here from bottom navigation)
+              _buildSectionHeader('Sync & Backup', Icons.cloud_sync_rounded, theme),
               const SizedBox(height: 8),
               InteractiveGlassCard(
                 borderRadius: BorderRadius.circular(16),
@@ -1118,73 +1118,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     _buildToggleRow(
-                      title: 'Enable AI Smart Assistant',
-                      subtitle: 'Formulates natural-language search suggestions, batch bundles, and explanations.',
-                      value: _settings.aiAssistantEnabled,
-                      onChanged: (val) => setState(() => _settings.aiAssistantEnabled = val),
+                      title: 'Automated Background Sync',
+                      subtitle: 'Silently sync paired folder spaces in the background when changes are detected.',
+                      value: _settings.autoSyncEnabled,
+                      onChanged: (val) => setState(() => _settings.autoSyncEnabled = val),
                     ),
                     const SizedBox(height: 12),
-                    _buildToggleRow(
-                      title: '100% Offline Rule-Based Mode',
-                      subtitle: 'Forces all assistance to run locally via deterministic logic without external cloud calls.',
-                      value: _settings.aiOfflineOnly,
-                      onChanged: (val) => setState(() => _settings.aiOfflineOnly = val),
-                    ),
-                    const SizedBox(height: 12),
-                    _buildToggleRow(
-                      title: 'Sensitive Metadata Disclosure',
-                      subtitle: 'Disabled by default. When off, filenames, peer IDs, and paths are redacted before any model sees them.',
-                      value: _settings.aiSensitiveDisclosureAuthorized,
-                      onChanged: (val) => setState(() => _settings.aiSensitiveDisclosureAuthorized = val),
-                    ),
-                    const Divider(height: 24),
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFEFF6FF),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: const Color(0xFFBFDBFE)),
-                      ),
-                      child: const Row(
-                        children: [
-                          Icon(Icons.shield_rounded, size: 20, color: Color(0xFF2563EB)),
-                          SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              'Rule 11 Enforced: AI has zero authority over identity, trust, encryption, sync truth, deletion, or execution. Every transfer proposal requires your explicit confirmation tap.',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: Color(0xFF1E3A8A),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Audited Operations: ${AiGatewayService.instance.auditTrail.length} records',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: () {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text('AI Audit Trail contains ${AiGatewayService.instance.auditTrail.length} verified operations.'),
-                              ),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.tonalIcon(
+                        key: const Key('settings_open_sync_backup_button'),
+                        onPressed: () {
+                          if (widget.onNavigate != null) {
+                            widget.onNavigate!(1);
+                          } else {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(builder: (_) => const SpacesScreen()),
                             );
-                          },
-                          child: const Text('View Audit Log', style: TextStyle(fontSize: 12)),
-                        ),
-                      ],
+                          }
+                        },
+                        icon: const Icon(Icons.folder_copy_rounded, size: 18),
+                        label: const Text('Open Sync & Backup Spaces'),
+                      ),
                     ),
                   ],
                 ),

@@ -42,9 +42,10 @@ void main() {
 
     expect(find.byType(PeerLinkLogoMark), findsOneWidget);
     expect(find.text('Home'), findsWidgets);
-    expect(find.text('Sync'), findsOneWidget);
     expect(find.text('Devices'), findsOneWidget);
     expect(find.text('Activity'), findsOneWidget);
+    // Sync & Backup moved into Settings (removed from bottom nav)
+    expect(find.byKey(const Key('bottom_nav_spaces')), findsNothing);
     // Settings lives cleanly in the top-right header (not duplicated in bottom nav)
     expect(find.byKey(const Key('bottom_nav_settings')), findsNothing);
     // No separate Share tab in the bottom navigation bar

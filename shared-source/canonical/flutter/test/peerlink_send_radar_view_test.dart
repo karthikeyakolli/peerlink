@@ -35,22 +35,37 @@ void main() {
       expect(find.text('Windows Desktop (Living Room)'), findsOneWidget);
     });
 
-    testWidgets('Renders EXIF privacy scrubber toggle and fallback transfer buttons', (tester) async {
+    testWidgets('Moves EXIF scrubber and fallback options into More Options menu', (tester) async {
       await tester.pumpWidget(buildTestWidget());
       await tester.pump();
 
-      expect(find.byKey(const Key('send_radar_exif_toggle')), findsOneWidget);
-      expect(find.text('Scrub photo EXIF metadata (GPS/Camera)'), findsOneWidget);
+      final moreBtn = find.byKey(const Key('send_radar_more_options_button'));
+      expect(moreBtn, findsOneWidget);
 
-      expect(find.byKey(const Key('send_radar_qr_button')), findsOneWidget);
-      expect(find.byKey(const Key('send_radar_web_beam_button')), findsOneWidget);
-      expect(find.byKey(const Key('send_radar_hotspot_button')), findsOneWidget);
-
-      // Toggle EXIF scrubber
-      await tester.tap(find.byKey(const Key('send_radar_exif_toggle')));
+      await tester.tap(moreBtn);
       await tester.pump();
-      final Switch switchWidget = tester.widget(find.byKey(const Key('send_radar_exif_toggle')));
-      expect(switchWidget.value, true);
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(find.text('QR Pair'), findsOneWidget);
+      expect(find.text('Web Beam (Browser)'), findsOneWidget);
+      expect(find.text('Local Hotspot'), findsOneWidget);
+      expect(find.text('Connect by IP Address'), findsOneWidget);
+      expect(find.text('Scrub photo EXIF metadata'), findsOneWidget);
+
+      await tester.tap(find.text('Scrub photo EXIF metadata'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      await tester.tap(moreBtn);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      final CheckedPopupMenuItem<String> exifItem = tester.widget(
+        find.ancestor(
+          of: find.text('Scrub photo EXIF metadata'),
+          matching: find.byType(CheckedPopupMenuItem<String>),
+        ),
+      );
+      expect(exifItem.checked, isTrue);
     });
 
     testWidgets('Tapping Send button on a peer initiates transfer', (tester) async {

@@ -43,3 +43,4 @@ powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command ^
 echo Launching PeerLink...
 start "" /D "%INSTALL_DIR%" "%INSTALL_DIR%\peerlink.exe"
 exit /b 0
+

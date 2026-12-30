@@ -602,6 +602,82 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
                           visualDensity: VisualDensity.compact,
                         ),
                       ),
+                      const SizedBox(width: 2),
+                      PopupMenuButton<String>(
+                        key: const Key('send_radar_more_options_button'),
+                        tooltip: 'More options',
+                        icon: const Icon(Icons.more_vert_rounded, color: colorOnSurface, size: 22),
+                        color: Colors.white,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        onSelected: (value) async {
+                          if (value == 'exif') {
+                            setState(() => _stripExifMetadata = !_stripExifMetadata);
+                          } else if (value == 'qr') {
+                            final localName = await AppSettingsService.instance.resolveDeviceName();
+                            if (!context.mounted) return;
+                            final localId = NodeIpcClient.instance.currentState.peerId ?? 'peer_local';
+                            QrPairingSheet.show(
+                              context,
+                              deviceName: localName,
+                              peerId: localId,
+                              fingerprint: DeviceTrustService.instance.getLocalFingerprint(localId),
+                            );
+                          } else if (value == 'web_beam') {
+                            WebBeamModal.showLive(context, initialPaths: widget.selectedPaths);
+                          } else if (value == 'hotspot') {
+                            LocalHotspotModal.show(context);
+                          } else if (value == 'direct_ip') {
+                            _showDirectIpDialog();
+                          }
+                        },
+                        itemBuilder: (ctx) => [
+                          PopupMenuItem(
+                            value: 'qr',
+                            child: const ListTile(
+                              dense: true,
+                              contentPadding: EdgeInsets.zero,
+                              leading: Icon(Icons.qr_code_rounded, size: 19, color: colorPrimary),
+                              title: Text('QR Pair', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500)),
+                            ),
+                          ),
+                          PopupMenuItem(
+                            value: 'web_beam',
+                            child: const ListTile(
+                              dense: true,
+                              contentPadding: EdgeInsets.zero,
+                              leading: Icon(Icons.language_rounded, size: 19, color: colorPrimary),
+                              title: Text('Web Beam (Browser)', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500)),
+                            ),
+                          ),
+                          PopupMenuItem(
+                            value: 'hotspot',
+                            child: const ListTile(
+                              dense: true,
+                              contentPadding: EdgeInsets.zero,
+                              leading: Icon(Icons.wifi_tethering_rounded, size: 19, color: colorPrimary),
+                              title: Text('Local Hotspot', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500)),
+                            ),
+                          ),
+                          PopupMenuItem(
+                            value: 'direct_ip',
+                            child: const ListTile(
+                              dense: true,
+                              contentPadding: EdgeInsets.zero,
+                              leading: Icon(Icons.lan_rounded, size: 19, color: colorPrimary),
+                              title: Text('Connect by IP Address', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500)),
+                            ),
+                          ),
+                          const PopupMenuDivider(),
+                          CheckedPopupMenuItem<String>(
+                            value: 'exif',
+                            checked: _stripExifMetadata,
+                            child: const Text(
+                              'Scrub photo EXIF metadata',
+                              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500),
+                            ),
+                          ),
+                        ],
+                      ),
                     ],
                   ),
                   const SizedBox(height: 6),
@@ -969,114 +1045,6 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
                 },
               );
                 },
-              ),
-            ),
-
-            // Privacy / Exif Toggle Strip
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              decoration: const BoxDecoration(
-                color: colorSurfaceContainerLow,
-                border: Border(top: BorderSide(color: colorOutlineVariant, width: 0.5)),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.security_rounded, size: 16, color: colorSecondary),
-                  const SizedBox(width: 8),
-                  const Expanded(
-                    child: Text(
-                      'Scrub photo EXIF metadata (GPS/Camera)',
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: colorOnSurface),
-                    ),
-                  ),
-                  Switch.adaptive(
-                    key: const Key('send_radar_exif_toggle'),
-                    value: _stripExifMetadata,
-                    activeThumbColor: colorPrimary,
-                    onChanged: (val) => setState(() => _stripExifMetadata = val),
-                  ),
-                ],
-              ),
-            ),
-
-            // Alternative Transfer Methods Bar
-            Container(
-              decoration: const BoxDecoration(
-                color: colorSurfaceContainerLowest,
-                border: Border(
-                  top: BorderSide(color: colorOutlineVariant, width: 1.0),
-                ),
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 10.0),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      key: const Key('send_radar_qr_button'),
-                      onPressed: () async {
-                        final localName = await AppSettingsService.instance.resolveDeviceName();
-                        if (!context.mounted) return;
-                        final localId = NodeIpcClient.instance.currentState.peerId ?? 'peer_local';
-                        QrPairingSheet.show(
-                          context,
-                          deviceName: localName,
-                          peerId: localId,
-                          fingerprint: DeviceTrustService.instance.getLocalFingerprint(localId),
-                        );
-                      },
-                      icon: const Icon(Icons.qr_code_rounded, size: 16),
-                      label: const FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text('QR Pair', maxLines: 1, softWrap: false),
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: colorOnSurface,
-                        side: const BorderSide(color: colorOutlineVariant),
-                        minimumSize: const Size(0, 44),
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                        shape: const StadiumBorder(),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      key: const Key('send_radar_web_beam_button'),
-                      onPressed: () => WebBeamModal.showLive(context, initialPaths: widget.selectedPaths),
-                      icon: const Icon(Icons.language_rounded, size: 16),
-                      label: const FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text('Web Beam', maxLines: 1, softWrap: false),
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: colorPrimary,
-                        side: const BorderSide(color: colorPrimary),
-                        minimumSize: const Size(0, 44),
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                        shape: const StadiumBorder(),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      key: const Key('send_radar_hotspot_button'),
-                      onPressed: () => LocalHotspotModal.show(context),
-                      icon: const Icon(Icons.wifi_tethering_rounded, size: 16),
-                      label: const FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text('Hotspot', maxLines: 1, softWrap: false),
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: colorOnSurfaceVariant,
-                        side: const BorderSide(color: colorOutlineVariant),
-                        minimumSize: const Size(0, 44),
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                        shape: const StadiumBorder(),
-                      ),
-                    ),
-                  ),
-                ],
               ),
             ),
           ],
