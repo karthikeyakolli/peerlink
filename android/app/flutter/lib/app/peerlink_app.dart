@@ -242,18 +242,17 @@ class _MainNavigationShellState extends State<MainNavigationShell>
     switch (_currentIndex) {
       case 0:
         return 0; // Home
-      case 1:
-      case 7:
-        return 1; // Spaces
       case 2:
-        return 2; // Devices
+        return 1; // Devices
       case 4:
       case 5:
-        return 3; // Activity / Transfers
+        return 2; // Activity / Transfers
       case 8:
-        return 4; // Search
+        return 3; // Search
+      case 1:
       case 6:
-        return 5; // Settings
+      case 7:
+        return 4; // Settings (includes Sync & Backup)
       default:
         return 0;
     }
@@ -319,11 +318,10 @@ class _MainNavigationShellState extends State<MainNavigationShell>
                           HapticFeedback.selectionClick();
                           final targetIndex = switch (railIdx) {
                             0 => 0, // Home
-                            1 => 1, // Spaces
-                            2 => 2, // Devices
-                            3 => 5, // Activity
-                            4 => 8, // Search
-                            5 => 6, // Settings
+                            1 => 2, // Devices
+                            2 => 5, // Activity
+                            3 => 8, // Search
+                            4 => 6, // Settings
                             _ => 0,
                           };
                           setState(() => _currentIndex = targetIndex);
@@ -362,11 +360,6 @@ class _MainNavigationShellState extends State<MainNavigationShell>
                             icon: Icon(Icons.home_outlined),
                             selectedIcon: Icon(Icons.home_rounded),
                             label: Text('Home'),
-                          ),
-                          NavigationRailDestination(
-                            icon: Icon(Icons.cloud_sync_outlined),
-                            selectedIcon: Icon(Icons.cloud_sync_rounded),
-                            label: Text('Sync'),
                           ),
                           NavigationRailDestination(
                             icon: Icon(Icons.devices_outlined),

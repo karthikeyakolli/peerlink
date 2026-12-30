@@ -518,7 +518,7 @@ class _VideoTheaterPlayerState extends State<VideoTheaterPlayer> {
                             const SizedBox(width: 8),
                             if (PlatformCapabilities.isWindows)
                               IconButton(
-                                tooltip: 'Open in Windows Default Player',
+                                tooltip: 'Default player',
                                 icon: Icon(
                                   Icons.open_in_new_rounded,
                                   color: _isAudioOnly ? const Color(0xFF202B3C) : Colors.white,

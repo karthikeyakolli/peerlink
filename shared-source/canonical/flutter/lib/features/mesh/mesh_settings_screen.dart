@@ -114,7 +114,7 @@ class _MeshSettingsScreenState extends State<MeshSettingsScreen> {
             _sectionCard([
               SwitchListTile(
                 title: const Text('Run at Windows Startup'),
-                subtitle: const Text('Keep PeerLink ready in the system tray on sign-in'),
+                subtitle: const Text('Tray on sign-in'),
                 value: _runAtStartup,
                 onChanged: (v) async {
                   final ok = await DesktopShellBridge.instance.setRunAtStartupEnabled(v);
@@ -123,7 +123,7 @@ class _MeshSettingsScreenState extends State<MeshSettingsScreen> {
               ),
               SwitchListTile(
                 title: const Text('Explorer "Send with PeerLink"'),
-                subtitle: const Text('Add right-click menu entry for any file in Windows Explorer'),
+                subtitle: const Text('Explorer right-click menu'),
                 value: _explorerMenu,
                 onChanged: (v) async {
                   final ok = await DesktopShellBridge.instance.setExplorerContextMenuEnabled(v);
@@ -133,17 +133,17 @@ class _MeshSettingsScreenState extends State<MeshSettingsScreen> {
               const ListTile(
                 leading: Icon(Icons.keyboard_rounded, color: Color(0xFF1D4ED8)),
                 title: Text('Global Quick-Send Hotkey'),
-                subtitle: Text('Press Ctrl + Shift + S anytime to open Quick-Send'),
+                subtitle: Text('Ctrl + Shift + S'),
               ),
               const ListTile(
                 leading: Icon(Icons.minimize_rounded, color: Color(0xFF059669)),
                 title: Text('Minimize to Tray on Close'),
-                subtitle: Text('Minimize to tray on close'),
+                subtitle: Text('Hide to tray on close'),
               ),
               ListTile(
                 leading: const Icon(Icons.security_rounded, color: Color(0xFF0F766E)),
                 title: const Text('Windows Firewall & Private LAN'),
-                subtitle: const Text('Open network settings to allow PeerRoom (45821/45822) on Private Wi-Fi'),
+                subtitle: const Text('Allow Private LAN'),
                 trailing: const Icon(Icons.open_in_new_rounded, size: 18),
                 onTap: () => DesktopShellBridge.instance.openFirewallSettings(),
               ),

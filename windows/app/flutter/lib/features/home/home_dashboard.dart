@@ -539,7 +539,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                 _DivisionSheetAction(
                   icon: Icons.laptop_chromebook_rounded,
                   title: 'Connect PC',
-                  subtitle: 'Pair with PeerLink on Windows over Wi-Fi',
+                  subtitle: 'Wi-Fi pair',
                   onTap: () => _showConnectToPcSheet(context),
                 ),
                 _DivisionSheetAction(

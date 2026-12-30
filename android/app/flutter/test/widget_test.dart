@@ -4,7 +4,7 @@ import 'package:peerlink/design_system/components/peerlink_logo_mark.dart';
 import 'package:peerlink/main.dart';
 
 void main() {
-  testWidgets('PeerLink shell renders 6 desktop destinations and no separate Share page',
+  testWidgets('PeerLink shell renders 5 desktop destinations and no separate Share/Sync rail item',
       (WidgetTester tester) async {
     await tester.pumpWidget(const PeerLinkApp());
     await tester.pumpAndSettle();
@@ -13,7 +13,7 @@ void main() {
     expect(find.text('Home'), findsWidgets);
     expect(find.text('Devices'), findsOneWidget);
     expect(find.text('Activity'), findsOneWidget);
-    expect(find.text('Sync'), findsOneWidget);
+    expect(find.text('Sync'), findsNothing);
     expect(find.text('Search'), findsOneWidget);
     expect(find.text('Settings'), findsOneWidget);
 
