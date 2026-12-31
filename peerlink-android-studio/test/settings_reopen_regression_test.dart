@@ -1,9 +1,45 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:peerlink/features/settings/settings_screen.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  const desktopChannel = MethodChannel('org.peerlink/desktop_shell');
+
+  setUp(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(desktopChannel, (call) async {
+      if (call.method == 'getHardwareState') {
+        return {
+          'permissions': {
+            'storage': true,
+            'nearbyDevices': true,
+            'localNetwork': true,
+            'bluetooth': false,
+            'camera': true,
+            'microphone': true,
+            'notifications': true,
+          },
+          'hardware': {
+            'wifiEnabled': true,
+            'lanEnabled': true,
+            'usbEnabled': false,
+            'hotspotEnabled': false,
+            'bluetoothEnabled': false,
+          },
+        };
+      }
+      if (call.method == 'openSettingsPage') return true;
+      return null;
+    });
+  });
+
+  tearDown(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(desktopChannel, null);
+  });
 
   Future<void> scrollDownAndBackUp(WidgetTester tester) async {
     final scrollable = find.byType(Scrollable).first;

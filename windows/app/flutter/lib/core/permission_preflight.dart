@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../design_system/components/permission_readiness_sheet.dart';
 import '../platform/android_node_bridge.dart';
+import '../platform/desktop_shell_bridge.dart';
 import '../platform/platform_capabilities.dart';
 
 /// Capabilities that can be verified on-demand before any PeerLink action runs.
@@ -136,6 +137,31 @@ class PermissionPreflight {
 
   /// Fetches a fresh live snapshot from the platform bridge.
   static Future<PermissionSnapshot> checkLive() async {
+    if (PlatformCapabilities.isWindows) {
+      final winState = await DesktopShellBridge.instance.getHardwareState();
+      if (winState != null) {
+        return PermissionSnapshot(
+          permissions: winState['permissions'] ?? const {},
+          hardware: winState['hardware'] ?? const {},
+        );
+      }
+      return const PermissionSnapshot(
+        permissions: {
+          'storage': true,
+          'nearbyDevices': false,
+          'localNetwork': false,
+          'bluetooth': false,
+          'camera': false,
+          'microphone': false,
+          'notifications': true,
+        },
+        hardware: {
+          'wifiEnabled': false,
+          'hotspotEnabled': false,
+          'bluetoothEnabled': false,
+        },
+      );
+    }
     if (!PlatformCapabilities.isAndroid) {
       return const PermissionSnapshot(
         permissions: {
@@ -157,6 +183,21 @@ class PermissionPreflight {
     final perms = await AndroidNodeBridge.instance.checkPermissions();
     final hw = await AndroidNodeBridge.instance.checkHardwareStates();
     return PermissionSnapshot(permissions: perms, hardware: hw);
+  }
+
+  /// Opens the matching Windows `ms-settings:` page for [cap] when running on Windows.
+  static Future<bool> openWindowsSettingsFor(PeerLinkCapability cap) {
+    if (!PlatformCapabilities.isWindows) return Future.value(false);
+    final key = switch (cap) {
+      PeerLinkCapability.wifi || PeerLinkCapability.anyTransport => 'wifi',
+      PeerLinkCapability.hotspot => 'hotspot',
+      PeerLinkCapability.bluetooth => 'bluetooth',
+      PeerLinkCapability.camera => 'camera',
+      PeerLinkCapability.microphone => 'microphone',
+      PeerLinkCapability.notifications => 'notifications',
+      PeerLinkCapability.storage => 'storage',
+    };
+    return DesktopShellBridge.instance.openSettingsPage(key);
   }
 
   /// Verifies all [required] capabilities right now.

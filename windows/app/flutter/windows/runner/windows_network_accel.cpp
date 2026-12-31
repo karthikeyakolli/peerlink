@@ -4,7 +4,11 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <iphlpapi.h>
+#include <bluetoothapis.h>
 #include <shellapi.h>
+#include <winreg.h>
+
+#pragma comment(lib, "bthprops.lib")
 
 #include "windows_network_accel.h"
 
@@ -242,5 +246,201 @@ bool OpenMobileHotspotSettings() {
   HINSTANCE h = ShellExecuteW(nullptr, L"open",
                               L"ms-settings:network-mobilehotspot", nullptr,
                               nullptr, SW_SHOWNORMAL);
+  return reinterpret_cast<INT_PTR>(h) > 32;
+}
+
+namespace {
+
+bool IsBluetoothRadioAvailableAndOn() {
+  BLUETOOTH_FIND_RADIO_PARAMS params{};
+  params.dwSize = sizeof(params);
+  HANDLE radio = nullptr;
+  HBLUETOOTH_RADIO_FIND find = BluetoothFindFirstRadio(&params, &radio);
+  if (!find) {
+    return false;
+  }
+  bool any_radio = (radio != nullptr);
+  if (radio != nullptr) {
+    CloseHandle(radio);
+  }
+  BluetoothFindRadioClose(find);
+  return any_radio;
+}
+
+bool IsWindowsHotspotActive() {
+  ULONG buffer_size = 16 * 1024;
+  std::vector<BYTE> buffer;
+  DWORD rc = ERROR_BUFFER_OVERFLOW;
+  const ULONG flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST |
+                      GAA_FLAG_SKIP_DNS_SERVER;
+  for (int attempt = 0; attempt < 3; ++attempt) {
+    buffer.resize(buffer_size);
+    rc = GetAdaptersAddresses(
+        AF_INET, flags, nullptr,
+        reinterpret_cast<PIP_ADAPTER_ADDRESSES>(buffer.data()), &buffer_size);
+    if (rc != ERROR_BUFFER_OVERFLOW) break;
+  }
+  if (rc != NO_ERROR) return false;
+
+  for (PIP_ADAPTER_ADDRESSES adapter =
+           reinterpret_cast<PIP_ADAPTER_ADDRESSES>(buffer.data());
+       adapter != nullptr; adapter = adapter->Next) {
+    if (adapter->OperStatus != IfOperStatusUp) continue;
+    std::string desc_lower = ToLowerAscii(WideToUtf8(adapter->Description));
+    const bool is_wifi_direct_ap =
+        desc_lower.find("wi-fi direct virtual adapter") != std::string::npos ||
+        desc_lower.find("hosted network") != std::string::npos;
+    if (!is_wifi_direct_ap) continue;
+    for (PIP_ADAPTER_UNICAST_ADDRESS unicast = adapter->FirstUnicastAddress;
+         unicast != nullptr; unicast = unicast->Next) {
+      if (!unicast->Address.lpSockaddr ||
+          unicast->Address.lpSockaddr->sa_family != AF_INET) {
+        continue;
+      }
+      char ip_buf[INET_ADDRSTRLEN]{};
+      auto* sin = reinterpret_cast<SOCKADDR_IN*>(unicast->Address.lpSockaddr);
+      if (InetNtopA(AF_INET, &sin->sin_addr, ip_buf, sizeof(ip_buf))) {
+        std::string ip(ip_buf);
+        if (IsUsableIpv4(ip)) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+bool ReadPrivacyConsentAllowed(const wchar_t* capability_subkey) {
+  // Check both HKLM and HKCU ConsentStore; default to true only if key is
+  // absent (older Windows builds). Explicit "Deny" always returns false.
+  wchar_t path[256]{};
+  wsprintfW(path,
+            L"Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\%s",
+            capability_subkey);
+
+  auto check_hive = [&](HKEY hive) -> int {
+    HKEY key = nullptr;
+    if (RegOpenKeyExW(hive, path, 0, KEY_READ, &key) != ERROR_SUCCESS) {
+      return -1;
+    }
+    wchar_t val[64]{};
+    DWORD type = 0;
+    DWORD size = sizeof(val);
+    int result = -1;
+    if (RegQueryValueExW(key, L"Value", nullptr, &type,
+                         reinterpret_cast<LPBYTE>(val), &size) == ERROR_SUCCESS &&
+        type == REG_SZ) {
+      std::string lower = ToLowerAscii(WideToUtf8(val));
+      result = (lower == "deny") ? 0 : 1;
+    }
+    RegCloseKey(key);
+    return result;
+  };
+
+  int hklm = check_hive(HKEY_LOCAL_MACHINE);
+  if (hklm == 0) return false;
+  int hkcu = check_hive(HKEY_CURRENT_USER);
+  if (hkcu == 0) return false;
+  return true;
+}
+
+bool AreWindowsNotificationsEnabled() {
+  HKEY key = nullptr;
+  const wchar_t* path =
+      L"Software\\Microsoft\\Windows\\CurrentVersion\\PushNotifications";
+  if (RegOpenKeyExW(HKEY_CURRENT_USER, path, 0, KEY_READ, &key) !=
+      ERROR_SUCCESS) {
+    return true;
+  }
+  DWORD enabled = 1;
+  DWORD type = 0;
+  DWORD size = sizeof(enabled);
+  if (RegQueryValueExW(key, L"ToastEnabled", nullptr, &type,
+                       reinterpret_cast<LPBYTE>(&enabled), &size) ==
+          ERROR_SUCCESS &&
+      type == REG_DWORD) {
+    RegCloseKey(key);
+    return enabled != 0;
+  }
+  RegCloseKey(key);
+  return true;
+}
+
+}  // namespace
+
+flutter::EncodableMap GetWindowsHardwareStateEncodable() {
+  const auto adapters = EnumerateActiveNetworkAdapters();
+  bool wifi_enabled = false;
+  bool usb_enabled = false;
+  bool lan_enabled = false;
+  for (const auto& a : adapters) {
+    if (a.is_wifi) wifi_enabled = true;
+    if (a.is_usb) usb_enabled = true;
+    lan_enabled = true;
+  }
+  const bool hotspot_enabled = IsWindowsHotspotActive();
+  const bool bt_enabled = IsBluetoothRadioAvailableAndOn();
+  const bool camera_allowed = ReadPrivacyConsentAllowed(L"webcam");
+  const bool mic_allowed = ReadPrivacyConsentAllowed(L"microphone");
+  const bool notif_allowed = AreWindowsNotificationsEnabled();
+
+  flutter::EncodableMap perms;
+  perms[flutter::EncodableValue("storage")] = flutter::EncodableValue(true);
+  perms[flutter::EncodableValue("nearbyDevices")] =
+      flutter::EncodableValue(wifi_enabled || bt_enabled || hotspot_enabled);
+  perms[flutter::EncodableValue("localNetwork")] =
+      flutter::EncodableValue(lan_enabled || wifi_enabled || hotspot_enabled);
+  perms[flutter::EncodableValue("bluetooth")] =
+      flutter::EncodableValue(bt_enabled);
+  perms[flutter::EncodableValue("camera")] =
+      flutter::EncodableValue(camera_allowed);
+  perms[flutter::EncodableValue("microphone")] =
+      flutter::EncodableValue(mic_allowed);
+  perms[flutter::EncodableValue("notifications")] =
+      flutter::EncodableValue(notif_allowed);
+
+  flutter::EncodableMap hw;
+  hw[flutter::EncodableValue("wifiEnabled")] =
+      flutter::EncodableValue(wifi_enabled);
+  hw[flutter::EncodableValue("lanEnabled")] =
+      flutter::EncodableValue(lan_enabled);
+  hw[flutter::EncodableValue("usbEnabled")] =
+      flutter::EncodableValue(usb_enabled);
+  hw[flutter::EncodableValue("hotspotEnabled")] =
+      flutter::EncodableValue(hotspot_enabled);
+  hw[flutter::EncodableValue("bluetoothEnabled")] =
+      flutter::EncodableValue(bt_enabled);
+
+  flutter::EncodableMap root;
+  root[flutter::EncodableValue("permissions")] = flutter::EncodableValue(perms);
+  root[flutter::EncodableValue("hardware")] = flutter::EncodableValue(hw);
+  return root;
+}
+
+bool OpenWindowsSettingsPage(const std::string& page) {
+  const std::string key = ToLowerAscii(page);
+  const wchar_t* uri = nullptr;
+  if (key == "wifi") {
+    uri = L"ms-settings:network-wifi";
+  } else if (key == "bluetooth" || key == "bt") {
+    uri = L"ms-settings:bluetooth";
+  } else if (key == "hotspot") {
+    uri = L"ms-settings:network-mobilehotspot";
+  } else if (key == "camera") {
+    uri = L"ms-settings:privacy-webcam";
+  } else if (key == "microphone" || key == "mic") {
+    uri = L"ms-settings:privacy-microphone";
+  } else if (key == "notifications") {
+    uri = L"ms-settings:notifications";
+  } else if (key == "firewall" || key == "network" || key == "lan") {
+    uri = L"ms-settings:network-status";
+  } else if (key == "storage") {
+    uri = L"ms-settings:storagesense";
+  }
+  if (uri == nullptr) {
+    return false;
+  }
+  HINSTANCE h = ShellExecuteW(nullptr, L"open", uri, nullptr, nullptr,
+                              SW_SHOWNORMAL);
   return reinterpret_cast<INT_PTR>(h) > 32;
 }

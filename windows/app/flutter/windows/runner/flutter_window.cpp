@@ -156,6 +156,17 @@ bool FlutterWindow::OnCreate() {
           result->Success(flutter::EncodableValue(GetNetworkAdaptersEncodable()));
         } else if (method == "openMobileHotspotSettings") {
           result->Success(flutter::EncodableValue(OpenMobileHotspotSettings()));
+        } else if (method == "getHardwareState") {
+          result->Success(flutter::EncodableValue(GetWindowsHardwareStateEncodable()));
+        } else if (method == "openSettingsPage") {
+          std::string page;
+          if (const auto* args = std::get_if<flutter::EncodableMap>(call.arguments())) {
+            auto it = args->find(flutter::EncodableValue("page"));
+            if (it != args->end()) {
+              if (const auto* s = std::get_if<std::string>(&it->second)) page = *s;
+            }
+          }
+          result->Success(flutter::EncodableValue(OpenWindowsSettingsPage(page)));
         } else {
           result->NotImplemented();
         }

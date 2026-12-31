@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../platform/android_node_bridge.dart';
+import '../../platform/desktop_shell_bridge.dart';
+import '../../platform/platform_capabilities.dart';
 
 /// Enum representing the hardware capabilities required by PeerLink features.
 enum HardwareAccessType {
@@ -802,6 +804,17 @@ class _HardwareAccessCenterCardState extends State<HardwareAccessCenterCard> {
   Future<void> _refreshPermissionsAndHardware() async {
     setState(() => _isLoading = true);
     try {
+      if (PlatformCapabilities.isWindows) {
+        final winState = await DesktopShellBridge.instance.getHardwareState();
+        if (mounted) {
+          setState(() {
+            _permissions = winState?['permissions'] ?? const {};
+            _hardwareStates = winState?['hardware'] ?? const {};
+            _isLoading = false;
+          });
+        }
+        return;
+      }
       final perms = await AndroidNodeBridge.instance.checkPermissions();
       final hw = await AndroidNodeBridge.instance.checkHardwareStates();
       if (mounted) {
@@ -818,6 +831,21 @@ class _HardwareAccessCenterCardState extends State<HardwareAccessCenterCard> {
 
   Future<void> _requestPermission(HardwareAccessType type) async {
     try {
+      if (PlatformCapabilities.isWindows) {
+        final page = switch (type) {
+          HardwareAccessType.camera => 'camera',
+          HardwareAccessType.nearby => 'wifi',
+          HardwareAccessType.notifications => 'notifications',
+          HardwareAccessType.bluetooth => 'bluetooth',
+          HardwareAccessType.storage => 'storage',
+          HardwareAccessType.localNetwork => 'network',
+        };
+        await DesktopShellBridge.instance.openSettingsPage(page);
+        await Future.delayed(const Duration(milliseconds: 500));
+        _refreshPermissionsAndHardware();
+        widget.onPermissionsChanged?.call();
+        return;
+      }
       final res = await AndroidNodeBridge.instance.requestPermissions([type.id]);
       if (mounted) {
         setState(() {
@@ -831,7 +859,11 @@ class _HardwareAccessCenterCardState extends State<HardwareAccessCenterCard> {
 
   Future<void> _enableHardware(String hardwareType) async {
     try {
-      await AndroidNodeBridge.instance.requestEnableHardware(hardwareType);
+      if (PlatformCapabilities.isWindows) {
+        await DesktopShellBridge.instance.openSettingsPage(hardwareType);
+      } else {
+        await AndroidNodeBridge.instance.requestEnableHardware(hardwareType);
+      }
     } catch (_) {}
     await Future.delayed(const Duration(milliseconds: 500));
     _refreshPermissionsAndHardware();
@@ -839,6 +871,13 @@ class _HardwareAccessCenterCardState extends State<HardwareAccessCenterCard> {
 
   Future<void> _requestAll() async {
     try {
+      if (PlatformCapabilities.isWindows) {
+        await DesktopShellBridge.instance.openSettingsPage('network');
+        await Future.delayed(const Duration(milliseconds: 500));
+        widget.onPermissionsChanged?.call();
+        _refreshPermissionsAndHardware();
+        return;
+      }
       final toRequest = <String>[];
       for (final type in HardwareAccessType.values) {
         if (_permissions[type.permissionKey] != true) {

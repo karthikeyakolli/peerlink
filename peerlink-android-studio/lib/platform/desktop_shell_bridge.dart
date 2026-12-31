@@ -189,4 +189,46 @@ class DesktopShellBridge {
       return false;
     }
   }
+
+  /// Queries live Windows hardware radio states (Wi-Fi, LAN, USB, Hotspot, Bluetooth)
+  /// and Windows privacy consent store permissions (Camera, Microphone, Notifications).
+  Future<Map<String, Map<String, bool>>?> getHardwareState() async {
+    if (!Platform.isWindows) return null;
+    try {
+      final raw = await _channel.invokeMethod<dynamic>('getHardwareState');
+      if (raw is! Map) return null;
+      Map<String, bool> toBoolMap(dynamic src) {
+        final out = <String, bool>{};
+        if (src is Map) {
+          src.forEach((k, v) {
+            out[k.toString()] = v == true;
+          });
+        }
+        return out;
+      }
+
+      return {
+        'permissions': toBoolMap(raw['permissions']),
+        'hardware': toBoolMap(raw['hardware']),
+      };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Opens an allowlisted Windows `ms-settings:` page for requesting hardware access.
+  /// Supported keys: `wifi`, `bluetooth`, `hotspot`, `camera`, `microphone`,
+  /// `notifications`, `firewall`, `network`, `storage`.
+  Future<bool> openSettingsPage(String page) async {
+    if (!Platform.isWindows) return false;
+    try {
+      return await _channel.invokeMethod<bool>(
+            'openSettingsPage',
+            {'page': page},
+          ) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
 }
