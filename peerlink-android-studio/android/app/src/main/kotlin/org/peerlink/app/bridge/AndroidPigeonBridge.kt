@@ -42,6 +42,14 @@ class AndroidPigeonBridge(
     private var audioPlayer: android.media.MediaPlayer? = null
     private var audioPlayerPath: String? = null
     private var multicastLock: android.net.wifi.WifiManager.MulticastLock? = null
+    private val udpBeaconService = org.peerlink.app.discovery.AndroidUdpBeaconService { id, name, host, port, _ ->
+        try {
+            val localId = nodeFacade.localPeerId.value
+            if (id.isBlank() || id == localId) return@AndroidUdpBeaconService
+            val pid = PeerId.newBuilder().setValue(id).build()
+            nodeFacade.discoveryEngine.addManualPeer(pid, name, host, port)
+        } catch (_: Exception) {}
+    }
     private var discoveryListener: AndroidDiscoveryEngine.EngineListener? = null
     private var stateListener: org.peerlink.core.android.AndroidNodeStateMachine.StateChangeListener? = null
     private var lifecycleListener: AndroidNodeFacade.LifecycleEventListener? = null
@@ -193,9 +201,12 @@ class AndroidPigeonBridge(
         }
         incomingOfferListener = iol
         nodeFacade.addIncomingOfferListener(iol)
+
+        startUdpBeacon()
     }
 
     fun unregister() {
+        udpBeaconService.stop()
         methodChannel?.setMethodCallHandler(null)
         methodChannel = null
         eventChannel?.setStreamHandler(null)
@@ -241,6 +252,29 @@ class AndroidPigeonBridge(
             }
         } catch (_: Exception) {}
         multicastLock = null
+    }
+
+    private fun resolveLocalDeviceName(): String {
+        return try {
+            android.provider.Settings.Global.getString(
+                context?.contentResolver,
+                android.provider.Settings.Global.DEVICE_NAME
+            )?.takeIf { it.isNotBlank() } ?: (android.os.Build.MODEL ?: "Android Device")
+        } catch (_: Exception) {
+            android.os.Build.MODEL ?: "Android Device"
+        }
+    }
+
+    private fun startUdpBeacon() {
+        try {
+            val peerId = nodeFacade.keystoreManager.peerId.value
+            val port = nodeFacade.listeningPort.takeIf { it > 0 } ?: 8765
+            udpBeaconService.start(
+                localPeerId = peerId,
+                displayName = resolveLocalDeviceName(),
+                tcpPort = port
+            )
+        } catch (_: Exception) {}
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
@@ -561,19 +595,17 @@ class AndroidPigeonBridge(
                     nodeFacade.discoveryEngine.sweepStalePeers(60_000L)
                     nodeFacade.discoveryEngine.stopAll()
                     nodeFacade.discoveryEngine.startAll()
-                    val deviceName = try {
-                        android.provider.Settings.Global.getString(
-                            context?.contentResolver,
-                            android.provider.Settings.Global.DEVICE_NAME
-                        )?.takeIf { it.isNotBlank() } ?: android.os.Build.MODEL
-                    } catch (_: Exception) {
-                        android.os.Build.MODEL ?: "Android Device"
-                    }
+                    val deviceName = resolveLocalDeviceName()
                     val port = nodeFacade.listeningPort.takeIf { it > 0 } ?: 8765
                     nodeFacade.discoveryEngine.startAdvertisingAll(
                         nodeFacade.keystoreManager.peerId,
                         deviceName,
                         port
+                    )
+                    udpBeaconService.start(
+                        localPeerId = nodeFacade.keystoreManager.peerId.value,
+                        displayName = deviceName,
+                        tcpPort = port
                     )
                     result.success(true)
                 } catch (e: Exception) {

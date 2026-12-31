@@ -376,7 +376,7 @@ public class AndroidNodeFacade {
 
         List<String> activeListeners = new ArrayList<>();
         if (lifecycleState.isOperational()) {
-            activeListeners.add("TCP://0.0.0.0:8765 (TLS/Ed25519)");
+            activeListeners.add("TCP://0.0.0.0:8765 (Direct TCP)");
         }
 
         List<String> usableTransports = Arrays.asList("TCP_TLS", "QUIC", "WIFI_DIRECT");

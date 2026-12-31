@@ -81,6 +81,7 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
   int _progressPercent = 0;
   DateTime? _transferStartTime;
   double _speedMbPerSec = 0.0;
+  String _windowsNetworkCategory = 'unknown';
 
   // Baseline peers fixture only active in automated widget test environment
   static final List<RadarPeerInfo> _mockPeers = Platform.environment['FLUTTER_TEST'] == 'true'
@@ -124,6 +125,7 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
     } else if (Platform.isWindows && Platform.environment['FLUTTER_TEST'] != 'true') {
       unawaited(WindowsNodeManager.instance.autoStartAndAuthenticate());
       unawaited(DesktopLanDiscoveryService.instance.start());
+      unawaited(_refreshWindowsNetworkCategory());
     }
 
     _nodeEventSub = AndroidNodeBridge.instance.events.listen((event) {
@@ -399,6 +401,67 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
     }
   }
 
+  Future<void> _refreshWindowsNetworkCategory() async {
+    if (!Platform.isWindows || Platform.environment['FLUTTER_TEST'] == 'true') return;
+    await DesktopShellBridge.instance.getHardwareState();
+    if (!mounted) return;
+    final category = DesktopShellBridge.instance.lastNetworkCategory;
+    if (category != _windowsNetworkCategory) {
+      setState(() => _windowsNetworkCategory = category);
+    }
+  }
+
+  Widget _buildPublicNetworkBanner() {
+    return Container(
+      key: const Key('send_radar_public_wifi_banner'),
+      margin: const EdgeInsets.fromLTRB(16, 6, 16, 2),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFFBEB),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFFDE68A)),
+      ),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.warning_amber_rounded,
+            size: 16,
+            color: Color(0xFFD97706),
+          ),
+          const SizedBox(width: 8),
+          const Expanded(
+            child: Text(
+              'Public Wi-Fi · LAN may be blocked',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFF92400E),
+              ),
+            ),
+          ),
+          TextButton(
+            key: const Key('send_radar_public_wifi_settings_button'),
+            onPressed: () {
+              unawaited(DesktopShellBridge.instance.openSettingsPage('wifi'));
+            },
+            style: TextButton.styleFrom(
+              foregroundColor: const Color(0xFFB45309),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              minimumSize: const Size(0, 28),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: const Text(
+              'Open Settings',
+              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildWindowsVerificationBar(DesktopDiscoverySnapshot snap) {
     final isReady = snap.nodeState == WindowsNodeProcessState.running && snap.ipcConnected;
     final hasError = snap.lastError != null && snap.lastError!.isNotEmpty;
@@ -489,6 +552,7 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
               onPressed: () {
                 unawaited(WindowsNodeManager.instance.autoStartAndAuthenticate());
                 unawaited(DesktopLanDiscoveryService.instance.rescanNow());
+                unawaited(_refreshWindowsNetworkCategory());
               },
               style: TextButton.styleFrom(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -667,6 +731,7 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
                           } else if (Platform.isWindows && Platform.environment['FLUTTER_TEST'] != 'true') {
                             unawaited(WindowsNodeManager.instance.autoStartAndAuthenticate());
                             unawaited(DesktopLanDiscoveryService.instance.rescanNow());
+                            unawaited(_refreshWindowsNetworkCategory());
                           }
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
@@ -907,6 +972,8 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
                       // Primary Animated Radar Sonar Canvas with Clickable Peer Avatar Nodes
                       _buildRadarCanvas(peers),
                       if (isRealWindows) _buildWindowsVerificationBar(desktopSnapshot),
+                      if (isRealWindows && _windowsNetworkCategory == 'public')
+                        _buildPublicNetworkBanner(),
                       if (_statusMessage != null)
                         Container(
                           margin: const EdgeInsets.fromLTRB(16, 10, 16, 4),

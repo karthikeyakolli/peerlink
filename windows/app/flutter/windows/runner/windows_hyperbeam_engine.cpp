@@ -401,6 +401,34 @@ std::string FormatWsaError(const char* prefix, int code) {
   return std::string(prefix) + " (WSA error " + std::to_string(code) + ")";
 }
 
+std::string GetPeerIpString(SOCKET sock) {
+  sockaddr_storage addr{};
+  int len = sizeof(addr);
+  if (getpeername(sock, reinterpret_cast<sockaddr*>(&addr), &len) != 0) {
+    return {};
+  }
+  char buf[INET6_ADDRSTRLEN]{};
+  if (addr.ss_family == AF_INET) {
+    auto* sin = reinterpret_cast<sockaddr_in*>(&addr);
+    if (inet_ntop(AF_INET, &sin->sin_addr, buf, sizeof(buf))) {
+      return std::string(buf);
+    }
+  } else if (addr.ss_family == AF_INET6) {
+    auto* sin6 = reinterpret_cast<sockaddr_in6*>(&addr);
+    if (IN6_IS_ADDR_V4MAPPED(&sin6->sin6_addr)) {
+      in_addr v4{};
+      std::memcpy(&v4, &sin6->sin6_addr.s6_addr[12], sizeof(v4));
+      if (inet_ntop(AF_INET, &v4, buf, sizeof(buf))) {
+        return std::string(buf);
+      }
+    }
+    if (inet_ntop(AF_INET6, &sin6->sin6_addr, buf, sizeof(buf))) {
+      return std::string(buf);
+    }
+  }
+  return {};
+}
+
 }  // namespace
 
 struct WindowsHyperBeamEngine::TransferSession {
@@ -413,6 +441,7 @@ struct WindowsHyperBeamEngine::TransferSession {
   uint32_t chunk_size = 0;
   uint32_t total_chunks = 0;
   std::string expected_sha256_hex;
+  std::string owner_ip;
   std::vector<uint8_t> resume_mask;
   bool closed = false;
 
@@ -845,6 +874,12 @@ void WindowsHyperBeamEngine::HandleClient(uintptr_t client_sock, std::string sav
   SOCKET sock = static_cast<SOCKET>(client_sock);
   active_transfers_.fetch_add(1);
 
+  const std::string client_ip = GetPeerIpString(sock);
+  const auto is_owner = [&client_ip](const std::shared_ptr<TransferSession>& s) -> bool {
+    return s && !client_ip.empty() && !s->owner_ip.empty() &&
+           s->owner_ip == client_ip;
+  };
+
   std::wstring wide_save_dir = Utf8ToWide(save_dir);
   uint64_t tx_nonce = 1;
 
@@ -942,6 +977,7 @@ void WindowsHyperBeamEngine::HandleClient(uintptr_t client_sock, std::string sav
       session->chunk_size = chunk_size;
       session->total_chunks = total_chunks;
       session->expected_sha256_hex = std::move(sha256_hex);
+      session->owner_ip = client_ip;
 
       if (IsReparsePointPath(wide_save_dir) ||
           IsReparsePointPath(session->final_path) ||
@@ -1018,6 +1054,19 @@ void WindowsHyperBeamEngine::HandleClient(uintptr_t client_sock, std::string sav
         std::lock_guard<std::mutex> lock(state_mutex_);
         session = active_session_;
       }
+      if (session && !is_owner(session)) {
+        SetLastError("Rejected CHUNK_DATA from unauthorized peer: " +
+                     (client_ip.empty() ? std::string("unknown") : client_ip));
+        uint32_t reject_idx = frame.payload.size() >= 4
+                                  ? ReadBe32(frame.payload.data())
+                                  : 0xFFFFFFFFU;
+        std::vector<uint8_t> ack_payload;
+        WriteBe32(ack_payload, reject_idx);
+        ack_payload.push_back(0);
+        Frame ack{FrameType::kChunkAck, tx_nonce++, std::move(ack_payload)};
+        SendFrame(sock, ack);
+        break;
+      }
       if (frame.payload.size() < 4) {
         SetLastError("Malformed CHUNK_DATA frame");
         std::vector<uint8_t> ack_payload;
@@ -1061,6 +1110,13 @@ void WindowsHyperBeamEngine::HandleClient(uintptr_t client_sock, std::string sav
         std::lock_guard<std::mutex> lock(state_mutex_);
         session = active_session_;
       }
+      if (session && !is_owner(session)) {
+        SetLastError("Rejected COMPLETE from unauthorized peer: " +
+                     (client_ip.empty() ? std::string("unknown") : client_ip));
+        Frame done{FrameType::kComplete, tx_nonce++, {0}};
+        SendFrame(sock, done);
+        break;
+      }
       std::string err;
       bool ok = session && session->VerifyAndCommit(&err);
       if (session) {
@@ -1081,7 +1137,26 @@ void WindowsHyperBeamEngine::HandleClient(uintptr_t client_sock, std::string sav
 
     if (frame.type == FrameType::kCancelFile ||
         frame.type == FrameType::kCancelAll) {
-      ClearActiveSession();
+      std::shared_ptr<TransferSession> session_to_close;
+      bool rejected = false;
+      {
+        std::lock_guard<std::mutex> lock(state_mutex_);
+        if (active_session_) {
+          if (is_owner(active_session_)) {
+            session_to_close = std::move(active_session_);
+          } else {
+            rejected = true;
+          }
+        }
+      }
+      if (rejected) {
+        SetLastError("Rejected CANCEL from unauthorized peer: " +
+                     (client_ip.empty() ? std::string("unknown") : client_ip));
+        break;
+      }
+      if (session_to_close) {
+        session_to_close->Close();
+      }
       break;
     }
   }

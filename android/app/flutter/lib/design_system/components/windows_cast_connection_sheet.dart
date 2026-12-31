@@ -31,6 +31,7 @@ class _WindowsCastConnectionSheetState
   bool _loading = true;
   List<WindowsNetworkAdapter> _adapters = const [];
   Map<String, bool> _hardware = const {};
+  String _networkCategory = 'unknown';
   WindowsScreenCastStatus _cast = const WindowsScreenCastStatus();
 
   @override
@@ -49,6 +50,7 @@ class _WindowsCastConnectionSheetState
       setState(() {
         _adapters = adapters;
         _hardware = state?['hardware'] ?? const {};
+        _networkCategory = DesktopShellBridge.instance.lastNetworkCategory;
         _cast = cast;
         _loading = false;
       });
@@ -81,6 +83,38 @@ class _WindowsCastConnectionSheetState
         border: Border.all(
           color: active ? const Color(0xFFA7F3D0) : const Color(0xFFE2E8F0),
         ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: fg),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: fg,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _networkCategoryBadge(String category) {
+    final isPublic = category == 'public';
+    final bg = isPublic ? const Color(0xFFFFFBEB) : const Color(0xFFECFDF5);
+    final border = isPublic ? const Color(0xFFFDE68A) : const Color(0xFFA7F3D0);
+    final fg = isPublic ? const Color(0xFFB45309) : const Color(0xFF047857);
+    final label = isPublic ? 'Public' : 'Private';
+    final icon = isPublic ? Icons.public_rounded : Icons.lock_outline_rounded;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: border),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -165,6 +199,8 @@ class _WindowsCastConnectionSheetState
                     _pill('BT PAN', hasBtPan, Icons.bluetooth_connected_rounded),
                     _pill('Internet', hasInternet, Icons.public_rounded),
                     _pill('${streams}x Parallel', true, Icons.bolt_rounded),
+                    if (_networkCategory == 'public' || _networkCategory == 'private')
+                      _networkCategoryBadge(_networkCategory),
                   ],
                 ),
                 const SizedBox(height: 16),
@@ -179,13 +215,38 @@ class _WindowsCastConnectionSheetState
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'LAN Screen Cast',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF0F172A),
-                        ),
+                      Row(
+                        children: [
+                          const Text(
+                            'LAN Screen Cast',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF1F5F9),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(color: const Color(0xFFE2E8F0)),
+                            ),
+                            child: const Text(
+                              'HTTP',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF64748B),
+                                letterSpacing: 0.3,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 4),
                       Text(

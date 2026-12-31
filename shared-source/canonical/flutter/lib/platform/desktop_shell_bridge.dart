@@ -89,6 +89,10 @@ class DesktopShellBridge {
       StreamController<void>.broadcast();
 
   final List<String> _pendingLaunchArgs = [];
+  String _lastNetworkCategory = 'unknown';
+
+  /// Last reported Windows network category (`public`, `private`, `domain`, or `unknown`).
+  String get lastNetworkCategory => _lastNetworkCategory;
 
   Stream<List<String>> get droppedFilesStream => _droppedFilesController.stream;
   Stream<void> get trayQuickSendStream => _trayQuickSendController.stream;
@@ -243,6 +247,14 @@ class DesktopShellBridge {
           });
         }
         return out;
+      }
+
+      final rawHw = raw['hardware'];
+      if (rawHw is Map) {
+        final cat = rawHw['networkCategory']?.toString().trim().toLowerCase();
+        if (cat != null && cat.isNotEmpty) {
+          _lastNetworkCategory = cat;
+        }
       }
 
       return {

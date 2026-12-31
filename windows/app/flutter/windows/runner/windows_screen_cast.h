@@ -4,6 +4,7 @@
 #include <flutter/encodable_value.h>
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <memory>
 #include <mutex>
@@ -37,6 +38,7 @@ class WindowsScreenCastServer {
   void HandleClient(uintptr_t client_socket);
   void ReapFinishedClientsLocked();
   bool CapturePrimaryScreenJpeg(std::string* out_jpeg, int quality = 65);
+  bool GetCachedOrCaptureJpeg(std::string* out_jpeg, int quality = 60);
   static bool ConstantTimeEquals(const std::string& a, const std::string& b);
   static std::string GenerateHexToken(size_t bytes);
   static std::string DetectBestLanIp();
@@ -56,6 +58,9 @@ class WindowsScreenCastServer {
   std::mutex clients_mutex_;
   std::vector<uintptr_t> active_client_sockets_;
   std::vector<ClientThreadEntry> client_threads_;
+  std::mutex frame_cache_mutex_;
+  std::string cached_jpeg_;
+  std::chrono::steady_clock::time_point cached_frame_time_{};
   ULONG_PTR gdiplus_token_{0};
 };
 

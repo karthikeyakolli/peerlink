@@ -9,6 +9,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
@@ -165,6 +166,7 @@ public final class HyperBeamTransferEngine implements AutoCloseable {
         final int totalChunks;
         final String expectedSha256Hex;
         final HyperBeamResumeBitmask bitmask;
+        final InetAddress ownerAddress;
         private final FileChannel fileChannel;
         private final ReentrantReadWriteLock channelLock = new ReentrantReadWriteLock();
         private final Object bitmaskLock = new Object();
@@ -179,7 +181,8 @@ public final class HyperBeamTransferEngine implements AutoCloseable {
                 int chunkSize,
                 int totalChunks,
                 String expectedSha256Hex,
-                HyperBeamResumeBitmask bitmask) throws IOException {
+                HyperBeamResumeBitmask bitmask,
+                InetAddress ownerAddress) throws IOException {
             this.fileName = fileName;
             this.partFile = partFile;
             this.resumeFile = resumeFile;
@@ -189,6 +192,7 @@ public final class HyperBeamTransferEngine implements AutoCloseable {
             this.totalChunks = totalChunks;
             this.expectedSha256Hex = expectedSha256Hex;
             this.bitmask = bitmask;
+            this.ownerAddress = ownerAddress;
             this.fileChannel = FileChannel.open(
                     partFile.toPath(),
                     StandardOpenOption.CREATE,
@@ -201,6 +205,13 @@ public final class HyperBeamTransferEngine implements AutoCloseable {
 
         boolean isClosed() {
             return closed;
+        }
+
+        boolean isOwnedBy(InetAddress remoteAddress) {
+            if (ownerAddress == null || remoteAddress == null) {
+                return false;
+            }
+            return ownerAddress.equals(remoteAddress);
         }
 
         boolean writeChunk(int chunkIndex, byte[] data) throws IOException {
@@ -523,6 +534,7 @@ public final class HyperBeamTransferEngine implements AutoCloseable {
              DataOutputStream out = new DataOutputStream(new BufferedOutputStream(s.getOutputStream(), IO_BUFFER_BYTES))) {
 
             s.setSoTimeout(DEFAULT_READ_TIMEOUT_MS);
+            final InetAddress remoteAddress = s.getInetAddress();
 
             while (running.get()) {
                 Frame frame;
@@ -543,7 +555,7 @@ public final class HyperBeamTransferEngine implements AutoCloseable {
                                 return;
                             }
                             try {
-                                session = openOrResumeSession(frame.getPayload());
+                                session = openOrResumeSession(frame.getPayload(), remoteAddress);
                             } catch (InsufficientStorageException e) {
                                 byte[] reason = INSUFFICIENT_STORAGE_MESSAGE.getBytes(StandardCharsets.UTF_8);
                                 writeFrame(out, new Frame(FrameType.CANCEL_FILE, nextNonce(), reason));
@@ -564,19 +576,26 @@ public final class HyperBeamTransferEngine implements AutoCloseable {
                         int chunkIndex = buf.getInt();
                         byte[] chunkBytes = new byte[buf.remaining()];
                         buf.get(chunkBytes);
-                        boolean ok = session != null && session.writeChunk(chunkIndex, chunkBytes);
+                        boolean ok = false;
+                        if (session != null && session.isOwnedBy(remoteAddress)) {
+                            ok = session.writeChunk(chunkIndex, chunkBytes);
+                        } else if (session != null) {
+                            log.debug("Rejecting CHUNK_DATA from non-owner address {}", remoteAddress);
+                        }
                         writeFrame(out, new Frame(FrameType.CHUNK_ACK, nextNonce(), encodeChunkAckPayload(chunkIndex, ok)));
                     }
                     case COMPLETE -> {
                         TransferSession session = activeSession.get();
                         boolean ok = false;
-                        if (session != null) {
+                        if (session != null && session.isOwnedBy(remoteAddress)) {
                             try {
                                 ok = session.verifyAndCommit();
                             } finally {
                                 activeSession.compareAndSet(session, null);
                                 session.close();
                             }
+                        } else if (session != null) {
+                            log.debug("Rejecting COMPLETE from non-owner address {}", remoteAddress);
                         }
                         writeFrame(out, new Frame(FrameType.COMPLETE, nextNonce(), encodeCompletePayload(ok)));
                         return;
@@ -584,9 +603,13 @@ public final class HyperBeamTransferEngine implements AutoCloseable {
                     case HELLO -> writeFrame(out, new Frame(FrameType.HELLO, nextNonce(), frame.getPayload()));
                     case LINK_PROBE -> writeFrame(out, new Frame(FrameType.LINK_PROBE, nextNonce(), frame.getPayload()));
                     case CANCEL_FILE, CANCEL_ALL -> {
-                        TransferSession session = activeSession.getAndSet(null);
-                        if (session != null) {
-                            session.close();
+                        TransferSession session = activeSession.get();
+                        if (session != null && session.isOwnedBy(remoteAddress)) {
+                            if (activeSession.compareAndSet(session, null)) {
+                                session.close();
+                            }
+                        } else if (session != null) {
+                            log.debug("Ignoring {} from non-owner address {}", frame.getType(), remoteAddress);
                         }
                         return;
                     }
@@ -600,7 +623,7 @@ public final class HyperBeamTransferEngine implements AutoCloseable {
         }
     }
 
-    private TransferSession openOrResumeSession(byte[] manifestPayload) throws IOException {
+    private TransferSession openOrResumeSession(byte[] manifestPayload, InetAddress ownerAddress) throws IOException {
         ByteBuffer buf = ByteBuffer.wrap(manifestPayload).order(ByteOrder.BIG_ENDIAN);
         int nameLen = readBoundedLength(buf, MAX_FILE_NAME_BYTES, "nameLen");
         byte[] nameBytes = new byte[nameLen];
@@ -646,7 +669,7 @@ public final class HyperBeamTransferEngine implements AutoCloseable {
         }
 
         HyperBeamResumeBitmask bitmask = loadOrCreateBitmask(partFile, resumeFile, fileSize, totalChunks);
-        return new TransferSession(safeName, partFile, resumeFile, finalFile, fileSize, chunkSize, totalChunks, sha256Hex, bitmask);
+        return new TransferSession(safeName, partFile, resumeFile, finalFile, fileSize, chunkSize, totalChunks, sha256Hex, bitmask, ownerAddress);
     }
 
     /**

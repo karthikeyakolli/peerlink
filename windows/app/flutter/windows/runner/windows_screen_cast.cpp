@@ -293,6 +293,12 @@ void WindowsScreenCastServer::Stop() {
     if (t.joinable()) t.join();
   }
 
+  {
+    std::lock_guard<std::mutex> cache_lock(frame_cache_mutex_);
+    cached_jpeg_.clear();
+    cached_frame_time_ = {};
+  }
+
   if (was_running) {
     if (gdiplus_token_ != 0) {
       Gdiplus::GdiplusShutdown(gdiplus_token_);
@@ -418,6 +424,38 @@ bool WindowsScreenCastServer::CapturePrimaryScreenJpeg(std::string* out_jpeg,
   return ok;
 }
 
+bool WindowsScreenCastServer::GetCachedOrCaptureJpeg(std::string* out_jpeg,
+                                                     int quality) {
+  if (!out_jpeg) return false;
+  std::lock_guard<std::mutex> cache_lock(frame_cache_mutex_);
+  const auto now = std::chrono::steady_clock::now();
+  if (!cached_jpeg_.empty() &&
+      std::chrono::duration_cast<std::chrono::milliseconds>(now -
+                                                            cached_frame_time_)
+              .count() < 80) {
+    *out_jpeg = cached_jpeg_;
+    return true;
+  }
+
+  std::string fresh;
+  if (!CapturePrimaryScreenJpeg(&fresh, quality)) {
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    last_error_ = "Desktop locked or unavailable";
+    return false;
+  }
+
+  cached_jpeg_ = fresh;
+  cached_frame_time_ = std::chrono::steady_clock::now();
+  *out_jpeg = std::move(fresh);
+  {
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    if (last_error_ == "Desktop locked or unavailable") {
+      last_error_.clear();
+    }
+  }
+  return true;
+}
+
 void WindowsScreenCastServer::HandleClient(uintptr_t client_socket) {
   auto close_client = [this, client_socket]() {
     bool should_close = false;
@@ -500,7 +538,7 @@ void WindowsScreenCastServer::HandleClient(uintptr_t client_socket) {
   const std::string path = target.substr(0, target.find('?'));
   if (path == "/frame.jpg") {
     std::string jpeg;
-    if (!CapturePrimaryScreenJpeg(&jpeg, 65)) {
+    if (!GetCachedOrCaptureJpeg(&jpeg, 65)) {
       const char* k500 =
           "HTTP/1.1 500 Internal Server Error\r\nConnection: close\r\n\r\nCapture failed";
       SendAll(client_socket, k500, strlen(k500));
@@ -539,7 +577,7 @@ void WindowsScreenCastServer::HandleClient(uintptr_t client_socket) {
 
     std::string jpeg;
     while (running_.load()) {
-      if (!CapturePrimaryScreenJpeg(&jpeg, 60)) {
+      if (!GetCachedOrCaptureJpeg(&jpeg, 60)) {
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
         continue;
       }
