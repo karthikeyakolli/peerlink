@@ -85,6 +85,7 @@ class DesktopLanDiscoveryService {
   bool _started = false;
   bool _isSubnetProbing = false;
   String _localIp = '';
+  List<String> _activeLocalIps = const [];
   WindowsNetworkAdapter? _recommendedAdapter;
   String _localName = 'Windows Desktop';
   String _localId = '';
@@ -205,11 +206,14 @@ class DesktopLanDiscoveryService {
     try {
       sock.send(bytes, InternetAddress('255.255.255.255'), beaconPort);
     } catch (_) {}
-    if (_localIp.contains('.')) {
-      final parts = _localIp.split('.');
-      if (parts.length == 4) {
+    final sentBroadcasts = <String>{};
+    for (final ip in _activeLocalIps) {
+      final parts = ip.split('.');
+      if (parts.length != 4) continue;
+      final bcast = '${parts[0]}.${parts[1]}.${parts[2]}.255';
+      if (sentBroadcasts.add(bcast)) {
         try {
-          sock.send(bytes, InternetAddress('${parts[0]}.${parts[1]}.${parts[2]}.255'), beaconPort);
+          sock.send(bytes, InternetAddress(bcast), beaconPort);
         } catch (_) {}
       }
     }
@@ -257,20 +261,36 @@ class DesktopLanDiscoveryService {
     // Re-send UDP discovery beacon
     _sendBeacon();
 
-    // Probe local /24 subnet for devices actively listening on PeerLink TCP:8765
-    if (_isSubnetProbing || !_localIp.contains('.')) return;
-    final parts = _localIp.split('.');
-    if (parts.length != 4) return;
-    final prefix = '${parts[0]}.${parts[1]}.${parts[2]}';
+    // Probe ALL active local /24 subnets for devices listening on PeerLink TCP:8765 or PLHB:8766
+    if (_isSubnetProbing) return;
+    final prefixes = <String>{};
+    final selfIps = <String>{};
+    for (final ip in _activeLocalIps) {
+      selfIps.add(ip);
+      final parts = ip.split('.');
+      if (parts.length == 4) {
+        prefixes.add('${parts[0]}.${parts[1]}.${parts[2]}');
+      }
+    }
+    if (prefixes.isEmpty && _localIp.contains('.')) {
+      selfIps.add(_localIp);
+      final parts = _localIp.split('.');
+      if (parts.length == 4) {
+        prefixes.add('${parts[0]}.${parts[1]}.${parts[2]}');
+      }
+    }
+    if (prefixes.isEmpty) return;
 
     _isSubnetProbing = true;
     _emit();
 
     try {
       final targets = <String>[];
-      for (var i = 1; i <= 254; i++) {
-        final ip = '$prefix.$i';
-        if (ip != _localIp) targets.add(ip);
+      for (final prefix in prefixes) {
+        for (var i = 1; i <= 254; i++) {
+          final ip = '$prefix.$i';
+          if (!selfIps.contains(ip)) targets.add(ip);
+        }
       }
 
       const batchSize = 32;
@@ -289,29 +309,32 @@ class DesktopLanDiscoveryService {
   }
 
   Future<void> _probeHost(String ip) async {
-    final sw = Stopwatch()..start();
-    try {
-      final socket = await Socket.connect(
-        ip,
-        peerlinkTcpPort,
-        timeout: const Duration(milliseconds: 280),
-      );
-      sw.stop();
-      socket.destroy();
-      final existing = _lanPeers[ip];
-      _lanPeers[ip] = DesktopPeerRecord(
-        id: existing?.id ?? 'lan_${ip.replaceAll('.', '_')}',
-        name: existing?.name ?? 'PeerLink Device ($ip)',
-        host: ip,
-        port: peerlinkTcpPort,
-        technology: 'LAN TCP:8765',
-        deviceType: existing?.deviceType ?? 'phone',
-        rttMs: sw.elapsedMilliseconds,
-        lastSeenAt: DateTime.now(),
-      );
-      _emit();
-    } catch (_) {
-      // Expected for hosts not listening on PeerLink port 8765
+    for (final port in const [peerlinkTcpPort, 8766]) {
+      final sw = Stopwatch()..start();
+      try {
+        final socket = await Socket.connect(
+          ip,
+          port,
+          timeout: const Duration(milliseconds: 280),
+        );
+        sw.stop();
+        socket.destroy();
+        final existing = _lanPeers[ip];
+        _lanPeers[ip] = DesktopPeerRecord(
+          id: existing?.id ?? 'lan_${ip.replaceAll('.', '_')}',
+          name: existing?.name ?? 'PeerLink Device ($ip)',
+          host: ip,
+          port: port,
+          technology: port == 8766 ? 'HyperBeam :8766' : 'LAN TCP:8765',
+          deviceType: existing?.deviceType ?? 'phone',
+          rttMs: sw.elapsedMilliseconds,
+          lastSeenAt: DateTime.now(),
+        );
+        _emit();
+        return;
+      } catch (_) {
+        // Expected for hosts not listening on this port
+      }
     }
   }
 
@@ -329,6 +352,15 @@ class DesktopLanDiscoveryService {
   Future<void> _refreshNetworkAdapters() async {
     if (!Platform.isWindows) return;
     final adapters = await DesktopShellBridge.instance.getNetworkAdapters();
+    final ips = adapters
+        .map((a) => a.ip.trim())
+        .where((ip) => ip.isNotEmpty && !ip.startsWith('127.') && !ip.startsWith('169.254.'))
+        .toSet()
+        .toList();
+    if (_localIp.isNotEmpty && !ips.contains(_localIp) && !_localIp.startsWith('127.')) {
+      ips.add(_localIp);
+    }
+    _activeLocalIps = ips;
     if (adapters.isEmpty) {
       _recommendedAdapter = null;
       return;
