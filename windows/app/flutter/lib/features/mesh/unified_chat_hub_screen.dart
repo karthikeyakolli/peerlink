@@ -5,6 +5,7 @@ import '../../core/bluetooth_chat_history_service.dart';
 import '../../core/bluetooth_service.dart';
 import '../../core/error_message_simplifier.dart';
 import '../../core/mesh_chat_service.dart';
+import '../../platform/desktop_shell_bridge.dart';
 import '../../core/permission_preflight.dart';
 import '../../design_system/components/bluetooth_calling_modal.dart';
 import '../../design_system/components/local_walkie_talkie_sheet.dart';
@@ -507,10 +508,14 @@ class _UnifiedConversationScreenState extends State<UnifiedConversationScreen> {
             (l.timestamp.millisecondsSinceEpoch - m.timestamp.millisecondsSinceEpoch).abs() < 2000);
         if (!exists) {
           _lines.add(_ChatLine(
+            id: m.id,
             text: m.text,
             isMe: m.isMe,
             status: m.status,
             timestamp: m.timestamp,
+            attachmentName: m.attachmentName,
+            attachmentSizeBytes: m.attachmentSizeBytes,
+            localPath: m.localPath,
           ));
         }
       }
@@ -766,43 +771,59 @@ class _UnifiedConversationScreenState extends State<UnifiedConversationScreen> {
       );
       return;
     }
-    final size = await file.length();
-    if (!mounted) return;
-    if (size > 512 * 1024) {
-      final pathToSend = localPath;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('File too large (>512 KB)'),
-          action: SnackBarAction(
-            label: 'Send fast (Wi-Fi)',
-            onPressed: () {
-              if (!mounted) return;
-              FileTransferProgressScreen.open(
-                context,
-                peerId: widget.contact.id,
-                peerName: widget.contact.name,
-                transportLabel: 'Local Wi-Fi',
-                selectedPaths: [pathToSend],
-              );
-            },
-          ),
-        ),
-      );
-      return;
-    }
-
     final fileName = (displayName != null && displayName.isNotEmpty)
         ? displayName
         : localPath.split(RegExp(r'[\\/]')).last;
-    final bytes = await file.readAsBytes();
+    final size = await file.length();
     if (!mounted) return;
-
     final now = DateTime.now();
     final msgId = 'file_${now.microsecondsSinceEpoch}';
     final label = '📎 $fileName';
+    if (size > 512 * 1024) {
+      final pathToSend = localPath;
+      setState(() {
+        _errorBanner = null;
+        _lines.add(_ChatLine(
+          id: msgId,
+          text: label,
+          isMe: true,
+          status: 'WIFI_SUGGESTED',
+          timestamp: now,
+          attachmentName: fileName,
+          attachmentSizeBytes: size,
+          localPath: pathToSend,
+        ));
+      });
+      unawaited(_history.appendMessage(SavedChatMessage(
+        id: msgId,
+        peerKey: _historyKey,
+        peerName: widget.contact.name,
+        text: label,
+        isMe: true,
+        status: 'WIFI_SUGGESTED',
+        timestamp: now,
+        attachmentName: fileName,
+        attachmentSizeBytes: size,
+        localPath: pathToSend,
+      )));
+      return;
+    }
+
+    final bytes = await file.readAsBytes();
+    if (!mounted) return;
+
     setState(() {
       _errorBanner = null;
-      _lines.add(_ChatLine(id: msgId, text: label, isMe: true, status: 'QUEUED', timestamp: now));
+      _lines.add(_ChatLine(
+        id: msgId,
+        text: label,
+        isMe: true,
+        status: 'QUEUED',
+        timestamp: now,
+        attachmentName: fileName,
+        attachmentSizeBytes: size,
+        localPath: localPath,
+      ));
     });
     unawaited(_history.appendMessage(SavedChatMessage(
       id: msgId,
@@ -812,6 +833,9 @@ class _UnifiedConversationScreenState extends State<UnifiedConversationScreen> {
       isMe: true,
       status: 'QUEUED',
       timestamp: now,
+      attachmentName: fileName,
+      attachmentSizeBytes: size,
+      localPath: localPath,
     )));
 
     final addr = widget.contact.btAddress ?? widget.contact.id;
@@ -1011,54 +1035,86 @@ class _UnifiedConversationScreenState extends State<UnifiedConversationScreen> {
                     itemCount: _lines.length,
                     itemBuilder: (_, i) {
                       final line = _lines[i];
-                      return Align(
-                        alignment: line.isMe ? Alignment.centerRight : Alignment.centerLeft,
-                        child: Container(
-                          constraints: const BoxConstraints(maxWidth: 280),
-                          margin: const EdgeInsets.only(bottom: 8),
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                          decoration: BoxDecoration(
-                            color: line.isMe ? accent : Colors.white,
-                            borderRadius: BorderRadius.only(
-                              topLeft: const Radius.circular(16),
-                              topRight: const Radius.circular(16),
-                              bottomLeft: Radius.circular(line.isMe ? 16 : 4),
-                              bottomRight: Radius.circular(line.isMe ? 4 : 16),
-                            ),
-                            border: line.isMe ? null : Border.all(color: const Color(0xFFE2E8F0)),
-                          ),
-                          child: Column(
-                            crossAxisAlignment:
-                                line.isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                line.text,
-                                style: TextStyle(
-                                  color: line.isMe ? Colors.white : const Color(0xFF0F172A),
-                                  fontSize: 14,
+                      final showDateDivider = i == 0 ||
+                          !_isSameCalendarDay(_lines[i - 1].timestamp, line.timestamp);
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (showDateDivider)
+                            Center(
+                              child: Container(
+                                margin: const EdgeInsets.only(bottom: 10, top: 4),
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFE2E8F0),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  _formatChatDateDivider(line.timestamp),
+                                  style: const TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: Color(0xFF475569),
+                                  ),
                                 ),
                               ),
-                              const SizedBox(height: 3),
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
+                            ),
+                          Align(
+                            alignment: line.isMe ? Alignment.centerRight : Alignment.centerLeft,
+                            child: Container(
+                              constraints: const BoxConstraints(maxWidth: 285),
+                              margin: const EdgeInsets.only(bottom: 8),
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                              decoration: BoxDecoration(
+                                color: line.isMe ? accent : Colors.white,
+                                borderRadius: BorderRadius.only(
+                                  topLeft: const Radius.circular(16),
+                                  topRight: const Radius.circular(16),
+                                  bottomLeft: Radius.circular(line.isMe ? 16 : 4),
+                                  bottomRight: Radius.circular(line.isMe ? 4 : 16),
+                                ),
+                                border:
+                                    line.isMe ? null : Border.all(color: const Color(0xFFE2E8F0)),
+                              ),
+                              child: Column(
+                                crossAxisAlignment:
+                                    line.isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
                                 children: [
-                                  Text(
-                                    _formatChatTime(line.timestamp),
-                                    style: TextStyle(
-                                      color: (line.isMe ? Colors.white : const Color(0xFF64748B))
-                                          .withValues(alpha: 0.78),
-                                      fontSize: 10,
+                                  if (line.hasAttachment)
+                                    _buildInlineAttachmentContent(line, accent)
+                                  else
+                                    Text(
+                                      line.text,
+                                      style: TextStyle(
+                                        color: line.isMe ? Colors.white : const Color(0xFF0F172A),
+                                        fontSize: 14,
+                                      ),
                                     ),
+                                  const SizedBox(height: 3),
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        _formatChatTime(line.timestamp),
+                                        style: TextStyle(
+                                          color: (line.isMe
+                                                  ? Colors.white
+                                                  : const Color(0xFF64748B))
+                                              .withValues(alpha: 0.78),
+                                          fontSize: 10,
+                                        ),
+                                      ),
+                                      if (line.isMe) ...[
+                                        const SizedBox(width: 4),
+                                        _buildWhatsAppTick(line.status),
+                                      ],
+                                    ],
                                   ),
-                                  if (line.isMe) ...[
-                                    const SizedBox(width: 4),
-                                    _buildWhatsAppTick(line.status),
-                                  ],
                                 ],
                               ),
-                            ],
+                            ),
                           ),
-                        ),
+                        ],
                       );
                     },
                   ),
@@ -1118,6 +1174,165 @@ class _UnifiedConversationScreenState extends State<UnifiedConversationScreen> {
       ),
     );
   }
+  Widget _buildInlineAttachmentContent(_ChatLine line, Color accent) {
+    final name = line.attachmentName ?? line.text.replaceFirst('📎 ', '');
+    final sizeLabel = _formatChatFileSize(line.attachmentSizeBytes);
+    final path = line.localPath;
+    final hasFile = path != null && path.isNotEmpty;
+    final isImg = _isImageFileName(name);
+    final fg = line.isMe ? Colors.white : const Color(0xFF0F172A);
+    final sub = line.isMe
+        ? Colors.white.withValues(alpha: 0.82)
+        : const Color(0xFF64748B);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (isImg && hasFile && File(path).existsSync()) ...[
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: Image.file(
+              File(path),
+              width: 220,
+              height: 130,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+            ),
+          ),
+          const SizedBox(height: 6),
+        ],
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: line.isMe
+                    ? Colors.white.withValues(alpha: 0.18)
+                    : const Color(0xFFEFF6FF),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Icon(
+                isImg ? Icons.image_rounded : Icons.insert_drive_file_rounded,
+                size: 18,
+                color: line.isMe ? Colors.white : accent,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: fg,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  if (sizeLabel.isNotEmpty)
+                    Text(
+                      sizeLabel,
+                      style: TextStyle(color: sub, fontSize: 11),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        if (line.status == 'QUEUED') ...[
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: LinearProgressIndicator(
+              minHeight: 3,
+              backgroundColor: Colors.white.withValues(alpha: 0.25),
+              valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
+            ),
+          ),
+        ],
+        if (hasFile || line.status == 'WIFI_SUGGESTED') ...[
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            children: [
+              if (line.status == 'WIFI_SUGGESTED' && hasFile)
+                TextButton.icon(
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    backgroundColor: line.isMe
+                        ? Colors.white.withValues(alpha: 0.22)
+                        : const Color(0xFFDBEAFE),
+                    foregroundColor: line.isMe ? Colors.white : const Color(0xFF1D4ED8),
+                  ),
+                  onPressed: () {
+                    FileTransferProgressScreen.open(
+                      context,
+                      peerId: widget.contact.id,
+                      peerName: widget.contact.name,
+                      transportLabel: 'Local Wi-Fi',
+                      selectedPaths: [path],
+                    );
+                  },
+                  icon: const Icon(Icons.bolt_rounded, size: 14),
+                  label: const Text('Send fast (Wi-Fi)', style: TextStyle(fontSize: 11.5)),
+                ),
+              if (hasFile)
+                TextButton.icon(
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    foregroundColor: fg,
+                  ),
+                  onPressed: () {
+                    if (PlatformCapabilities.isWindows) {
+                      DesktopShellBridge.instance.openWithNativeApp(path);
+                    } else if (PlatformCapabilities.isAndroid) {
+                      AndroidNodeBridge.instance.openFile(path);
+                    }
+                  },
+                  icon: const Icon(Icons.open_in_new_rounded, size: 13),
+                  label: const Text('Open', style: TextStyle(fontSize: 11.5)),
+                ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+bool _isSameCalendarDay(DateTime a, DateTime b) =>
+    a.year == b.year && a.month == b.month && a.day == b.day;
+
+String _formatChatDateDivider(DateTime dt) {
+  final now = DateTime.now();
+  if (_isSameCalendarDay(dt, now)) return 'Today';
+  if (_isSameCalendarDay(dt, now.subtract(const Duration(days: 1)))) return 'Yesterday';
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return '${dt.day} ${months[(dt.month - 1).clamp(0, 11)]}';
+}
+
+String _formatChatFileSize(int? bytes) {
+  if (bytes == null || bytes <= 0) return '';
+  if (bytes < 1024) return '$bytes B';
+  if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(0)} KB';
+  return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+}
+
+bool _isImageFileName(String name) {
+  final lower = name.toLowerCase();
+  return lower.endsWith('.jpg') ||
+      lower.endsWith('.jpeg') ||
+      lower.endsWith('.png') ||
+      lower.endsWith('.webp') ||
+      lower.endsWith('.gif');
 }
 
 String _formatChatTime(DateTime dt) {
@@ -1150,6 +1365,9 @@ class _ChatLine {
   final bool isMe;
   final String status;
   final DateTime timestamp;
+  final String? attachmentName;
+  final int? attachmentSizeBytes;
+  final String? localPath;
 
   _ChatLine({
     this.id,
@@ -1157,7 +1375,14 @@ class _ChatLine {
     required this.isMe,
     required this.status,
     DateTime? timestamp,
+    this.attachmentName,
+    this.attachmentSizeBytes,
+    this.localPath,
   }) : timestamp = timestamp ?? DateTime.now();
+
+  bool get hasAttachment =>
+      (attachmentName != null && attachmentName!.isNotEmpty) ||
+      (localPath != null && localPath!.isNotEmpty);
 
   _ChatLine copyWith({String? status}) => _ChatLine(
         id: id,
@@ -1165,5 +1390,8 @@ class _ChatLine {
         isMe: isMe,
         status: status ?? this.status,
         timestamp: timestamp,
+        attachmentName: attachmentName,
+        attachmentSizeBytes: attachmentSizeBytes,
+        localPath: localPath,
       );
 }

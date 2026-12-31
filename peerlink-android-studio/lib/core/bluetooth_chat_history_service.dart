@@ -17,6 +17,11 @@ class SavedChatMessage {
   final bool isMe;
   final String status;
   final DateTime timestamp;
+  final String? attachmentName;
+  final int? attachmentSizeBytes;
+  final String? attachmentMime;
+  final String? localPath;
+  final String? transferId;
 
   const SavedChatMessage({
     required this.id,
@@ -26,9 +31,23 @@ class SavedChatMessage {
     required this.isMe,
     required this.status,
     required this.timestamp,
+    this.attachmentName,
+    this.attachmentSizeBytes,
+    this.attachmentMime,
+    this.localPath,
+    this.transferId,
   });
 
-  SavedChatMessage copyWith({String? status}) => SavedChatMessage(
+  bool get hasAttachment =>
+      (attachmentName != null && attachmentName!.isNotEmpty) ||
+      (localPath != null && localPath!.isNotEmpty);
+
+  SavedChatMessage copyWith({
+    String? status,
+    String? localPath,
+    String? transferId,
+  }) =>
+      SavedChatMessage(
         id: id,
         peerKey: peerKey,
         peerName: peerName,
@@ -36,6 +55,11 @@ class SavedChatMessage {
         isMe: isMe,
         status: status ?? this.status,
         timestamp: timestamp,
+        attachmentName: attachmentName,
+        attachmentSizeBytes: attachmentSizeBytes,
+        attachmentMime: attachmentMime,
+        localPath: localPath ?? this.localPath,
+        transferId: transferId ?? this.transferId,
       );
 
   Map<String, dynamic> toJson() => {
@@ -46,6 +70,11 @@ class SavedChatMessage {
         'isMe': isMe,
         'status': status,
         'timestampMs': timestamp.millisecondsSinceEpoch,
+        if (attachmentName != null) 'attachmentName': attachmentName,
+        if (attachmentSizeBytes != null) 'attachmentSizeBytes': attachmentSizeBytes,
+        if (attachmentMime != null) 'attachmentMime': attachmentMime,
+        if (localPath != null) 'localPath': localPath,
+        if (transferId != null) 'transferId': transferId,
       };
 
   factory SavedChatMessage.fromJson(Map<String, dynamic> j) => SavedChatMessage(
@@ -58,6 +87,11 @@ class SavedChatMessage {
         timestamp: DateTime.fromMillisecondsSinceEpoch(
           (j['timestampMs'] as num?)?.toInt() ?? DateTime.now().millisecondsSinceEpoch,
         ),
+        attachmentName: j['attachmentName']?.toString(),
+        attachmentSizeBytes: (j['attachmentSizeBytes'] as num?)?.toInt(),
+        attachmentMime: j['attachmentMime']?.toString(),
+        localPath: j['localPath']?.toString(),
+        transferId: j['transferId']?.toString(),
       );
 }
 
@@ -200,6 +234,30 @@ class BluetoothChatHistoryService extends ChangeNotifier {
     await _persist();
     notifyListeners();
   }
+
+  Future<void> updateMessageAttachment(
+    String peerKey,
+    String id, {
+    String? status,
+    String? localPath,
+    String? transferId,
+  }) async {
+    await ensureLoaded();
+    final key = peerKey.trim().toLowerCase();
+    final list = _byPeer[key];
+    if (list == null) return;
+    final idx = list.indexWhere((m) => m.id == id);
+    if (idx == -1) return;
+    list[idx] = list[idx].copyWith(
+      status: status,
+      localPath: localPath,
+      transferId: transferId,
+    );
+    await _persist();
+    notifyListeners();
+  }
+
+  int messageCountForPeer(String peerKey) => getMessages(peerKey).length;
 
   Future<void> clearConversation(String peerKey) async {
     await ensureLoaded();
