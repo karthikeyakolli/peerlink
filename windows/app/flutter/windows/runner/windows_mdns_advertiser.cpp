@@ -6,6 +6,7 @@
 
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <iphlpapi.h>
 #include <windows.h>
 
 #include <algorithm>
@@ -71,9 +72,86 @@ std::string GetLocalHostnameLabel() {
   return SanitizeDnsLabel(name);
 }
 
+std::string WideToUtf8(const wchar_t* wide) {
+  if (!wide || wide[0] == L'\0') return {};
+  int size_needed =
+      WideCharToMultiByte(CP_UTF8, 0, wide, -1, nullptr, 0, nullptr, nullptr);
+  if (size_needed <= 1) return {};
+  std::string out(size_needed - 1, '\0');
+  WideCharToMultiByte(CP_UTF8, 0, wide, -1, out.data(), size_needed, nullptr,
+                      nullptr);
+  return out;
+}
+
+bool IsVirtualAdapter(const std::string& name_lower,
+                      const std::string& desc_lower) {
+  static const char* kVirtualKeywords[] = {
+      "vethernet", "wsl",      "hyper-v",   "vmware",   "virtualbox",
+      "tailscale", "wireguard", "zerotier", "docker",   "loopback",
+  };
+  for (const char* kw : kVirtualKeywords) {
+    if (name_lower.find(kw) != std::string::npos ||
+        desc_lower.find(kw) != std::string::npos) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool IsUsableIpv4Nbo(uint32_t addr_nbo) {
+  if (addr_nbo == 0) return false;
+  const uint32_t addr_hbo = ntohl(addr_nbo);
+  if ((addr_hbo & 0xFF000000U) == 0x7F000000U) return false;  // 127.0.0.0/8
+  if ((addr_hbo & 0xFFFF0000U) == 0xA9FE0000U) return false;  // 169.254.0.0/16
+  return true;
+}
+
 uint32_t ResolveLocalIpv4Nbo() {
-  // Outbound UDP connect trick selects the primary local interface IPv4 address
-  // without sending any traffic on the wire.
+  // Prefer active, non-virtual physical/LAN adapters via GetAdaptersAddresses.
+  ULONG buffer_size = 16 * 1024;
+  std::vector<BYTE> buffer;
+  DWORD rc = ERROR_BUFFER_OVERFLOW;
+  const ULONG flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST |
+                      GAA_FLAG_SKIP_DNS_SERVER;
+  for (int attempt = 0; attempt < 3; ++attempt) {
+    buffer.resize(buffer_size);
+    rc = GetAdaptersAddresses(
+        AF_INET, flags, nullptr,
+        reinterpret_cast<PIP_ADAPTER_ADDRESSES>(buffer.data()), &buffer_size);
+    if (rc != ERROR_BUFFER_OVERFLOW) break;
+  }
+
+  if (rc == NO_ERROR) {
+    for (PIP_ADAPTER_ADDRESSES adapter =
+             reinterpret_cast<PIP_ADAPTER_ADDRESSES>(buffer.data());
+         adapter != nullptr; adapter = adapter->Next) {
+      if (adapter->OperStatus != IfOperStatusUp) continue;
+      if (adapter->IfType == IF_TYPE_SOFTWARE_LOOPBACK) continue;
+
+      const std::string name_lower =
+          ToLowerAscii(WideToUtf8(adapter->FriendlyName));
+      const std::string desc_lower =
+          ToLowerAscii(WideToUtf8(adapter->Description));
+      if (IsVirtualAdapter(name_lower, desc_lower)) continue;
+
+      for (PIP_ADAPTER_UNICAST_ADDRESS unicast = adapter->FirstUnicastAddress;
+           unicast != nullptr; unicast = unicast->Next) {
+        if (!unicast->Address.lpSockaddr ||
+            unicast->Address.lpSockaddr->sa_family != AF_INET) {
+          continue;
+        }
+        const auto* sin =
+            reinterpret_cast<const sockaddr_in*>(unicast->Address.lpSockaddr);
+        const uint32_t addr_nbo = sin->sin_addr.s_addr;
+        if (IsUsableIpv4Nbo(addr_nbo)) {
+          return addr_nbo;
+        }
+      }
+    }
+  }
+
+  // Fallback: outbound UDP connect trick selects the primary local interface
+  // IPv4 address without sending any traffic on the wire.
   SOCKET probe = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
   if (probe != INVALID_SOCKET) {
     sockaddr_in remote{};
@@ -88,8 +166,7 @@ uint32_t ResolveLocalIpv4Nbo() {
       if (getsockname(probe, reinterpret_cast<sockaddr*>(&local), &local_len) ==
           0) {
         const uint32_t addr_nbo = local.sin_addr.s_addr;
-        const uint32_t addr_hbo = ntohl(addr_nbo);
-        if (addr_nbo != 0 && (addr_hbo & 0xFF000000U) != 0x7F000000U) {
+        if (IsUsableIpv4Nbo(addr_nbo)) {
           closesocket(probe);
           return addr_nbo;
         }
@@ -109,8 +186,7 @@ uint32_t ResolveLocalIpv4Nbo() {
       for (addrinfo* p = res; p != nullptr; p = p->ai_next) {
         const auto* sin = reinterpret_cast<const sockaddr_in*>(p->ai_addr);
         const uint32_t addr_nbo = sin->sin_addr.s_addr;
-        const uint32_t addr_hbo = ntohl(addr_nbo);
-        if (addr_nbo != 0 && (addr_hbo & 0xFF000000U) != 0x7F000000U) {
+        if (IsUsableIpv4Nbo(addr_nbo)) {
           freeaddrinfo(res);
           return addr_nbo;
         }
@@ -315,14 +391,18 @@ bool WindowsMdnsAdvertiser::Start(uint16_t service_port,
     }
   }
 
-  service_port_ = service_port;
-  host_name_ = GetLocalHostnameLabel();
-  instance_name_ =
-      instance_name.empty() ? host_name_ : SanitizeDnsLabel(instance_name);
+  const std::string resolved_host_name = GetLocalHostnameLabel();
+  const std::string resolved_instance_name =
+      instance_name.empty() ? resolved_host_name
+                            : SanitizeDnsLabel(instance_name);
   const uint32_t initial_ipv4 = ResolveLocalIpv4Nbo();
   {
     std::lock_guard<std::mutex> lock(mutex_);
+    service_port_ = service_port;
+    host_name_ = resolved_host_name;
+    instance_name_ = resolved_instance_name;
     local_ipv4_nbo_ = initial_ipv4;
+    multicast_joined_ = false;
   }
 
   SOCKET sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
@@ -356,10 +436,13 @@ bool WindowsMdnsAdvertiser::Start(uint16_t service_port,
 
   ip_mreq mreq{};
   inet_pton(AF_INET, kMdnsMulticastAddr, &mreq.imr_multiaddr);
-  mreq.imr_interface.s_addr = htonl(INADDR_ANY);
+  mreq.imr_interface.s_addr = (initial_ipv4 != 0) ? initial_ipv4 : htonl(INADDR_ANY);
+  bool joined = false;
   if (setsockopt(sock, IPPROTO_IP, IP_ADD_MEMBERSHIP,
                  reinterpret_cast<const char*>(&mreq),
-                 sizeof(mreq)) == SOCKET_ERROR) {
+                 sizeof(mreq)) == 0) {
+    joined = true;
+  } else {
     // Keep running so periodic announcements retry once a network is ready.
     OutputDebugStringA("PeerLink mDNS: IP_ADD_MEMBERSHIP failed; will retry.\n");
   }
@@ -383,6 +466,7 @@ bool WindowsMdnsAdvertiser::Start(uint16_t service_port,
   {
     std::lock_guard<std::mutex> lock(mutex_);
     socket_ = static_cast<uintptr_t>(sock);
+    multicast_joined_ = joined;
     running_.store(true);
   }
 
@@ -433,6 +517,7 @@ void WindowsMdnsAdvertiser::Stop() {
     if (socket_ != kInvalidSocketVal) {
       sock_to_close = static_cast<SOCKET>(socket_);
       socket_ = kInvalidSocketVal;
+      multicast_joined_ = false;
     } else {
       sock_to_close = INVALID_SOCKET;
     }
@@ -451,15 +536,21 @@ void WindowsMdnsAdvertiser::Stop() {
 void WindowsMdnsAdvertiser::SendAnnouncement(uint32_t ttl_seconds) {
   SOCKET sock = INVALID_SOCKET;
   uint32_t ipv4_nbo = 0;
+  uint16_t port = 0;
+  std::string instance_name;
+  std::string host_name;
   {
     std::lock_guard<std::mutex> lock(mutex_);
     if (socket_ == kInvalidSocketVal) return;
     sock = static_cast<SOCKET>(socket_);
     ipv4_nbo = local_ipv4_nbo_;
+    port = service_port_;
+    instance_name = instance_name_;
+    host_name = host_name_;
   }
 
   const std::vector<uint8_t> pkt = BuildAnnouncementPacket(
-      instance_name_, host_name_, service_port_, ipv4_nbo, ttl_seconds);
+      instance_name, host_name, port, ipv4_nbo, ttl_seconds);
 
   sockaddr_in dest{};
   dest.sin_family = AF_INET;
@@ -513,9 +604,20 @@ void WindowsMdnsAdvertiser::AnnouncerLoop() {
       std::lock_guard<std::mutex> ip_lock(mutex_);
       local_ipv4_nbo_ = resolved_ipv4;
       if (resolved_ipv4 != 0 && socket_ != kInvalidSocketVal) {
+        SOCKET sock = static_cast<SOCKET>(socket_);
+        if (!multicast_joined_) {
+          ip_mreq mreq{};
+          inet_pton(AF_INET, kMdnsMulticastAddr, &mreq.imr_multiaddr);
+          mreq.imr_interface.s_addr = resolved_ipv4;
+          if (setsockopt(sock, IPPROTO_IP, IP_ADD_MEMBERSHIP,
+                         reinterpret_cast<const char*>(&mreq),
+                         sizeof(mreq)) == 0) {
+            multicast_joined_ = true;
+          }
+        }
         in_addr mcast_if{};
         mcast_if.s_addr = resolved_ipv4;
-        setsockopt(static_cast<SOCKET>(socket_), IPPROTO_IP, IP_MULTICAST_IF,
+        setsockopt(sock, IPPROTO_IP, IP_MULTICAST_IF,
                    reinterpret_cast<const char*>(&mcast_if), sizeof(mcast_if));
       }
     }

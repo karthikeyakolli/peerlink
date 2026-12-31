@@ -5,6 +5,8 @@
 #include <ws2tcpip.h>
 #include <iphlpapi.h>
 #include <bluetoothapis.h>
+#include <netlistmgr.h>
+#include <objbase.h>
 #include <shellapi.h>
 #include <winreg.h>
 
@@ -424,6 +426,60 @@ bool AreWindowsNotificationsEnabled() {
   return true;
 }
 
+std::string GetNetworkCategory() {
+  const HRESULT hr_init = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+  const bool should_uninit = SUCCEEDED(hr_init);
+  if (FAILED(hr_init) && hr_init != RPC_E_CHANGED_MODE) {
+    return "unknown";
+  }
+
+  std::string result = "unknown";
+  INetworkListManager* nlm = nullptr;
+  if (SUCCEEDED(CoCreateInstance(CLSID_NetworkListManager, nullptr, CLSCTX_ALL,
+                                 IID_INetworkListManager,
+                                 reinterpret_cast<void**>(&nlm))) &&
+      nlm != nullptr) {
+    IEnumNetworks* networks = nullptr;
+    if (SUCCEEDED(nlm->GetNetworks(NLM_ENUM_NETWORK_CONNECTED, &networks)) &&
+        networks != nullptr) {
+      bool saw_private = false;
+      bool saw_public = false;
+      bool saw_domain = false;
+      INetwork* network = nullptr;
+      ULONG fetched = 0;
+      while (networks->Next(1, &network, &fetched) == S_OK && fetched == 1 &&
+             network != nullptr) {
+        NLM_NETWORK_CATEGORY cat = NLM_NETWORK_CATEGORY_PUBLIC;
+        if (SUCCEEDED(network->GetCategory(&cat))) {
+          if (cat == NLM_NETWORK_CATEGORY_DOMAIN_AUTHENTICATED) {
+            saw_domain = true;
+          } else if (cat == NLM_NETWORK_CATEGORY_PRIVATE) {
+            saw_private = true;
+          } else if (cat == NLM_NETWORK_CATEGORY_PUBLIC) {
+            saw_public = true;
+          }
+        }
+        network->Release();
+        network = nullptr;
+      }
+      networks->Release();
+      if (saw_domain) {
+        result = "domain";
+      } else if (saw_private) {
+        result = "private";
+      } else if (saw_public) {
+        result = "public";
+      }
+    }
+    nlm->Release();
+  }
+
+  if (should_uninit) {
+    CoUninitialize();
+  }
+  return result;
+}
+
 }  // namespace
 
 flutter::EncodableMap GetWindowsHardwareStateEncodable() {
@@ -448,6 +504,7 @@ flutter::EncodableMap GetWindowsHardwareStateEncodable() {
   const bool camera_allowed = ReadPrivacyConsentAllowed(L"webcam");
   const bool mic_allowed = ReadPrivacyConsentAllowed(L"microphone");
   const bool notif_allowed = AreWindowsNotificationsEnabled();
+  const std::string network_category = GetNetworkCategory();
 
   flutter::EncodableMap perms;
   perms[flutter::EncodableValue("storage")] = flutter::EncodableValue(true);
@@ -481,6 +538,8 @@ flutter::EncodableMap GetWindowsHardwareStateEncodable() {
       flutter::EncodableValue(has_internet);
   hw[flutter::EncodableValue("recommendedStreamCount")] =
       flutter::EncodableValue(max_streams);
+  hw[flutter::EncodableValue("networkCategory")] =
+      flutter::EncodableValue(network_category);
 
   flutter::EncodableMap root;
   root[flutter::EncodableValue("permissions")] = flutter::EncodableValue(perms);

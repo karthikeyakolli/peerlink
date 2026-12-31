@@ -5,6 +5,7 @@
 #include <ws2bth.h>
 #include <bluetoothapis.h>
 #include <mmsystem.h>
+#include <shellapi.h>
 
 #include "windows_bluetooth_bridge.h"
 
@@ -887,9 +888,27 @@ void WindowsBluetoothBridge::HandleMethodCall(
     result->Success(flutter::EncodableValue(WriteFrame(kFrameJson, json)));
   } else if (method == "makeDiscoverable") {
     StartRfcommServer();
-    result->Success(flutter::EncodableValue(IsRadioEnabled()));
+    bool enabled = false;
+    BLUETOOTH_FIND_RADIO_PARAMS params{sizeof(BLUETOOTH_FIND_RADIO_PARAMS)};
+    HANDLE radio = nullptr;
+    HBLUETOOTH_RADIO_FIND h = BluetoothFindFirstRadio(&params, &radio);
+    if (h) {
+      enabled = BluetoothEnableDiscovery(radio, TRUE) != FALSE;
+      CloseHandle(radio);
+      BluetoothFindRadioClose(h);
+    }
+    if (!enabled) {
+      ShellExecuteW(nullptr, L"open", L"ms-settings:bluetooth", nullptr,
+                    nullptr, SW_SHOWNORMAL);
+    }
+    result->Success(flutter::EncodableValue(enabled || IsRadioEnabled()));
   } else if (method == "requestEnable") {
-    result->Success(flutter::EncodableValue(IsRadioEnabled()));
+    const bool already_enabled = IsRadioEnabled();
+    if (!already_enabled) {
+      ShellExecuteW(nullptr, L"open", L"ms-settings:bluetooth", nullptr,
+                    nullptr, SW_SHOWNORMAL);
+    }
+    result->Success(flutter::EncodableValue(already_enabled));
   } else if (method == "startVoiceStream") {
     StartVoiceLoop();
     result->Success(flutter::EncodableValue(voice_running_.load()));

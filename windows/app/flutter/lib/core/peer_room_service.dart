@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
+import 'network_utils.dart';
 import 'runtime_diagnostics_log.dart';
 
 class PeerRoomMember {
@@ -367,9 +368,13 @@ class PeerRoomService extends ChangeNotifier {
       );
       for (final iface in ifaces) {
         for (final addr in iface.addresses) {
-          if (!addr.address.startsWith('169.254.')) {
-            hints.add('${addr.address}:$_boundPort');
+          final ip = addr.address;
+          if (ip.startsWith('169.254.')) continue;
+          if (!NetworkUtils.isWindowsHotspotIp(ip) &&
+              NetworkUtils.isVirtualOrVpnInterfaceName(iface.name)) {
+            continue;
           }
+          hints.add('$ip:$_boundPort');
         }
       }
     } catch (e) {
@@ -506,11 +511,20 @@ class PeerRoomService extends ChangeNotifier {
             RuntimeDiagnosticsLog.instance.warn('ROOM', 'Beacon socket error: $err');
           },
         );
-      } catch (_) {
+      } catch (e) {
+        RuntimeDiagnosticsLog.instance.warn(
+          'ROOM',
+          'Host UDP discovery port $discoveryUdpPort unavailable ($e); falling back to ephemeral port 0. Room LAN beacons may not be discoverable.',
+        );
         try {
           _beaconSocket = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
           _beaconSocket!.broadcastEnabled = true;
-        } catch (_) {}
+        } catch (fallbackErr) {
+          RuntimeDiagnosticsLog.instance.warn(
+            'ROOM',
+            'Host UDP discovery fallback bind on port 0 failed: $fallbackErr',
+          );
+        }
       }
     }
 

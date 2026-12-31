@@ -54,6 +54,7 @@ class WindowsMdnsAdvertiser {
   std::string instance_name_;
   std::string host_name_;
   uint32_t local_ipv4_nbo_ = 0;
+  bool multicast_joined_ = false;
 };
 
 #endif  // RUNNER_WINDOWS_MDNS_ADVERTISER_H_

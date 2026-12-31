@@ -547,7 +547,23 @@ class WebBeamServerService {
       await activeSink.close();
       sink = null;
 
-      await partFile.rename(targetFile.path);
+      // Bounded retry for transient Windows Defender / indexer sharing violations.
+      FileSystemException? lastRenameErr;
+      for (var attempt = 0; attempt < 3; attempt++) {
+        try {
+          await partFile.rename(targetFile.path);
+          lastRenameErr = null;
+          break;
+        } on FileSystemException catch (e) {
+          lastRenameErr = e;
+          if (attempt < 2) {
+            await Future<void>.delayed(const Duration(milliseconds: 100));
+          }
+        }
+      }
+      if (lastRenameErr != null) {
+        throw lastRenameErr;
+      }
       final finalName = _basename(targetFile.path);
       if (Platform.isAndroid) {
         await AndroidNodeBridge.instance.scanMediaFile(targetFile.path);

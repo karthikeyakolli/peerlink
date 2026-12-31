@@ -13,6 +13,7 @@ import '../../core/operation_journal_service.dart';
 import '../../core/transfer/transfer_receive_policy_service.dart';
 import '../../platform/android_node_bridge.dart';
 import '../../platform/desktop_shell_bridge.dart';
+import '../../platform/hyperbeam_bridge.dart';
 import '../../platform/platform_capabilities.dart';
 import '../../platform/windows_node_manager.dart';
 import '../../design_system/components/qr_pairing_sheet.dart';
@@ -295,6 +296,61 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
       } else {
         final client = NodeIpcClient.instance;
         if (!client.isAuthenticated) {
+          final isHyperBeamPeer = peer.technology.toUpperCase().contains('HYPERBEAM') ||
+              peer.technology.contains(':8766');
+          final hasHostIp = peer.ip.trim().isNotEmpty && peer.ip.trim() != '127.0.0.1';
+          if (Platform.isWindows && (isHyperBeamPeer || hasHostIp)) {
+            int sentCount = 0;
+            for (int i = 0; i < outgoingPaths.length; i++) {
+              final path = outgoingPaths[i];
+              if (mounted) {
+                setState(() {
+                  _isSending = true;
+                  _sendFailed = false;
+                  _statusMessage =
+                      'Sending via HyperBeam (${i + 1}/${outgoingPaths.length}) to ${peer.name}...';
+                });
+              }
+              final ok = await HyperBeamBridge.instance.sendFile(
+                host: peer.ip.trim(),
+                port: HyperBeamBridge.defaultPort,
+                filePath: path,
+              );
+              if (ok) {
+                sentCount++;
+              } else {
+                break;
+              }
+            }
+            if (sentCount == outgoingPaths.length) {
+              if (mounted) {
+                setState(() {
+                  _isSending = false;
+                  _sendFailed = false;
+                  _statusMessage =
+                      'Sent $sentCount ${sentCount == 1 ? 'item' : 'items'} to ${peer.name} via HyperBeam';
+                });
+              }
+              FileStagingService.instance.clear();
+            } else {
+              if (mounted) {
+                final err = HyperBeamBridge.instance.lastStatus.lastError ?? 'HyperBeam transfer failed';
+                setState(() {
+                  _isSending = false;
+                  _sendFailed = true;
+                  _statusMessage = 'HyperBeam failed: $err';
+                });
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('HyperBeam failed: $err'),
+                    backgroundColor: const Color(0xFFDC2626),
+                    behavior: SnackBarBehavior.floating,
+                  ),
+                );
+              }
+            }
+            return;
+          }
           if (mounted) {
             setState(() {
               _isSending = false;
@@ -523,14 +579,23 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
       if (confirmed == true) {
         final ip = ipCtrl.text.trim();
         final port = int.tryParse(portCtrl.text.trim()) ?? 8765;
-        final name = nameCtrl.text.trim().isNotEmpty ? nameCtrl.text.trim() : ip;
-        if (ip.isNotEmpty && PlatformCapabilities.isAndroid) {
-          await AndroidNodeBridge.instance.addManualPeer(
-            peerId: 'manual-$ip',
-            name: name,
-            host: ip,
-            port: port,
-          );
+        final rawName = nameCtrl.text.trim();
+        final name = rawName.isNotEmpty ? rawName : ip;
+        if (ip.isNotEmpty) {
+          if (PlatformCapabilities.isAndroid) {
+            await AndroidNodeBridge.instance.addManualPeer(
+              peerId: 'manual-$ip',
+              name: name,
+              host: ip,
+              port: port,
+            );
+          } else if (Platform.isWindows) {
+            await DesktopLanDiscoveryService.instance.addManualPeer(
+              host: ip,
+              port: port,
+              name: rawName.isNotEmpty ? rawName : null,
+            );
+          }
         }
       }
     } finally {

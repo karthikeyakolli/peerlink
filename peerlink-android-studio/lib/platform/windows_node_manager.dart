@@ -37,6 +37,8 @@ class WindowsNodeManager {
   String? _lastError;
   String? get lastError => _lastError;
 
+  Future<bool>? _startingFuture;
+
   final StreamController<WindowsNodeProcessState> _stateController =
       StreamController<WindowsNodeProcessState>.broadcast();
   Stream<WindowsNodeProcessState> get stateStream => _stateController.stream;
@@ -116,9 +118,13 @@ class WindowsNodeManager {
     try {
       final exeFile = File(Platform.resolvedExecutable);
       final exeDir = exeFile.parent;
-      final bundledJava = File('${exeDir.parent.path}\\runtime\\bin\\java.exe');
-      if (bundledJava.existsSync()) {
-        return bundledJava.path;
+      final sideBySideJava = File('${exeDir.path}\\runtime\\bin\\java.exe');
+      if (sideBySideJava.existsSync()) {
+        return sideBySideJava.path;
+      }
+      final parentBundledJava = File('${exeDir.parent.path}\\runtime\\bin\\java.exe');
+      if (parentBundledJava.existsSync()) {
+        return parentBundledJava.path;
       }
     } catch (_) {}
     final javaHome = Platform.environment['JAVA_HOME'];
@@ -147,10 +153,25 @@ class WindowsNodeManager {
 
     final List<String> candidatePaths = [];
 
-    // Packaged release layout: relative to resolved executable (peerlink.exe)
+      // Packaged release layout: relative to resolved executable (peerlink.exe)
     try {
       final exeFile = File(Platform.resolvedExecutable);
       final exeDir = exeFile.parent;
+      // Check any peerlink-windows-node*.jar in ${exeDir.path}\lib\ first
+      for (final libDir in [Directory('${exeDir.path}\\lib'), Directory('${exeDir.parent.path}\\lib')]) {
+        try {
+          if (libDir.existsSync()) {
+            for (final entity in libDir.listSync(followLinks: false)) {
+              if (entity is File) {
+                final name = entity.uri.pathSegments.last.toLowerCase();
+                if (name.startsWith('peerlink-windows-node') && name.endsWith('.jar')) {
+                  candidatePaths.add(entity.path);
+                }
+              }
+            }
+          }
+        } catch (_) {}
+      }
       // If exe is in bin/peerlink.exe -> ../lib/peerlink-windows-node.jar
       candidatePaths.add('${exeDir.parent.path}\\lib\\peerlink-windows-node.jar');
       candidatePaths.add('${exeDir.parent.path}\\lib\\peerlink-windows-node-0.1.0-SNAPSHOT-all.jar');
@@ -254,6 +275,23 @@ class WindowsNodeManager {
   Future<bool> autoStartAndAuthenticate({
     NodeIpcClient? client,
     int port = AppConstants.defaultIpcPort,
+  }) {
+    final inFlight = _startingFuture;
+    if (inFlight != null) {
+      return inFlight;
+    }
+    final future = _autoStartAndAuthenticateInternal(client: client, port: port);
+    _startingFuture = future;
+    return future.whenComplete(() {
+      if (identical(_startingFuture, future)) {
+        _startingFuture = null;
+      }
+    });
+  }
+
+  Future<bool> _autoStartAndAuthenticateInternal({
+    NodeIpcClient? client,
+    int port = AppConstants.defaultIpcPort,
   }) async {
     _port = port;
     final targetClient = client ?? NodeIpcClient.instance;
@@ -268,6 +306,10 @@ class WindowsNodeManager {
     bool running = await isPortOpen(_port);
     if (!running) {
       running = await startBackgroundNode(port: _port);
+      if (!running) {
+        // Do not attempt loopback IPC authentication or reconnect loop on a dead port.
+        return false;
+      }
     } else {
       _notifyState(WindowsNodeProcessState.running);
     }

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'network_utils.dart';
 import 'webrtc_channel_service.dart';
 
 class NetworkDiagnosticResult {
@@ -45,25 +46,44 @@ class NetworkDiagnosticService {
         type: InternetAddressType.IPv4,
       );
 
+      // Prioritize physical non-virtual adapters:
+      // USB/RNDIS > Wi-Fi > Ethernet > 192.168.137.x hotspot.
+      int bestPriority = 999;
       for (final iface in interfaces) {
+        if (iface.addresses.isEmpty) continue;
         final lower = iface.name.toLowerCase();
-        if (lower.contains('rndis') || lower.contains('usb') || lower.contains('tether')) {
-          isUsb = true;
+        final addr = iface.addresses.first.address;
+        if (addr.startsWith('127.') || addr.startsWith('169.254.')) continue;
+        final isVirtual = NetworkUtils.isVirtualOrVpnInterfaceName(lower);
+        final isHotspot = NetworkUtils.isWindowsHotspotIp(addr);
+        if (isVirtual && !isHotspot) continue;
+
+        final int priority;
+        final bool ifaceIsUsb =
+            lower.contains('rndis') || lower.contains('usb') || lower.contains('tether');
+        final bool ifaceIsWifi = !isHotspot &&
+            (lower.contains('wlan') || lower.contains('wi-fi') || lower.contains('wifi'));
+        final bool ifaceIsWired = !isHotspot &&
+            (lower.contains('eth') || lower.contains('ethernet') || lower.contains('lan'));
+
+        if (ifaceIsUsb) {
+          priority = 1;
+        } else if (ifaceIsWifi) {
+          priority = 2;
+        } else if (ifaceIsWired) {
+          priority = 3;
+        } else if (isHotspot) {
+          priority = 4;
+        } else {
+          priority = 5;
+        }
+
+        if (priority < bestPriority) {
+          bestPriority = priority;
+          isUsb = ifaceIsUsb;
+          isWired = ifaceIsWired;
           ifName = iface.name;
-          ip = iface.addresses.first.address;
-          break;
-        } else if (lower.contains('eth') || lower.contains('ethernet') || lower.contains('lan')) {
-          isWired = true;
-          ifName = iface.name;
-          ip = iface.addresses.first.address;
-        } else if (lower.contains('wlan') || lower.contains('wi-fi') || lower.contains('wifi')) {
-          if (!isWired) {
-            ifName = iface.name;
-            ip = iface.addresses.first.address;
-          }
-        } else if (ip == '127.0.0.1' && iface.addresses.isNotEmpty) {
-          ifName = iface.name;
-          ip = iface.addresses.first.address;
+          ip = addr;
         }
       }
     } catch (_) {}

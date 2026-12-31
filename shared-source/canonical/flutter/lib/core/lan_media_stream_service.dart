@@ -255,19 +255,56 @@ class LanMediaStreamService {
 
     final rangeHeader = req.headers.value(HttpHeaders.rangeHeader);
     if (rangeHeader != null && rangeHeader.startsWith('bytes=')) {
-      final parts = rangeHeader.substring(6).split('-');
-      final start = int.tryParse(parts[0]) ?? 0;
-      final end = (parts.length > 1 && parts[1].isNotEmpty)
-          ? (int.tryParse(parts[1]) ?? (totalLength - 1))
-          : (totalLength - 1);
-      final clampedStart = start.clamp(0, totalLength > 0 ? totalLength - 1 : 0);
-      final clampedEnd = end.clamp(clampedStart, totalLength > 0 ? totalLength - 1 : 0);
-      final chunkLen = totalLength == 0 ? 0 : (clampedEnd - clampedStart + 1);
+      if (totalLength == 0) {
+        req.response.statusCode = HttpStatus.requestedRangeNotSatisfiable;
+        req.response.headers.set(HttpHeaders.contentRangeHeader, 'bytes */0');
+        await req.response.close();
+        return;
+      }
+      final spec = rangeHeader.substring(6).split(',').first.trim();
+      final parts = spec.split('-');
+      final sStr = parts.isNotEmpty ? parts[0].trim() : '';
+      final eStr = parts.length > 1 ? parts[1].trim() : '';
+
+      int start;
+      int end;
+      if (sStr.isEmpty && eStr.isNotEmpty) {
+        // Suffix range: bytes=-N
+        final suffix = int.tryParse(eStr);
+        if (suffix == null || suffix <= 0) {
+          req.response.statusCode = HttpStatus.requestedRangeNotSatisfiable;
+          req.response.headers.set(HttpHeaders.contentRangeHeader, 'bytes */$totalLength');
+          await req.response.close();
+          return;
+        }
+        start = (totalLength - suffix).clamp(0, totalLength - 1);
+        end = totalLength - 1;
+      } else {
+        final parsedStart = int.tryParse(sStr);
+        final parsedEnd = eStr.isNotEmpty ? int.tryParse(eStr) : (totalLength - 1);
+        if (parsedStart == null || parsedEnd == null) {
+          req.response.statusCode = HttpStatus.requestedRangeNotSatisfiable;
+          req.response.headers.set(HttpHeaders.contentRangeHeader, 'bytes */$totalLength');
+          await req.response.close();
+          return;
+        }
+        start = parsedStart;
+        end = parsedEnd;
+      }
+
+      if (start < 0 || start >= totalLength || end < start) {
+        req.response.statusCode = HttpStatus.requestedRangeNotSatisfiable;
+        req.response.headers.set(HttpHeaders.contentRangeHeader, 'bytes */$totalLength');
+        await req.response.close();
+        return;
+      }
+      end = end.clamp(start, totalLength - 1);
+      final chunkLen = end - start + 1;
 
       req.response.statusCode = HttpStatus.partialContent;
-      req.response.headers.set('Content-Range', 'bytes $clampedStart-$clampedEnd/$totalLength');
+      req.response.headers.set('Content-Range', 'bytes $start-$end/$totalLength');
       req.response.contentLength = chunkLen;
-      await req.response.addStream(file.openRead(clampedStart, clampedEnd + 1));
+      await req.response.addStream(file.openRead(start, end + 1));
       await req.response.close();
       return;
     }

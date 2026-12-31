@@ -81,7 +81,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
-      expect(find.text('Local node not connected'), findsWidgets);
+      expect(find.textContaining('HyperBeam'), findsWidgets);
     });
 
     testWidgets('Tapping a peer avatar node without authenticated node fails honestly', (tester) async {
@@ -95,7 +95,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
-      expect(find.text('Local node not connected'), findsWidgets);
+      expect(find.textContaining('HyperBeam'), findsWidgets);
     });
   });
 }

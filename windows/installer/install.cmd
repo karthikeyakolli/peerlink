@@ -22,7 +22,7 @@ if not exist "%INSTALL_DIR%" mkdir "%INSTALL_DIR%"
 
 echo Extracting PeerLink files...
 powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command ^
-  "Expand-Archive -LiteralPath '%ZIP_FILE%' -DestinationPath '%INSTALL_DIR%' -Force"
+  "try { Expand-Archive -LiteralPath $env:ZIP_FILE -DestinationPath $env:INSTALL_DIR -Force -ErrorAction Stop } catch { Write-Error $_.Exception.Message; exit 1 }"
 
 if errorlevel 1 (
   echo [ERROR] Failed to extract PeerLink files.
@@ -33,12 +33,12 @@ if errorlevel 1 (
 echo Creating Desktop and Start Menu shortcuts...
 powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command ^
   "$ws = New-Object -ComObject WScript.Shell; " ^
-  "$target = '%INSTALL_DIR%\peerlink.exe'; " ^
-  "$desk = [Environment]::GetFolderPath('Desktop') + '\PeerLink.lnk'; " ^
-  "$s1 = $ws.CreateShortcut($desk); $s1.TargetPath = $target; $s1.WorkingDirectory = '%INSTALL_DIR%'; $s1.IconLocation = $target + ',0'; $s1.Save(); " ^
+  "$target = Join-Path $env:INSTALL_DIR 'peerlink.exe'; " ^
+  "$desk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'PeerLink.lnk'; " ^
+  "$s1 = $ws.CreateShortcut($desk); $s1.TargetPath = $target; $s1.WorkingDirectory = $env:INSTALL_DIR; $s1.IconLocation = $target + ',0'; $s1.Save(); " ^
   "$startDir = [Environment]::GetFolderPath('Programs'); " ^
   "$start = Join-Path $startDir 'PeerLink.lnk'; " ^
-  "$s2 = $ws.CreateShortcut($start); $s2.TargetPath = $target; $s2.WorkingDirectory = '%INSTALL_DIR%'; $s2.IconLocation = $target + ',0'; $s2.Save();"
+  "$s2 = $ws.CreateShortcut($start); $s2.TargetPath = $target; $s2.WorkingDirectory = $env:INSTALL_DIR; $s2.IconLocation = $target + ',0'; $s2.Save();"
 
 echo Launching PeerLink...
 start "" /D "%INSTALL_DIR%" "%INSTALL_DIR%\peerlink.exe"

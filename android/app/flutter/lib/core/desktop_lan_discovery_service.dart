@@ -225,7 +225,11 @@ class DesktopLanDiscoveryService {
       if (decoded['type'] != 'PEERLINK_PEER') return;
       final peerId = (decoded['id'] ?? '').toString().trim();
       final host = dg.address.address;
-      if (peerId.isEmpty || peerId == _localId || host == _localIp || host == '127.0.0.1') {
+      if (peerId.isEmpty ||
+          peerId == _localId ||
+          host == _localIp ||
+          _activeLocalIps.contains(host) ||
+          host == '127.0.0.1') {
         return;
       }
       final name = (decoded['name'] ?? host).toString().trim();
@@ -349,31 +353,89 @@ class DesktopLanDiscoveryService {
     if (removed) _emit();
   }
 
+  /// Registers a direct IP peer on Windows and probes its TCP endpoint.
+  Future<DesktopPeerRecord> addManualPeer({
+    required String host,
+    int port = peerlinkTcpPort,
+    String? name,
+  }) async {
+    final cleanHost = host.trim();
+    final displayName =
+        (name != null && name.trim().isNotEmpty) ? name.trim() : 'PeerLink Device ($cleanHost)';
+    final initial = DesktopPeerRecord(
+      id: 'manual_${cleanHost.replaceAll('.', '_')}',
+      name: displayName,
+      host: cleanHost,
+      port: port,
+      technology: port == 8766 ? 'HyperBeam :8766' : 'Manual IP :$port',
+      deviceType: 'phone',
+      lastSeenAt: DateTime.now(),
+    );
+    _lanPeers[cleanHost] = initial;
+    _emit();
+
+    final sw = Stopwatch()..start();
+    try {
+      final socket = await Socket.connect(
+        cleanHost,
+        port,
+        timeout: const Duration(milliseconds: 1200),
+      );
+      sw.stop();
+      socket.destroy();
+      final verified = DesktopPeerRecord(
+        id: initial.id,
+        name: displayName,
+        host: cleanHost,
+        port: port,
+        technology: port == 8766 ? 'HyperBeam :8766' : 'LAN TCP:$port',
+        deviceType: initial.deviceType,
+        rttMs: sw.elapsedMilliseconds,
+        lastSeenAt: DateTime.now(),
+      );
+      _lanPeers[cleanHost] = verified;
+      _emit();
+      return verified;
+    } catch (_) {
+      return initial;
+    }
+  }
+
   Future<void> _refreshNetworkAdapters() async {
     if (!Platform.isWindows) return;
     final adapters = await DesktopShellBridge.instance.getNetworkAdapters();
-    final ips = adapters
-        .map((a) => a.ip.trim())
-        .where((ip) => ip.isNotEmpty && !ip.startsWith('127.') && !ip.startsWith('169.254.'))
-        .toSet()
+    final physicalAdapters = adapters
+        .where((a) {
+          final ip = a.ip.trim();
+          if (ip.isEmpty || ip.startsWith('127.') || ip.startsWith('169.254.')) {
+            return false;
+          }
+          if (NetworkUtils.isWindowsHotspotIp(ip)) return true;
+          return !NetworkUtils.isVirtualOrVpnInterfaceName(a.name);
+        })
         .toList();
-    if (_localIp.isNotEmpty && !ips.contains(_localIp) && !_localIp.startsWith('127.')) {
+    final ips = physicalAdapters.map((a) => a.ip.trim()).toSet().toList();
+    if (_localIp.isNotEmpty &&
+        !ips.contains(_localIp) &&
+        !_localIp.startsWith('127.') &&
+        !_localIp.startsWith('169.254.')) {
       ips.add(_localIp);
     }
     _activeLocalIps = ips;
-    if (adapters.isEmpty) {
+    final pool = physicalAdapters.isNotEmpty ? physicalAdapters : adapters;
+    if (pool.isEmpty) {
       _recommendedAdapter = null;
       return;
     }
-    _recommendedAdapter = adapters.firstWhere(
+    _recommendedAdapter = pool.firstWhere(
       (a) => a.isRecommendedFastPath,
-      orElse: () => adapters.firstWhere(
+      orElse: () => pool.firstWhere(
         (a) => a.isUsb && a.ip.isNotEmpty,
-        orElse: () => adapters.firstWhere(
+        orElse: () => pool.firstWhere(
           (a) => a.isWifi && a.ip.isNotEmpty,
-          orElse: () => adapters.firstWhere(
+          orElse: () => pool.firstWhere(
             (a) => a.ip.isNotEmpty,
-            orElse: () => adapters.first,
+            orElse: () => pool.first,
           ),
         ),
       ),
