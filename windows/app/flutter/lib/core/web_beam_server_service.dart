@@ -186,6 +186,7 @@ class WebBeamServerService {
       uploadCount: _state.uploadCount,
       lastUploadedFileName: _state.lastUploadedFileName,
       expiresAt: _state.expiresAt,
+      burnAfterDownload: _state.burnAfterDownload,
     ));
     return _state;
   }
@@ -286,6 +287,7 @@ class WebBeamServerService {
     final res = request.response;
     res.headers.set('X-Content-Type-Options', 'nosniff');
     res.headers.set('Cache-Control', 'no-store');
+    res.headers.set('Referrer-Policy', 'no-referrer');
 
     try {
       if (!_state.isRunning) {
@@ -379,14 +381,20 @@ class WebBeamServerService {
         res.headers.set('Content-Disposition', 'inline');
         final rangeHeader = request.headers.value(HttpHeaders.rangeHeader);
         if (rangeHeader != null && rangeHeader.startsWith('bytes=')) {
+          if (totalLen == 0) {
+            res.statusCode = HttpStatus.requestedRangeNotSatisfiable;
+            res.headers.set(HttpHeaders.contentRangeHeader, 'bytes */0');
+            await res.close();
+            return;
+          }
           final parts = rangeHeader.substring(6).split('-');
-          final start = (int.tryParse(parts[0]) ?? 0).clamp(0, totalLen > 0 ? totalLen - 1 : 0);
+          final start = (int.tryParse(parts[0]) ?? 0).clamp(0, totalLen - 1);
           final end = (parts.length > 1 && parts[1].isNotEmpty)
-              ? (int.tryParse(parts[1]) ?? (totalLen - 1)).clamp(start, totalLen > 0 ? totalLen - 1 : 0)
-              : (totalLen > 0 ? totalLen - 1 : 0);
+              ? (int.tryParse(parts[1]) ?? (totalLen - 1)).clamp(start, totalLen - 1)
+              : totalLen - 1;
           res.statusCode = HttpStatus.partialContent;
           res.headers.set('Content-Range', 'bytes $start-$end/$totalLen');
-          res.headers.set(HttpHeaders.contentLengthHeader, (totalLen == 0 ? 0 : end - start + 1).toString());
+          res.headers.set(HttpHeaders.contentLengthHeader, (end - start + 1).toString());
           if (request.method != 'HEAD') {
             await res.addStream(file.openRead(start, end + 1));
           }
@@ -477,9 +485,19 @@ class WebBeamServerService {
     }
   }
 
+  static const int maxUploadBytes = 2 * 1024 * 1024 * 1024; // 2 GB
+
   /// Streams an uploaded file directly from a Windows PC or mobile browser into
   /// PeerLink's local Vault using atomic .part staging and strict filename sanitization.
   Future<void> _handleUpload(HttpRequest request, HttpResponse res) async {
+    if (request.contentLength > maxUploadBytes) {
+      res.statusCode = HttpStatus.requestEntityTooLarge;
+      res.headers.contentType = ContentType.json;
+      res.write(jsonEncode({'ok': false, 'error': 'Upload exceeds 2 GB limit'}));
+      await res.close();
+      return;
+    }
+
     final rawName = request.uri.queryParameters['name'] ??
         request.headers.value('x-file-name') ??
         'uploaded_${DateTime.now().millisecondsSinceEpoch}.bin';
@@ -507,13 +525,26 @@ class WebBeamServerService {
     IOSink? sink;
     int totalBytes = 0;
     try {
-      sink = partFile.openWrite();
+      final activeSink = partFile.openWrite();
+      sink = activeSink;
       await for (final chunk in request) {
-        sink.add(chunk);
         totalBytes += chunk.length;
+        if (totalBytes > maxUploadBytes) {
+          await activeSink.close();
+          sink = null;
+          try {
+            if (partFile.existsSync()) partFile.deleteSync();
+          } catch (_) {}
+          res.statusCode = HttpStatus.requestEntityTooLarge;
+          res.headers.contentType = ContentType.json;
+          res.write(jsonEncode({'ok': false, 'error': 'Upload exceeds 2 GB limit'}));
+          await res.close();
+          return;
+        }
+        activeSink.add(chunk);
       }
-      await sink.flush();
-      await sink.close();
+      await activeSink.flush();
+      await activeSink.close();
       sink = null;
 
       await partFile.rename(targetFile.path);
@@ -534,6 +565,7 @@ class WebBeamServerService {
           uploadCount: _state.uploadCount + 1,
           lastUploadedFileName: finalName,
           expiresAt: _state.expiresAt,
+          burnAfterDownload: _state.burnAfterDownload,
         ));
       }
 
@@ -572,6 +604,16 @@ class WebBeamServerService {
     final cleaned = candidate.replaceAll(RegExp(r'[<>:"|?*\x00-\x1F]'), '_').trim();
     if (cleaned.isEmpty || cleaned == '.' || cleaned == '..') {
       return 'uploaded_file.bin';
+    }
+    final dot = cleaned.indexOf('.');
+    final stemUpper = (dot >= 0 ? cleaned.substring(0, dot) : cleaned).toUpperCase();
+    const reserved = {
+      'CON', 'PRN', 'AUX', 'NUL',
+      'COM1', 'COM2', 'COM3', 'COM4', 'COM5', 'COM6', 'COM7', 'COM8', 'COM9',
+      'LPT1', 'LPT2', 'LPT3', 'LPT4', 'LPT5', 'LPT6', 'LPT7', 'LPT8', 'LPT9',
+    };
+    if (reserved.contains(stemUpper)) {
+      return '_$cleaned';
     }
     return cleaned;
   }
@@ -682,7 +724,7 @@ class WebBeamServerService {
         buffer.writeln('    <div class="file-header">');
         buffer.writeln('      <div class="file-meta">');
         buffer.writeln('        <div class="file-title-row">');
-        buffer.writeln('          <span class="ext-badge">$ext</span>');
+        buffer.writeln('          <span class="ext-badge">${_htmlEscape(ext)}</span>');
         buffer.writeln('          <span class="fname">$safeName</span>');
         buffer.writeln('        </div>');
         buffer.writeln('        <div class="fsize">$safeSize</div>');

@@ -11,6 +11,8 @@ class WindowsNetworkAdapter {
   final int linkSpeedMbps;
   final bool isUsb;
   final bool isWifi;
+  final bool isBluetoothPan;
+  final int recommendedStreamCount;
   final bool isRecommendedFastPath;
 
   const WindowsNetworkAdapter({
@@ -20,11 +22,14 @@ class WindowsNetworkAdapter {
     required this.linkSpeedMbps,
     required this.isUsb,
     required this.isWifi,
+    this.isBluetoothPan = false,
+    this.recommendedStreamCount = 4,
     required this.isRecommendedFastPath,
   });
 
   factory WindowsNetworkAdapter.fromMap(Map<dynamic, dynamic> map) {
     final speedRaw = map['linkSpeedMbps'];
+    final streamRaw = map['recommendedStreamCount'];
     return WindowsNetworkAdapter(
       name: (map['name'] ?? '').toString(),
       description: (map['description'] ?? '').toString(),
@@ -32,7 +37,40 @@ class WindowsNetworkAdapter {
       linkSpeedMbps: speedRaw is num ? speedRaw.toInt() : int.tryParse('$speedRaw') ?? 0,
       isUsb: map['isUsb'] == true,
       isWifi: map['isWifi'] == true,
+      isBluetoothPan: map['isBluetoothPan'] == true,
+      recommendedStreamCount: streamRaw is num ? streamRaw.toInt() : 4,
       isRecommendedFastPath: map['isRecommendedFastPath'] == true,
+    );
+  }
+}
+
+/// Live state of the native Windows LAN MJPEG Screen Cast server.
+class WindowsScreenCastStatus {
+  final bool running;
+  final int port;
+  final String url;
+  final int activeViewers;
+  final int framesSent;
+  final String? lastError;
+
+  const WindowsScreenCastStatus({
+    this.running = false,
+    this.port = 8790,
+    this.url = '',
+    this.activeViewers = 0,
+    this.framesSent = 0,
+    this.lastError,
+  });
+
+  factory WindowsScreenCastStatus.fromMap(Map<dynamic, dynamic> map) {
+    final err = map['lastError']?.toString();
+    return WindowsScreenCastStatus(
+      running: map['running'] == true,
+      port: (map['port'] as num?)?.toInt() ?? 8790,
+      url: (map['url'] ?? '').toString(),
+      activeViewers: (map['activeViewers'] as num?)?.toInt() ?? 0,
+      framesSent: (map['framesSent'] as num?)?.toInt() ?? 0,
+      lastError: (err != null && err.isNotEmpty) ? err : null,
     );
   }
 }
@@ -218,7 +256,8 @@ class DesktopShellBridge {
 
   /// Opens an allowlisted Windows `ms-settings:` page for requesting hardware access.
   /// Supported keys: `wifi`, `bluetooth`, `hotspot`, `camera`, `microphone`,
-  /// `notifications`, `firewall`, `network`, `storage`.
+  /// `notifications`, `firewall`, `network`, `storage`, `cast`, `projection`,
+  /// `nearby`, `bttether`.
   Future<bool> openSettingsPage(String page) async {
     if (!Platform.isWindows) return false;
     try {
@@ -230,5 +269,44 @@ class DesktopShellBridge {
     } catch (_) {
       return false;
     }
+  }
+
+  /// Starts the native Win32 GDI+ token-protected LAN MJPEG Screen Cast server.
+  Future<WindowsScreenCastStatus> startScreenCast({int port = 8790}) async {
+    if (!Platform.isWindows) return const WindowsScreenCastStatus();
+    try {
+      final raw = await _channel.invokeMethod<dynamic>(
+        'startScreenCast',
+        {'port': port},
+      );
+      if (raw is Map) {
+        return WindowsScreenCastStatus.fromMap(raw);
+      }
+    } catch (e) {
+      return WindowsScreenCastStatus(port: port, lastError: '$e');
+    }
+    return const WindowsScreenCastStatus();
+  }
+
+  /// Stops the native Windows LAN Screen Cast server.
+  Future<bool> stopScreenCast() async {
+    if (!Platform.isWindows) return false;
+    try {
+      return await _channel.invokeMethod<bool>('stopScreenCast') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Queries the live status of the native Windows LAN Screen Cast server.
+  Future<WindowsScreenCastStatus> getScreenCastStatus() async {
+    if (!Platform.isWindows) return const WindowsScreenCastStatus();
+    try {
+      final raw = await _channel.invokeMethod<dynamic>('getScreenCastStatus');
+      if (raw is Map) {
+        return WindowsScreenCastStatus.fromMap(raw);
+      }
+    } catch (_) {}
+    return const WindowsScreenCastStatus();
   }
 }

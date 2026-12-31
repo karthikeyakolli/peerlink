@@ -9,8 +9,15 @@ import java.net.InetSocketAddress;
 import java.net.StandardSocketOptions;
 import java.nio.channels.ServerSocketChannel;
 import java.nio.channels.SocketChannel;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Real Java NIO TCP Transport Provider.
@@ -24,9 +31,11 @@ public class StandardTcpTransportProvider implements TransportProvider {
 
     private final String bindHost;
     private volatile ServerSocketChannel serverChannel;
-    private int listeningPort = 0;
+    private volatile int listeningPort = 0;
     private final AtomicBoolean isListening = new AtomicBoolean(false);
     private Thread acceptThread;
+    private final Set<StandardTcpTransportConnection> activeConnections = ConcurrentHashMap.newKeySet();
+    private final ExecutorService connectExecutor;
 
     public StandardTcpTransportProvider() {
         this("127.0.0.1");
@@ -34,6 +43,22 @@ public class StandardTcpTransportProvider implements TransportProvider {
 
     public StandardTcpTransportProvider(String bindHost) {
         this.bindHost = (bindHost != null && !bindHost.isBlank()) ? bindHost : "127.0.0.1";
+        AtomicInteger threadIdx = new AtomicInteger(1);
+        ThreadPoolExecutor executor = new ThreadPoolExecutor(
+                2,
+                8,
+                60L,
+                TimeUnit.SECONDS,
+                new LinkedBlockingQueue<>(64),
+                r -> {
+                    Thread t = new Thread(r, "peerlink-tcp-connect-" + threadIdx.getAndIncrement());
+                    t.setDaemon(true);
+                    return t;
+                },
+                new ThreadPoolExecutor.AbortPolicy()
+        );
+        executor.allowCoreThreadTimeOut(true);
+        this.connectExecutor = executor;
     }
 
     @Override
@@ -91,11 +116,27 @@ public class StandardTcpTransportProvider implements TransportProvider {
                     configureSocket(clientChannel);
                     connection = new StandardTcpTransportConnection(
                             clientChannel, TransportType.TRANSPORT_TYPE_DIRECT_TCP_TLS);
-                    connection.startReading();
-                    listener.onConnectionAccepted(connection);
+                    final StandardTcpTransportConnection acceptedConn = connection;
+                    acceptedConn.addLifecycleListener(new ConnectionLifecycleListener() {
+                        @Override
+                        public void onStateChanged(TransportConnection conn, ConnectionState oldState, ConnectionState newState) {
+                            if (newState == ConnectionState.CLOSED) {
+                                activeConnections.remove(acceptedConn);
+                            }
+                        }
+
+                        @Override
+                        public void onError(TransportConnection conn, Throwable throwable) {
+                        }
+                    });
+                    activeConnections.removeIf(conn -> conn.getState() == ConnectionState.CLOSED);
+                    activeConnections.add(acceptedConn);
+                    acceptedConn.startReading();
+                    listener.onConnectionAccepted(acceptedConn);
                 }
             } catch (Exception e) {
                 if (connection != null) {
+                    activeConnections.remove(connection);
                     try {
                         connection.close();
                     } catch (IOException closeEx) {
@@ -172,7 +213,7 @@ public class StandardTcpTransportProvider implements TransportProvider {
                 }
                 throw t instanceof RuntimeException ? (RuntimeException) t : new RuntimeException(t);
             }
-        });
+        }, connectExecutor);
     }
 
     @Override
@@ -186,14 +227,33 @@ public class StandardTcpTransportProvider implements TransportProvider {
             } catch (IOException e) {
                 log.warn("Error closing server channel: {}", e.getMessage());
             }
-            if (acceptThread != null) {
-                acceptThread.interrupt();
+            for (StandardTcpTransportConnection conn : activeConnections) {
+                try {
+                    conn.close();
+                } catch (IOException e) {
+                    log.debug("Error closing active accepted connection: {}", e.getMessage());
+                }
             }
+            activeConnections.clear();
+            Thread accepter = acceptThread;
+            acceptThread = null;
+            if (accepter != null) {
+                accepter.interrupt();
+                if (accepter != Thread.currentThread()) {
+                    try {
+                        accepter.join(1000L);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+            }
+            listeningPort = 0;
         }
     }
 
     @Override
     public void close() throws IOException {
         stopListening();
+        connectExecutor.shutdownNow();
     }
 }

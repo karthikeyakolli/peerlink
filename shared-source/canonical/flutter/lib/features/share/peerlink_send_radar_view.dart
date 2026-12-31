@@ -77,7 +77,6 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
   bool _stripExifMetadata = false;
   StreamSubscription<List<JournalOperation>>? _journalSub;
   StreamSubscription<Map<dynamic, dynamic>>? _nodeEventSub;
-  JournalOperation? _activeOp;
   int _progressPercent = 0;
   DateTime? _transferStartTime;
   double _speedMbPerSec = 0.0;
@@ -185,7 +184,6 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
       if (match.isNotEmpty) {
         final op = match.first;
         setState(() {
-          _activeOp = op;
           if (op.state == JournalOperationState.committed) {
             _isSending = false;
             _sendFailed = false;
@@ -226,7 +224,12 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
   }
 
   String _basename(String path) {
-    final clean = Uri.decodeComponent(path);
+    String clean;
+    try {
+      clean = Uri.decodeComponent(path);
+    } catch (_) {
+      clean = path;
+    }
     final parts = clean.split(RegExp(r'[\\/]')).where((s) => s.isNotEmpty).toList();
     return parts.isNotEmpty ? parts.last : path;
   }
@@ -242,7 +245,6 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
       _speedMbPerSec = 0.0;
       _transferStartTime = DateTime.now();
       _activePeerName = peer.name;
-      _activeOp = null;
       _statusMessage = 'Connecting to ${peer.name}...';
     });
 
@@ -278,7 +280,6 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
         OperationJournalService.instance.recordOperation(op);
         if (mounted) {
           setState(() {
-            _activeOp = op;
             _statusMessage = 'Sending ${widget.selectedPaths.length} item(s) to ${peer.name}...';
           });
           await FileTransferProgressScreen.open(
@@ -293,12 +294,27 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
         }
       } else {
         final client = NodeIpcClient.instance;
-        if (client.isAuthenticated) {
-          await client.initiateSend(
-            targetPeerId: peer.id,
-            sourcePaths: outgoingPaths,
-          );
+        if (!client.isAuthenticated) {
+          if (mounted) {
+            setState(() {
+              _isSending = false;
+              _sendFailed = true;
+              _statusMessage = 'Local node not connected';
+            });
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Local node not connected'),
+                backgroundColor: Color(0xFFDC2626),
+                behavior: SnackBarBehavior.floating,
+              ),
+            );
+          }
+          return;
         }
+        await client.initiateSend(
+          targetPeerId: peer.id,
+          sourcePaths: outgoingPaths,
+        );
         if (mounted) {
           setState(() {
             _isSending = false;
@@ -356,7 +372,7 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
 
     final String statusText;
     if (hasError) {
-      statusText = snap.lastError!;
+      statusText = TransferErrorTranslator.toFriendlyMessage(snap.lastError!);
     } else if (isReady) {
       final base = snap.isSubnetProbing
           ? 'Node connected · Scanning LAN (${snap.localIp})…'
@@ -434,91 +450,94 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
     final ipCtrl = TextEditingController();
     final portCtrl = TextEditingController(text: '8765');
     final nameCtrl = TextEditingController();
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text(
-          'Connect by IP Address',
-          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: colorOnSurface),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              'Use this if both devices are on the same Wi-Fi or Hotspot and discovery is blocked.',
-              style: TextStyle(fontSize: 12.5, color: colorOnSurfaceVariant),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: ipCtrl,
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(
-                labelText: 'Receiver IP (e.g. 192.168.1.42)',
-                filled: true,
-                fillColor: colorSurfaceContainerLow,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: const Text(
+            'Connect by IP Address',
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: colorOnSurface),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Use this if both devices are on the same Wi-Fi or Hotspot and discovery is blocked.',
+                style: TextStyle(fontSize: 12.5, color: colorOnSurfaceVariant),
               ),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: portCtrl,
-                    keyboardType: TextInputType.number,
-                    decoration: InputDecoration(
-                      labelText: 'Port',
-                      filled: true,
-                      fillColor: colorSurfaceContainerLow,
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              const SizedBox(height: 12),
+              TextField(
+                controller: ipCtrl,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  labelText: 'Receiver IP (e.g. 192.168.1.42)',
+                  filled: true,
+                  fillColor: colorSurfaceContainerLow,
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: portCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        labelText: 'Port',
+                        filled: true,
+                        fillColor: colorSurfaceContainerLow,
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  flex: 2,
-                  child: TextField(
-                    controller: nameCtrl,
-                    decoration: InputDecoration(
-                      labelText: 'Device name (optional)',
-                      filled: true,
-                      fillColor: colorSurfaceContainerLow,
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    flex: 2,
+                    child: TextField(
+                      controller: nameCtrl,
+                      decoration: InputDecoration(
+                        labelText: 'Device name (optional)',
+                        filled: true,
+                        fillColor: colorSurfaceContainerLow,
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: colorPrimary, shape: const StadiumBorder()),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Connect'),
             ),
           ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: colorPrimary, shape: const StadiumBorder()),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Connect'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true) {
-      final ip = ipCtrl.text.trim();
-      final port = int.tryParse(portCtrl.text.trim()) ?? 8765;
-      final name = nameCtrl.text.trim().isNotEmpty ? nameCtrl.text.trim() : ip;
-      if (ip.isNotEmpty && PlatformCapabilities.isAndroid) {
-        await AndroidNodeBridge.instance.addManualPeer(
-          peerId: 'manual-$ip',
-          name: name,
-          host: ip,
-          port: port,
-        );
+      );
+      if (confirmed == true) {
+        final ip = ipCtrl.text.trim();
+        final port = int.tryParse(portCtrl.text.trim()) ?? 8765;
+        final name = nameCtrl.text.trim().isNotEmpty ? nameCtrl.text.trim() : ip;
+        if (ip.isNotEmpty && PlatformCapabilities.isAndroid) {
+          await AndroidNodeBridge.instance.addManualPeer(
+            peerId: 'manual-$ip',
+            name: name,
+            host: ip,
+            port: port,
+          );
+        }
       }
+    } finally {
+      ipCtrl.dispose();
+      portCtrl.dispose();
+      nameCtrl.dispose();
     }
-    ipCtrl.dispose();
-    portCtrl.dispose();
-    nameCtrl.dispose();
   }
 
   @override

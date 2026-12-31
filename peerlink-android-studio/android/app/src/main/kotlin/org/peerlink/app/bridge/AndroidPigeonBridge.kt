@@ -33,21 +33,32 @@ class AndroidPigeonBridge(
     }
 
     private var eventSink: EventChannel.EventSink? = null
+    private var methodChannel: MethodChannel? = null
+    private var eventChannel: EventChannel? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private val hotspotManager = org.peerlink.core.platform.hotspot.LocalHotspotManager()
     private val activeTransfers = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val lastProgressEmitMs = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private var audioPlayer: android.media.MediaPlayer? = null
     private var audioPlayerPath: String? = null
+    private var multicastLock: android.net.wifi.WifiManager.MulticastLock? = null
+    private var discoveryListener: AndroidDiscoveryEngine.EngineListener? = null
+    private var stateListener: org.peerlink.core.android.AndroidNodeStateMachine.StateChangeListener? = null
+    private var lifecycleListener: AndroidNodeFacade.LifecycleEventListener? = null
+    private var transferListener: AndroidNodeFacade.TransferEventListener? = null
+    private var incomingOfferListener: AndroidNodeFacade.IncomingOfferListener? = null
 
     fun register(flutterEngine: FlutterEngine) {
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, METHOD_CHANNEL)
-            .setMethodCallHandler(this)
-        EventChannel(flutterEngine.dartExecutor.binaryMessenger, EVENT_CHANNEL)
-            .setStreamHandler(this)
+        unregister()
+        methodChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, METHOD_CHANNEL).also {
+            it.setMethodCallHandler(this)
+        }
+        eventChannel = EventChannel(flutterEngine.dartExecutor.binaryMessenger, EVENT_CHANNEL).also {
+            it.setStreamHandler(this)
+        }
 
         // Listen for discovery events
-        nodeFacade.discoveryEngine.addListener(object : AndroidDiscoveryEngine.EngineListener {
+        val dl = object : AndroidDiscoveryEngine.EngineListener {
             override fun onPeerDiscovered(peer: DiscoveredPeerRecord) {
                 sendEvent(mapOf(
                     "type" to "peerDiscovered",
@@ -69,10 +80,12 @@ class AndroidPigeonBridge(
                     "peerId" to peerId.value
                 ))
             }
-        })
+        }
+        discoveryListener = dl
+        nodeFacade.discoveryEngine.addListener(dl)
 
         // Listen for state transitions
-        nodeFacade.stateMachine.addListener { oldState, newState, ctx ->
+        val sl = org.peerlink.core.android.AndroidNodeStateMachine.StateChangeListener { oldState, newState, ctx ->
             sendEvent(mapOf(
                 "type" to "nodeStateChanged",
                 "oldState" to oldState.name,
@@ -82,9 +95,11 @@ class AndroidPigeonBridge(
                 "batteryPercent" to ctx.batteryLevelPercent
             ))
         }
+        stateListener = sl
+        nodeFacade.stateMachine.addListener(sl)
 
         // Listen for lifecycle transitions
-        nodeFacade.addLifecycleListener { oldState, newState, reason ->
+        val ll = AndroidNodeFacade.LifecycleEventListener { oldState, newState, reason ->
             sendEvent(mapOf(
                 "type" to "nodeLifecycleChanged",
                 "oldState" to oldState.name,
@@ -92,9 +107,11 @@ class AndroidPigeonBridge(
                 "reason" to reason
             ))
         }
+        lifecycleListener = ll
+        nodeFacade.addLifecycleListener(ll)
 
         // Listen for transfer progress & keep Foreground Service + Wi-Fi/WakeLock active
-        nodeFacade.addTransferListener(object : AndroidNodeFacade.TransferEventListener {
+        val tl = object : AndroidNodeFacade.TransferEventListener {
             override fun onTransferStarted(transferId: String, remotePeer: PeerId, fileName: String, totalBytes: Long) {
                 activeTransfers[transferId] = fileName
                 lastProgressEmitMs[transferId] = 0L
@@ -159,10 +176,12 @@ class AndroidPigeonBridge(
                     "errorMessage" to (errorMessage ?: "")
                 ))
             }
-        })
+        }
+        transferListener = tl
+        nodeFacade.addTransferListener(tl)
 
         // Listen for incoming transfer offers for receiver consent
-        nodeFacade.addIncomingOfferListener { transferId, senderPeer, fileName, totalBytes, itemCount ->
+        val iol = AndroidNodeFacade.IncomingOfferListener { transferId, senderPeer, fileName, totalBytes, itemCount ->
             sendEvent(mapOf(
                 "type" to "incomingTransferOffer",
                 "transferId" to transferId,
@@ -172,6 +191,56 @@ class AndroidPigeonBridge(
                 "itemCount" to itemCount
             ))
         }
+        incomingOfferListener = iol
+        nodeFacade.addIncomingOfferListener(iol)
+    }
+
+    fun unregister() {
+        methodChannel?.setMethodCallHandler(null)
+        methodChannel = null
+        eventChannel?.setStreamHandler(null)
+        eventChannel = null
+        eventSink = null
+
+        discoveryListener?.let { nodeFacade.discoveryEngine.removeListener(it) }
+        discoveryListener = null
+        stateListener?.let { nodeFacade.stateMachine.removeListener(it) }
+        stateListener = null
+        lifecycleListener?.let { nodeFacade.removeLifecycleListener(it) }
+        lifecycleListener = null
+        transferListener?.let { nodeFacade.removeTransferListener(it) }
+        transferListener = null
+        incomingOfferListener?.let { nodeFacade.removeIncomingOfferListener(it) }
+        incomingOfferListener = null
+
+        releaseAudioPlayer()
+        releaseMulticastLock()
+    }
+
+    fun dispose() {
+        unregister()
+    }
+
+    private fun releaseAudioPlayer() {
+        try {
+            audioPlayer?.stop()
+        } catch (_: Exception) {}
+        try {
+            audioPlayer?.release()
+        } catch (_: Exception) {}
+        audioPlayer = null
+        audioPlayerPath = null
+    }
+
+    private fun releaseMulticastLock() {
+        try {
+            multicastLock?.let {
+                if (it.isHeld) {
+                    it.release()
+                }
+            }
+        } catch (_: Exception) {}
+        multicastLock = null
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
@@ -216,9 +285,34 @@ class AndroidPigeonBridge(
                 try {
                     var targetPeerStr = rawTarget
                     if (targetPeerStr.startsWith("{") && targetPeerStr.contains("\"peerId\"")) {
-                        val m = java.util.regex.Pattern.compile("\"peerId\"\\s*:\\s*\"([^\"]+)\"").matcher(targetPeerStr)
-                        if (m.find()) {
-                            targetPeerStr = m.group(1) ?: rawTarget
+                        val idMatch = java.util.regex.Pattern.compile("\"peerId\"\\s*:\\s*\"([^\"]+)\"").matcher(targetPeerStr)
+                        if (idMatch.find()) {
+                            val parsedPeerId = idMatch.group(1) ?: ""
+                            if (parsedPeerId.isNotBlank()) {
+                                targetPeerStr = parsedPeerId
+                                val nameMatch = java.util.regex.Pattern.compile("\"name\"\\s*:\\s*\"([^\"]+)\"").matcher(rawTarget)
+                                val parsedName = if (nameMatch.find()) nameMatch.group(1)?.takeIf { it.isNotBlank() } ?: parsedPeerId else parsedPeerId
+                                val hintMatch = java.util.regex.Pattern.compile("\"hints\"\\s*:\\s*\\[\\s*\"([^\"]+)\"").matcher(rawTarget)
+                                val hostFieldMatch = java.util.regex.Pattern.compile("\"host\"\\s*:\\s*\"([^\"]+)\"").matcher(rawTarget)
+                                val portFieldMatch = java.util.regex.Pattern.compile("\"port\"\\s*:\\s*(\\d+)").matcher(rawTarget)
+
+                                var host = if (hostFieldMatch.find()) hostFieldMatch.group(1) else null
+                                var port = if (portFieldMatch.find()) portFieldMatch.group(1)?.toIntOrNull() ?: 8765 else 8765
+                                if (host.isNullOrBlank() && hintMatch.find()) {
+                                    val hint = hintMatch.group(1) ?: ""
+                                    if (hint.contains(":")) {
+                                        val parts = hint.split(":", limit = 2)
+                                        host = parts[0].trim()
+                                        port = parts[1].trim().toIntOrNull() ?: port
+                                    } else {
+                                        host = hint.trim()
+                                    }
+                                }
+                                if (!host.isNullOrBlank()) {
+                                    val parsedPid = PeerId.newBuilder().setValue(parsedPeerId).build()
+                                    nodeFacade.discoveryEngine.addManualPeer(parsedPid, parsedName, host, port)
+                                }
+                            }
                         }
                     }
                     val peerId = PeerId.newBuilder().setValue(targetPeerStr).build()
@@ -452,13 +546,13 @@ class AndroidPigeonBridge(
             }
             "refreshDiscovery" -> {
                 try {
-                    // Acquire MulticastLock so Android/HyperOS delivers mDNS discovery packets
+                    // Acquire a single MulticastLock so Android/HyperOS delivers mDNS discovery packets without leaking
                     try {
                         val wm = context?.applicationContext?.getSystemService(android.content.Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
                         if (wm != null) {
-                            val lock = wm.createMulticastLock("peerlink_mdns_lock").apply {
+                            val lock = multicastLock ?: wm.createMulticastLock("peerlink_mdns_lock").apply {
                                 setReferenceCounted(false)
-                            }
+                            }.also { multicastLock = it }
                             if (!lock.isHeld) lock.acquire()
                         }
                     } catch (_: Exception) {}
@@ -502,12 +596,25 @@ class AndroidPigeonBridge(
                 val host = call.argument<String>("host") ?: ""
                 val port = call.argument<Int>("port") ?: 8765
                 val name = call.argument<String>("name") ?: (if (host.isNotBlank()) host else peerId)
+                val rawPubKey = call.argument<Any>("publicKey")
+                val publicKeyBytes: ByteArray? = when (rawPubKey) {
+                    is ByteArray -> rawPubKey
+                    is List<*> -> ByteArray(rawPubKey.size) { idx -> (rawPubKey[idx] as? Number)?.toByte() ?: 0 }
+                    is String -> try {
+                        if (rawPubKey.isBlank()) null else android.util.Base64.decode(rawPubKey, android.util.Base64.DEFAULT)
+                    } catch (_: IllegalArgumentException) { null }
+                    else -> null
+                }
+                if (publicKeyBytes == null || publicKeyBytes.isEmpty()) {
+                    result.error("INVALID_PUBLIC_KEY", "A non-empty public key is required to trust a peer", null)
+                    return
+                }
                 try {
                     if (host.isNotBlank()) {
                         val pid = PeerId.newBuilder().setValue(peerId).build()
                         nodeFacade.discoveryEngine.addManualPeer(pid, name, host, port)
                     }
-                    nodeFacade.trustStore.addTrustedPeer(peerId, fingerprint, ByteArray(0))
+                    nodeFacade.trustStore.addTrustedPeer(peerId, fingerprint, publicKeyBytes)
                     context?.let { ctx ->
                         org.peerlink.app.share.DirectShareManager.updateShareTargetsFromTrustStore(ctx, nodeFacade.trustStore)
                     }
@@ -814,28 +921,67 @@ class AndroidPigeonBridge(
                 try {
                     if (audioPlayer != null && audioPlayerPath == path) {
                         audioPlayer?.start()
+                        result.success(mapOf(
+                            "playing" to (audioPlayer?.isPlaying == true),
+                            "positionMs" to (audioPlayer?.currentPosition ?: 0),
+                            "durationMs" to (audioPlayer?.duration ?: 0)
+                        ))
                     } else {
-                        try {
-                            audioPlayer?.stop()
-                            audioPlayer?.release()
-                        } catch (_: Exception) {}
+                        releaseAudioPlayer()
+                        val replied = java.util.concurrent.atomic.AtomicBoolean(false)
                         val mp = android.media.MediaPlayer()
+                        mp.setOnPreparedListener { player ->
+                            try {
+                                player.start()
+                                if (replied.compareAndSet(false, true)) {
+                                    mainHandler.post {
+                                        result.success(mapOf(
+                                            "playing" to player.isPlaying,
+                                            "positionMs" to player.currentPosition,
+                                            "durationMs" to player.duration
+                                        ))
+                                    }
+                                }
+                            } catch (e: Exception) {
+                                releaseAudioPlayer()
+                                if (replied.compareAndSet(false, true)) {
+                                    mainHandler.post {
+                                        result.success(mapOf("playing" to false, "error" to (e.message ?: "Playback error")))
+                                    }
+                                }
+                            }
+                        }
+                        mp.setOnCompletionListener { player ->
+                            try {
+                                if (audioPlayer === player) {
+                                    player.seekTo(0)
+                                }
+                            } catch (_: Exception) {}
+                        }
+                        mp.setOnErrorListener { player, what, extra ->
+                            if (audioPlayer === player) {
+                                releaseAudioPlayer()
+                            } else {
+                                try { player.release() } catch (_: Exception) {}
+                            }
+                            if (replied.compareAndSet(false, true)) {
+                                mainHandler.post {
+                                    result.success(mapOf("playing" to false, "error" to "MediaPlayer error ($what/$extra)"))
+                                }
+                            }
+                            true
+                        }
                         if (path.startsWith("content://")) {
                             mp.setDataSource(ctx, android.net.Uri.parse(path))
                         } else {
                             mp.setDataSource(path)
                         }
-                        mp.prepare()
-                        mp.start()
                         audioPlayer = mp
                         audioPlayerPath = path
+                        mp.prepareAsync()
                     }
-                    result.success(mapOf(
-                        "playing" to (audioPlayer?.isPlaying == true),
-                        "positionMs" to (audioPlayer?.currentPosition ?: 0),
-                        "durationMs" to (audioPlayer?.duration ?: 0)
-                    ))
                 } catch (e: Exception) {
+                    releaseAudioPlayer()
                     result.success(mapOf("playing" to false, "error" to (e.message ?: "Playback error")))
                 }
             }
@@ -861,12 +1007,7 @@ class AndroidPigeonBridge(
                 }
             }
             "audioStop" -> {
-                try {
-                    audioPlayer?.stop()
-                    audioPlayer?.release()
-                } catch (_: Exception) {}
-                audioPlayer = null
-                audioPlayerPath = null
+                releaseAudioPlayer()
                 result.success(true)
             }
             "audioGetStatus" -> {

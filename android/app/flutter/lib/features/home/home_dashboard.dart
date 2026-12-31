@@ -17,6 +17,7 @@ import '../../platform/platform_capabilities.dart';
 import '../../platform/android_node_bridge.dart';
 import '../../design_system/components/web_beam_modal.dart';
 import '../../design_system/components/peer_room_sheet.dart';
+import '../../design_system/components/windows_cast_connection_sheet.dart';
 import '../share/peerlink_receive_radar_view.dart';
 import '../../core/app_constants.dart';
 import '../../core/app_settings_service.dart';
@@ -552,6 +553,15 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
               ],
             ),
           ),
+          if (PlatformCapabilities.isWindows) ...[
+            const Divider(height: 1, thickness: 1, color: Color(0xFFE5EAF1)),
+            _buildDivisionRow(
+              icon: Icons.cast_connected_rounded,
+              title: 'Cast & Fast Link',
+              subtitle: 'Screen cast, Miracast & parallel link',
+              onTap: () => WindowsCastConnectionSheet.show(context),
+            ),
+          ],
           const Divider(height: 1, thickness: 1, color: Color(0xFFE5EAF1)),
           _buildDivisionRow(
             icon: Icons.group_outlined,

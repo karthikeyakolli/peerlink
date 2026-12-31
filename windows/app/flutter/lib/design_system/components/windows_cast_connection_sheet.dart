@@ -41,16 +41,21 @@ class _WindowsCastConnectionSheetState
 
   Future<void> _refresh() async {
     setState(() => _loading = true);
-    final adapters = await DesktopShellBridge.instance.getNetworkAdapters();
-    final state = await DesktopShellBridge.instance.getHardwareState();
-    final cast = await DesktopShellBridge.instance.getScreenCastStatus();
-    if (!mounted) return;
-    setState(() {
-      _adapters = adapters;
-      _hardware = state?['hardware'] ?? const {};
-      _cast = cast;
-      _loading = false;
-    });
+    try {
+      final adapters = await DesktopShellBridge.instance.getNetworkAdapters();
+      final state = await DesktopShellBridge.instance.getHardwareState();
+      final cast = await DesktopShellBridge.instance.getScreenCastStatus();
+      if (!mounted) return;
+      setState(() {
+        _adapters = adapters;
+        _hardware = state?['hardware'] ?? const {};
+        _cast = cast;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+    }
   }
 
   Future<void> _toggleCast() async {
@@ -192,6 +197,17 @@ class _WindowsCastConnectionSheetState
                           color: Color(0xFF64748B),
                         ),
                       ),
+                      if (_cast.lastError != null && _cast.lastError!.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          _cast.lastError!,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Color(0xFFDC2626),
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 10),
                       Row(
                         children: [

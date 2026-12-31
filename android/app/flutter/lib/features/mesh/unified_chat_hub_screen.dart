@@ -469,6 +469,7 @@ class _UnifiedConversationScreenState extends State<UnifiedConversationScreen> {
         final msgId = 'in_${DateTime.now().microsecondsSinceEpoch}';
         setState(() {
           _lines.add(_ChatLine(
+            id: msgId,
             text: p.text,
             isMe: false,
             status: 'Received',
@@ -523,32 +524,47 @@ class _UnifiedConversationScreenState extends State<UnifiedConversationScreen> {
       _errorBanner = null;
     });
     final addr = widget.contact.btAddress ?? widget.contact.id;
-    // Always keep BT RFCOMM ready as a reliable fallback alongside BLE Mesh
-    if (_bt.isBluetoothSupported) {
-      unawaited(_bt.startAdvertising());
-    }
-    if (widget.contact.isMesh && widget.contact.btAddress != null) {
-      await _mesh.connectPeer(widget.contact.btAddress!);
-      if (widget.contact.isBitchat) {
-        await _mesh.startNoiseHandshake(widget.contact.id);
+    try {
+      // Always keep BT RFCOMM ready as a reliable fallback alongside BLE Mesh
+      if (_bt.isBluetoothSupported) {
+        unawaited(_bt.startAdvertising());
       }
-      await _loadMeshHistory();
-      // Also pre-connect RFCOMM in background so private messages always go through
-      final btOk = await _bt.connectToPeer(addr, peerName: widget.contact.name);
+      if (widget.contact.isMesh && widget.contact.btAddress != null) {
+        final meshOk = await _mesh.connectPeer(widget.contact.btAddress!);
+        if (widget.contact.isBitchat && meshOk) {
+          await _mesh.startNoiseHandshake(widget.contact.id);
+        }
+        await _loadMeshHistory();
+        // Also pre-connect RFCOMM in background so private messages always go through
+        final btOk = await _bt.connectToPeer(addr, peerName: widget.contact.name);
+        if (mounted) {
+          setState(() {
+            _connecting = false;
+            if (btOk) {
+              _statusLabel = 'Connected · Ready to chat';
+            } else if (meshOk) {
+              _statusLabel = widget.contact.isBitchat
+                  ? 'Connected · Encrypted Mesh'
+                  : 'Connected · BLE Mesh';
+            } else {
+              _statusLabel = 'Tap Send to connect automatically';
+            }
+          });
+        }
+      } else {
+        final ok = await _bt.connectToPeer(addr, peerName: widget.contact.name);
+        if (mounted) {
+          setState(() {
+            _connecting = false;
+            _statusLabel = ok ? 'Connected · Bluetooth' : 'Tap Send to connect automatically';
+          });
+        }
+      }
+    } catch (_) {
       if (mounted) {
         setState(() {
           _connecting = false;
-          _statusLabel = btOk
-              ? 'Connected · Ready to chat'
-              : (widget.contact.isBitchat ? 'Connected · Encrypted Mesh' : 'Connected · BLE Mesh');
-        });
-      }
-    } else {
-      final ok = await _bt.connectToPeer(addr, peerName: widget.contact.name);
-      if (mounted) {
-        setState(() {
-          _connecting = false;
-          _statusLabel = ok ? 'Connected · Bluetooth' : 'Tap Send to connect automatically';
+          _statusLabel = 'Tap Send to connect automatically';
         });
       }
     }
@@ -576,7 +592,15 @@ class _UnifiedConversationScreenState extends State<UnifiedConversationScreen> {
           ));
         }
       }
+      _lines.sort((a, b) => a.timestamp.compareTo(b.timestamp));
     });
+  }
+
+  void _updateLineStatusById(String msgId, String status) {
+    final i = _lines.indexWhere((l) => l.id == msgId);
+    if (i != -1) {
+      _lines[i] = _lines[i].copyWith(status: status);
+    }
   }
 
   Future<void> _send() async {
@@ -589,6 +613,7 @@ class _UnifiedConversationScreenState extends State<UnifiedConversationScreen> {
     setState(() {
       _errorBanner = null;
       _lines.add(_ChatLine(
+        id: msgId,
         text: text,
         isMe: true,
         status: 'QUEUED',
@@ -604,7 +629,6 @@ class _UnifiedConversationScreenState extends State<UnifiedConversationScreen> {
       status: 'QUEUED',
       timestamp: now,
     )));
-    final idx = _lines.length - 1;
     final addr = widget.contact.btAddress ?? widget.contact.id;
 
     // 1. Try BLE Mesh first when peer is discovered over Mesh
@@ -614,7 +638,7 @@ class _UnifiedConversationScreenState extends State<UnifiedConversationScreen> {
       if (!mounted) return;
       final st = (res['deliveryState'] ?? 'FAILED').toString().toUpperCase();
       if (st != 'FAILED') {
-        setState(() => _lines[idx] = _lines[idx].copyWith(status: st));
+        setState(() => _updateLineStatusById(msgId, st));
         unawaited(_history.updateMessageStatus(_historyKey, msgId, st));
         return;
       }
@@ -636,15 +660,15 @@ class _UnifiedConversationScreenState extends State<UnifiedConversationScreen> {
     if (!mounted) return;
     if (ok) {
       setState(() {
-        _lines[idx] = _lines[idx].copyWith(status: 'SENT');
+        _updateLineStatusById(msgId, 'SENT');
         _statusLabel = 'Connected · Ready to chat';
       });
       unawaited(_history.updateMessageStatus(_historyKey, msgId, 'SENT'));
     } else {
       final simple = ErrorMessageSimplifier.simplify('BT_CONNECT_FAILED');
       setState(() {
-        _lines[idx] = _lines[idx].copyWith(status: 'FAILED');
-        _errorBanner = '${simple.title}: ${simple.oneLineMessage}';
+        _updateLineStatusById(msgId, 'FAILED');
+        _errorBanner = simple.title;
       });
       unawaited(_history.updateMessageStatus(_historyKey, msgId, 'FAILED'));
     }
@@ -735,13 +759,15 @@ class _UnifiedConversationScreenState extends State<UnifiedConversationScreen> {
 
     if (localPath == null || localPath.isEmpty || !mounted) return;
     final file = File(localPath);
-    if (!file.existsSync()) {
+    if (!await file.exists()) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('File not found')),
       );
       return;
     }
-    final size = file.lengthSync();
+    final size = await file.length();
+    if (!mounted) return;
     if (size > 512 * 1024) {
       final pathToSend = localPath;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -776,9 +802,8 @@ class _UnifiedConversationScreenState extends State<UnifiedConversationScreen> {
     final label = '📎 $fileName';
     setState(() {
       _errorBanner = null;
-      _lines.add(_ChatLine(text: label, isMe: true, status: 'QUEUED', timestamp: now));
+      _lines.add(_ChatLine(id: msgId, text: label, isMe: true, status: 'QUEUED', timestamp: now));
     });
-    final idx = _lines.length - 1;
     unawaited(_history.appendMessage(SavedChatMessage(
       id: msgId,
       peerKey: _historyKey,
@@ -798,7 +823,7 @@ class _UnifiedConversationScreenState extends State<UnifiedConversationScreen> {
     );
     if (!mounted) return;
     final finalStatus = ok ? 'SENT' : 'FAILED';
-    setState(() => _lines[idx] = _lines[idx].copyWith(status: finalStatus));
+    setState(() => _updateLineStatusById(msgId, finalStatus));
     unawaited(_history.updateMessageStatus(_historyKey, msgId, finalStatus));
     if (!ok) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1120,18 +1145,25 @@ Widget _buildWhatsAppTick(String status) {
 }
 
 class _ChatLine {
+  final String? id;
   final String text;
   final bool isMe;
   final String status;
   final DateTime timestamp;
 
   _ChatLine({
+    this.id,
     required this.text,
     required this.isMe,
     required this.status,
     DateTime? timestamp,
   }) : timestamp = timestamp ?? DateTime.now();
 
-  _ChatLine copyWith({String? status}) =>
-      _ChatLine(text: text, isMe: isMe, status: status ?? this.status, timestamp: timestamp);
+  _ChatLine copyWith({String? status}) => _ChatLine(
+        id: id,
+        text: text,
+        isMe: isMe,
+        status: status ?? this.status,
+        timestamp: timestamp,
+      );
 }

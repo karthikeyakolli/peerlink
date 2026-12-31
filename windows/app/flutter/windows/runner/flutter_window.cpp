@@ -100,7 +100,8 @@ bool FlutterWindow::OnCreate() {
           if (!is_http_url) {
             // Rule 10: Never auto-execute dangerous received file types.
             DWORD attrs = GetFileAttributesW(wide.c_str());
-            if (attrs == INVALID_FILE_ATTRIBUTES) {
+            if (attrs == INVALID_FILE_ATTRIBUTES ||
+                (attrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
               result->Success(flutter::EncodableValue(false));
               return;
             }
@@ -110,11 +111,13 @@ bool FlutterWindow::OnCreate() {
               lower.pop_back();
             }
             static const wchar_t* const kBlockedExts[] = {
-                L".exe", L".bat", L".cmd", L".ps1", L".vbs", L".vbe", L".js",
-                L".jse", L".wsf", L".wsh", L".msi", L".msp", L".hta", L".scr",
-                L".pif", L".com", L".lnk", L".reg", L".dll", L".py",  L".pyw",
-                L".jar", L".cpl", L".msc", L".scf", L".application",
-                L".appref-ms", L".gadget", L".inf", L".chm"};
+                L".exe", L".bat", L".cmd", L".ps1", L".psm1", L".psd1", L".vbs",
+                L".vbe", L".vb", L".js", L".jse", L".wsf", L".wsh", L".ws",
+                L".msi", L".msp", L".hta", L".scr", L".pif", L".com", L".lnk",
+                L".url", L".website", L".reg", L".dll", L".py", L".pyw", L".jar",
+                L".cpl", L".msc", L".scf", L".sct", L".application",
+                L".appref-ms", L".gadget", L".inf", L".chm", L".xll", L".mht",
+                L".mhtml", L".svg", L".iso", L".img", L".vhd", L".vhdx"};
             for (const wchar_t* ext : kBlockedExts) {
               size_t ext_len = wcslen(ext);
               if (lower.size() >= ext_len &&
@@ -175,11 +178,28 @@ bool FlutterWindow::OnCreate() {
           if (const auto* args = std::get_if<flutter::EncodableMap>(call.arguments())) {
             auto it = args->find(flutter::EncodableValue("port"));
             if (it != args->end()) {
-              if (const auto* p = std::get_if<int32_t>(&it->second)) port = *p;
+              if (const auto* p = std::get_if<int32_t>(&it->second)) {
+                if (*p >= 1024 && *p <= 65535) port = *p;
+              } else if (const auto* p64 = std::get_if<int64_t>(&it->second)) {
+                if (*p64 >= 1024 && *p64 <= 65535) port = static_cast<int>(*p64);
+              }
             }
           }
-          screen_cast_server_->Start(port);
-          result->Success(flutter::EncodableValue(screen_cast_server_->GetStatusEncodable()));
+          const bool started = screen_cast_server_->Start(port);
+          flutter::EncodableMap status = screen_cast_server_->GetStatusEncodable();
+          if (!started) {
+            status[flutter::EncodableValue("running")] = flutter::EncodableValue(false);
+            auto err_it = status.find(flutter::EncodableValue("lastError"));
+            if (err_it == status.end()) {
+              status[flutter::EncodableValue("lastError")] =
+                  flutter::EncodableValue("Failed to start screen cast server");
+            } else if (const auto* s = std::get_if<std::string>(&err_it->second);
+                       !s || s->empty()) {
+              status[flutter::EncodableValue("lastError")] =
+                  flutter::EncodableValue("Failed to start screen cast server");
+            }
+          }
+          result->Success(flutter::EncodableValue(status));
         } else if (method == "stopScreenCast") {
           if (screen_cast_server_) {
             screen_cast_server_->Stop();
@@ -414,8 +434,14 @@ void FlutterWindow::OnDestroy() {
     bluetooth_bridge_->Dispose();
     bluetooth_bridge_ = nullptr;
   }
-  chat_deeplink_channel_ = nullptr;
-  desktop_channel_ = nullptr;
+  if (chat_deeplink_channel_) {
+    chat_deeplink_channel_->SetMethodCallHandler(nullptr);
+    chat_deeplink_channel_ = nullptr;
+  }
+  if (desktop_channel_) {
+    desktop_channel_->SetMethodCallHandler(nullptr);
+    desktop_channel_ = nullptr;
+  }
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }

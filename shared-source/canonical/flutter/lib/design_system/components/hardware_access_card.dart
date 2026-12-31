@@ -842,6 +842,7 @@ class _HardwareAccessCenterCardState extends State<HardwareAccessCenterCard> {
         };
         await DesktopShellBridge.instance.openSettingsPage(page);
         await Future.delayed(const Duration(milliseconds: 500));
+        if (!mounted) return;
         _refreshPermissionsAndHardware();
         widget.onPermissionsChanged?.call();
         return;
@@ -866,6 +867,7 @@ class _HardwareAccessCenterCardState extends State<HardwareAccessCenterCard> {
       }
     } catch (_) {}
     await Future.delayed(const Duration(milliseconds: 500));
+    if (!mounted) return;
     _refreshPermissionsAndHardware();
   }
 
@@ -874,6 +876,7 @@ class _HardwareAccessCenterCardState extends State<HardwareAccessCenterCard> {
       if (PlatformCapabilities.isWindows) {
         await DesktopShellBridge.instance.openSettingsPage('network');
         await Future.delayed(const Duration(milliseconds: 500));
+        if (!mounted) return;
         widget.onPermissionsChanged?.call();
         _refreshPermissionsAndHardware();
         return;

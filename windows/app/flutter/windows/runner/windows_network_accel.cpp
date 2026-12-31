@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdio>
 #include <cwctype>
 #include <limits>
 #include <string>
@@ -88,8 +89,23 @@ bool IsVirtualAdapter(const std::string& name_lower,
       "wsl",
       "vmware",
       "virtualbox",
-      "tap",
-      "tun",
+      "virtual ethernet",
+      "virtual adapter",
+      "tap-windows",
+      "tap-win",
+      "tap0",
+      "wintun",
+      "tun0",
+      "wireguard",
+      "zerotier",
+      "tailscale",
+      "nordlynx",
+      "docker",
+      "teredo",
+      "isatap",
+      "6to4",
+      "npcap",
+      "loopback",
   };
   return ContainsAny(name_lower, kVirtualKeywords) ||
          ContainsAny(desc_lower, kVirtualKeywords);
@@ -210,9 +226,9 @@ std::vector<NetworkAdapterInfo> EnumerateActiveNetworkAdapters() {
   }
 
   bool any_usb = false;
-  for (auto& adapter : adapters) {
-    if (adapter.is_usb) {
-      adapter.is_recommended_fast_path = true;
+  for (size_t i = 0; i < adapters.size(); ++i) {
+    if (adapters[i].is_usb && !is_virtual_flags[i]) {
+      adapters[i].is_recommended_fast_path = true;
       any_usb = true;
     }
   }
@@ -356,9 +372,9 @@ bool ReadPrivacyConsentAllowed(const wchar_t* capability_subkey) {
   // Check both HKLM and HKCU ConsentStore; default to true only if key is
   // absent (older Windows builds). Explicit "Deny" always returns false.
   wchar_t path[256]{};
-  wsprintfW(path,
-            L"Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\%s",
-            capability_subkey);
+  swprintf_s(path, _countof(path),
+             L"Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\%s",
+             capability_subkey);
 
   auto check_hive = [&](HKEY hive) -> int {
     HKEY key = nullptr;

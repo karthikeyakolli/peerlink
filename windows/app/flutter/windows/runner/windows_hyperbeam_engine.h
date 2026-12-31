@@ -35,6 +35,7 @@ class WindowsHyperBeamEngine {
   static constexpr uint32_t kChunk256Kb = 256 * 1024;
   static constexpr uint32_t kChunk2Mb = 2 * 1024 * 1024;
   static constexpr uint32_t kChunk4Mb = 4 * 1024 * 1024;
+  static constexpr size_t kMaxWorkerThreads = 16;
 
   enum class FrameType : uint8_t {
     kHello = 0x01,
@@ -81,6 +82,7 @@ class WindowsHyperBeamEngine {
   struct TransferSession;
   struct RuntimeState;
 
+  void StopServerLocked();
   void AcceptLoop(uintptr_t listen_sock, std::string save_dir);
   void HandleClient(uintptr_t client_sock, std::string save_dir);
   void SendFileWorker(std::string host, int port, std::string file_path);
@@ -90,6 +92,7 @@ class WindowsHyperBeamEngine {
   void RegisterActiveSocket(uintptr_t sock);
   void CloseActiveSocket(uintptr_t sock);
 
+  std::mutex lifecycle_mutex_;
   mutable std::mutex state_mutex_;
   std::unique_ptr<RuntimeState> runtime_;
   uintptr_t listen_socket_ = static_cast<uintptr_t>(~0ULL);

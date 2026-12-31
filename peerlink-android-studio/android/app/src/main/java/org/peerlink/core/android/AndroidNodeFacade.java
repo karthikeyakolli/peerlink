@@ -65,7 +65,7 @@ public class AndroidNodeFacade {
     private org.peerlink.core.transport.PeerSessionManager.SessionLifecycleListener inboundSessionLifecycleListener;
 
     private final ConcurrentMap<String, String> activePairingSessions = new ConcurrentHashMap<>();
-    private final List<TransferEventListener> transferListeners = new ArrayList<>();
+    private final List<TransferEventListener> transferListeners = new java.util.concurrent.CopyOnWriteArrayList<>();
     private final List<LifecycleEventListener> lifecycleListeners = new java.util.concurrent.CopyOnWriteArrayList<>();
     private final ConcurrentMap<String, org.peerlink.core.transfer.TransferProgressTracker> activeTrackers = new ConcurrentHashMap<>();
     private volatile boolean isStarted = false;
@@ -223,6 +223,8 @@ public class AndroidNodeFacade {
                     boundPort = transportProvider.getListeningPort();
                 } catch (Exception ex2) {
                     log.error("Fatal error binding transport listener: {}", ex2.getMessage());
+                    setLifecycleState(NodeLifecycleState.UNAVAILABLE, "Failed to bind TCP listener on port 8765 or ephemeral port: " + ex2.getMessage());
+                    return;
                 }
             }
         }
@@ -283,7 +285,10 @@ public class AndroidNodeFacade {
 
                 @Override
                 public void onSessionClosed(org.peerlink.core.transport.PeerSession session) {
-                    sessionReceivers.remove(session.getSessionId().getValue());
+                    org.peerlink.core.transfer.TransferSessionReceiver removed = sessionReceivers.remove(session.getSessionId().getValue());
+                    if (removed != null && currentReceiver == removed) {
+                        currentReceiver = null;
+                    }
                     if (activeTrackers.isEmpty() && isStarted) {
                         setLifecycleState(NodeLifecycleState.READY, "Peer disconnected; node ready");
                     }
@@ -340,6 +345,12 @@ public class AndroidNodeFacade {
             transportProvider.stopListening();
         }
         setLifecycleState(NodeLifecycleState.STOPPED, "Node stopped");
+    }
+
+    public synchronized void dispose() {
+        stop();
+        retryScheduler.shutdownNow();
+        transferExecutor.shutdownNow();
     }
 
     public NodeCapabilities getNodeCapabilities() {
@@ -498,6 +509,12 @@ public class AndroidNodeFacade {
         transferListeners.add(Objects.requireNonNull(listener));
     }
 
+    public void removeTransferListener(TransferEventListener listener) {
+        if (listener != null) {
+            transferListeners.remove(listener);
+        }
+    }
+
     // --- Pairing flow ---
 
     public void requestPairing(String sessionId, PeerId targetPeer, String peerName, String sasPin) {
@@ -573,7 +590,10 @@ public class AndroidNodeFacade {
 
         notificationController.updateTransferProgress(transferId, firstFileName, 0, 0, totalBytes);
 
-        setLifecycleState(NodeLifecycleState.TRANSFERRING, "Active transfer started: " + transferId);
+        org.peerlink.core.transfer.TransferProgressTracker outboundTracker =
+                new org.peerlink.core.transfer.TransferProgressTracker(transferId, totalBytes, contentUris.size(), null);
+        outboundTracker.start();
+        registerTransferTracker(outboundTracker);
 
         for (TransferEventListener l : transferListeners) {
             l.onTransferStarted(transferId, targetPeer, firstFileName, totalBytes);
@@ -582,16 +602,23 @@ public class AndroidNodeFacade {
         java.util.concurrent.CompletableFuture<org.peerlink.protocol.v1.TransferCompletedReceipt> executionFuture = new java.util.concurrent.CompletableFuture<>();
 
         if (transferEngine == null) {
+            unregisterTransferTracker(transferId);
             executionFuture.complete(null);
             return executionFuture;
         }
 
         transferExecutor.submit(() -> {
             try {
+                if (outboundTracker.isCancelled()) {
+                    throw new java.util.concurrent.CancellationException(outboundTracker.getCancelReason());
+                }
                 List<java.nio.file.Path> sourcePaths = new ArrayList<>();
                 for (PeerFileHandle handle : handles) {
                     java.nio.file.Path resolved = resolveHandleToPath(handle, transferId);
                     sourcePaths.add(resolved);
+                }
+                if (outboundTracker.isCancelled()) {
+                    throw new java.util.concurrent.CancellationException(outboundTracker.getCancelReason());
                 }
                 org.peerlink.core.transport.PeerSession session = obtainSessionForPeer(targetPeer);
                 String authenticatedRemotePeerId = session.getRemotePeer().getPeerId().getValue();
@@ -601,12 +628,19 @@ public class AndroidNodeFacade {
                         sourcePaths,
                         org.peerlink.protocol.v1.DuplicateDestinationPolicy.DUPLICATE_DESTINATION_POLICY_RENAME_WITH_SUFFIX
                 );
+                if (outboundTracker.isCancelled()) {
+                    throw new java.util.concurrent.CancellationException(outboundTracker.getCancelReason());
+                }
 
                 org.peerlink.protocol.v1.TransferCompletedReceipt receipt = transferEngine.sendTransferOverSession(
                         session,
                         manifest,
                         sourcePaths,
                         progress -> {
+                            long prev = outboundTracker.getTransferredBytes();
+                            if (progress.getTransferredBytes() > prev) {
+                                outboundTracker.addBytes(progress.getTransferredBytes() - prev);
+                            }
                             int percent = progress.getTotalBytes() > 0
                                     ? (int) Math.min(100, (progress.getTransferredBytes() * 100) / progress.getTotalBytes())
                                     : 0;
@@ -783,8 +817,7 @@ public class AndroidNodeFacade {
                             : activeSession.getConnection().getRemoteAddress().getHostString();
                     if (remoteAddr != null && (remoteAddr.equalsIgnoreCase(targetPeer.getValue())
                             || targetPeer.getValue().startsWith(remoteAddr + ":")
-                            || targetPeer.getValue().equalsIgnoreCase("manual_" + remoteAddr.replace(".", "_"))
-                            || (targetPeer.getValue().startsWith("p2p_") && (remoteAddr.startsWith("192.168.") || remoteAddr.startsWith("10.") || remoteAddr.startsWith("172.") || remoteAddr.startsWith("169.254."))))) {
+                            || targetPeer.getValue().equalsIgnoreCase("manual_" + remoteAddr.replace(".", "_")))) {
                         log.info("Reusing active full-duplex session [{}] for target peer [{}] via [{}]",
                                 activeSession.getSessionId().getValue(), targetPeer.getValue(), remoteAddr);
                         return activeSession;
@@ -838,9 +871,6 @@ public class AndroidNodeFacade {
                                 }
                             }
                         }
-                        if (trustStore != null && !trustStore.isTrusted(pidStr)) {
-                            trustStore.addTrustedPeer(pidStr, fingerprint != null ? fingerprint : "", new byte[0]);
-                        }
                         targetPeer = parsedPid;
                     }
                 } catch (Exception e) {
@@ -882,18 +912,6 @@ public class AndroidNodeFacade {
             if (host.matches("^[0-9]{1,3}(\\.[0-9]{1,3}){3}$") || host.equalsIgnoreCase("localhost") || host.equalsIgnoreCase("127.0.0.1") || host.contains(".")) {
                 log.info("Creating automatic manual peer route for target: {}:{}", host, port);
                 targetRecord = discoveryEngine.addManualPeer(targetPeer, host, host, port);
-                if (trustStore != null && !trustStore.isTrusted(targetPeer.getValue())) {
-                    trustStore.addTrustedPeer(targetPeer.getValue(), "MANUAL_ROUTE:" + host + ":" + port, new byte[0]);
-                }
-            }
-        } else {
-            String host = targetRecord.getHostAddress();
-            int port = targetRecord.getPort() > 0 ? targetRecord.getPort() : 8765;
-            if (trustStore != null && !trustStore.isTrusted(targetPeer.getValue())) {
-                trustStore.addTrustedPeer(targetPeer.getValue(), "DISCOVERED_ROUTE:" + host + ":" + port, new byte[0]);
-            }
-            if (host != null && !host.isBlank() && trustStore != null && !trustStore.isTrusted(host)) {
-                trustStore.addTrustedPeer(host, "DISCOVERED_ROUTE:" + host + ":" + port, new byte[0]);
             }
         }
 

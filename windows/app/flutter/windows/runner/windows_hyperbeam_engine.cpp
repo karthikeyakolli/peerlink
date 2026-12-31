@@ -328,7 +328,8 @@ void LoadResumeMask(const std::wstring& resume_path,
 
 bool SaveResumeMask(const std::wstring& resume_path,
                     const std::vector<uint8_t>& mask) {
-  HANDLE h = CreateFileW(resume_path.c_str(), GENERIC_WRITE, 0, nullptr,
+  const std::wstring tmp_path = resume_path + L".tmp";
+  HANDLE h = CreateFileW(tmp_path.c_str(), GENERIC_WRITE, 0, nullptr,
                          CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
   if (h == INVALID_HANDLE_VALUE) return false;
   DWORD written = 0;
@@ -337,8 +338,20 @@ bool SaveResumeMask(const std::wstring& resume_path,
     ok = WriteFile(h, mask.data(), static_cast<DWORD>(mask.size()), &written, nullptr) &&
          written == static_cast<DWORD>(mask.size());
   }
+  if (ok) {
+    FlushFileBuffers(h);
+  }
   CloseHandle(h);
-  return ok == TRUE;
+  if (!ok) {
+    DeleteFileW(tmp_path.c_str());
+    return false;
+  }
+  if (!MoveFileExW(tmp_path.c_str(), resume_path.c_str(),
+                   MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+    DeleteFileW(tmp_path.c_str());
+    return false;
+  }
+  return true;
 }
 
 std::wstring JoinPath(const std::wstring& dir, const std::wstring& name) {
@@ -675,6 +688,7 @@ void WindowsHyperBeamEngine::CloseActiveSocket(uintptr_t sock) {
 }
 
 bool WindowsHyperBeamEngine::StartServer(int port, const std::string& save_dir) {
+  std::lock_guard<std::mutex> lifecycle_lock(lifecycle_mutex_);
   if (disposed_.load()) return false;
   if (port <= 0 || port > 65535) {
     SetLastError("Invalid port: " + std::to_string(port));
@@ -693,7 +707,7 @@ bool WindowsHyperBeamEngine::StartServer(int port, const std::string& save_dir) 
     return false;
   }
 
-  StopServer();
+  StopServerLocked();
 
   SOCKET sock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
   if (sock == INVALID_SOCKET) {
@@ -701,9 +715,9 @@ bool WindowsHyperBeamEngine::StartServer(int port, const std::string& save_dir) 
     return false;
   }
 
-  BOOL reuse = TRUE;
-  setsockopt(sock, SOL_SOCKET, SO_REUSEADDR,
-             reinterpret_cast<const char*>(&reuse), sizeof(reuse));
+  BOOL exclusive = TRUE;
+  setsockopt(sock, SOL_SOCKET, SO_EXCLUSIVEADDRUSE,
+             reinterpret_cast<const char*>(&exclusive), sizeof(exclusive));
   TuneHyperBeamSocket(sock);
 
   sockaddr_in addr{};
@@ -753,6 +767,11 @@ void WindowsHyperBeamEngine::ClearActiveSession() {
 }
 
 void WindowsHyperBeamEngine::StopServer() {
+  std::lock_guard<std::mutex> lifecycle_lock(lifecycle_mutex_);
+  StopServerLocked();
+}
+
+void WindowsHyperBeamEngine::StopServerLocked() {
   SOCKET sock_to_close = INVALID_SOCKET;
   std::shared_ptr<TransferSession> previous_session;
   std::thread accept_to_join;
@@ -801,6 +820,11 @@ void WindowsHyperBeamEngine::AcceptLoop(uintptr_t listen_sock, std::string save_
       break;
     }
     runtime_->ReapFinishedLocked();
+    if (runtime_->worker_threads.size() >= kMaxWorkerThreads) {
+      shutdown(client_sock, SD_BOTH);
+      closesocket(client_sock);
+      continue;
+    }
     runtime_->active_sockets.push_back(c);
     runtime_->worker_threads.push_back(RuntimeState::TrackedThread{
         std::thread([this, c, save_dir, done]() {
@@ -1089,6 +1113,10 @@ bool WindowsHyperBeamEngine::SendFile(const std::string& host,
     std::lock_guard<std::mutex> lock(state_mutex_);
     if (disposed_.load()) return false;
     runtime_->ReapFinishedLocked();
+    if (runtime_->worker_threads.size() >= kMaxWorkerThreads) {
+      last_error_ = "Too many concurrent HyperBeam transfers";
+      return false;
+    }
     runtime_->worker_threads.push_back(RuntimeState::TrackedThread{
         std::thread([this, host, port, file_path, done]() {
           SendFileWorker(host, port, file_path);

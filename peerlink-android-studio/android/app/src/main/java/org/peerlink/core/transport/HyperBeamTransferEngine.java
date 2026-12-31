@@ -72,6 +72,7 @@ public final class HyperBeamTransferEngine implements AutoCloseable {
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final AtomicLong nonceCounter = new AtomicLong(1);
     private final AtomicReference<TransferSession> activeSession = new AtomicReference<>();
+    private final Object sessionCreationLock = new Object();
 
     private volatile ServerSocket serverSocket;
     private volatile File saveDirectory;
@@ -265,11 +266,13 @@ public final class HyperBeamTransferEngine implements AutoCloseable {
             }
 
             if (partFile.length() != fileSize) {
+                deleteFileQuietly(partFile);
                 deleteResumeFileQuietly(resumeFile);
                 return false;
             }
             String actualSha256 = computeSha256Hex(partFile);
             if (!actualSha256.equalsIgnoreCase(expectedSha256Hex)) {
+                deleteFileQuietly(partFile);
                 deleteResumeFileQuietly(resumeFile);
                 return false;
             }
@@ -277,6 +280,13 @@ public final class HyperBeamTransferEngine implements AutoCloseable {
             moveAtomically(partFile.toPath(), finalFile.toPath());
             deleteResumeFileQuietly(resumeFile);
             return true;
+        }
+
+        private static void deleteFileQuietly(File file) {
+            if (file != null && file.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                file.delete();
+            }
         }
 
         private static void deleteResumeFileQuietly(File resumeFile) {
@@ -524,37 +534,22 @@ public final class HyperBeamTransferEngine implements AutoCloseable {
 
                 switch (frame.getType()) {
                     case MANIFEST -> {
-                        TransferSession existing = activeSession.get();
-                        if (existing != null && !existing.isClosed()) {
-                            byte[] reason = SERVER_BUSY_MESSAGE.getBytes(StandardCharsets.UTF_8);
-                            writeFrame(out, new Frame(FrameType.CANCEL_FILE, nextNonce(), reason));
-                            return;
-                        }
                         TransferSession session;
-                        try {
-                            session = openOrResumeSession(frame.getPayload());
-                        } catch (InsufficientStorageException e) {
-                            byte[] reason = INSUFFICIENT_STORAGE_MESSAGE.getBytes(StandardCharsets.UTF_8);
-                            writeFrame(out, new Frame(FrameType.CANCEL_FILE, nextNonce(), reason));
-                            return;
-                        }
-                        boolean installed = false;
-                        while (true) {
-                            TransferSession current = activeSession.get();
-                            if (current != null && !current.isClosed()) {
-                                session.close();
+                        synchronized (sessionCreationLock) {
+                            TransferSession existing = activeSession.get();
+                            if (existing != null && !existing.isClosed()) {
                                 byte[] reason = SERVER_BUSY_MESSAGE.getBytes(StandardCharsets.UTF_8);
                                 writeFrame(out, new Frame(FrameType.CANCEL_FILE, nextNonce(), reason));
                                 return;
                             }
-                            if (activeSession.compareAndSet(current, session)) {
-                                installed = true;
-                                break;
+                            try {
+                                session = openOrResumeSession(frame.getPayload());
+                            } catch (InsufficientStorageException e) {
+                                byte[] reason = INSUFFICIENT_STORAGE_MESSAGE.getBytes(StandardCharsets.UTF_8);
+                                writeFrame(out, new Frame(FrameType.CANCEL_FILE, nextNonce(), reason));
+                                return;
                             }
-                        }
-                        if (!installed) {
-                            session.close();
-                            return;
+                            activeSession.set(session);
                         }
                         byte[] acceptPayload = encodeAcceptPayload(session.totalChunks, session.bitmaskBytes());
                         writeFrame(out, new Frame(FrameType.ACCEPT, nextNonce(), acceptPayload));
@@ -646,7 +641,7 @@ public final class HyperBeamTransferEngine implements AutoCloseable {
             throw new SecurityException("Resolved path escapes save directory");
         }
 
-        if (!hasSufficientStorage(dir, fileSize, 0L)) {
+        if (!hasSufficientStorage(dir, fileSize, DEFAULT_STORAGE_RESERVE_BYTES)) {
             throw new InsufficientStorageException(INSUFFICIENT_STORAGE_MESSAGE);
         }
 

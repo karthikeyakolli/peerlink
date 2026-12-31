@@ -256,7 +256,7 @@ class PeerRoomService extends ChangeNotifier {
   HttpServer? _hostServer;
   RawDatagramSocket? _beaconSocket;
   Timer? _beaconTimer;
-  Timer? _pollTimer;
+  final Map<String, Timer> _pollTimersByPin = {};
   int _boundPort = defaultHttpPort;
 
   int get boundPort => _boundPort;
@@ -467,7 +467,12 @@ class PeerRoomService extends ChangeNotifier {
           return;
         }
       }
-      _hostServer!.listen(_handleHttpRequest);
+      _hostServer!.listen(
+        _handleHttpRequest,
+        onError: (Object err) {
+          RuntimeDiagnosticsLog.instance.warn('ROOM', 'Host HTTP server error: $err');
+        },
+      );
     }
 
     if (_beaconSocket == null) {
@@ -475,27 +480,32 @@ class PeerRoomService extends ChangeNotifier {
         _beaconSocket = await RawDatagramSocket.bind(InternetAddress.anyIPv4, discoveryUdpPort, reuseAddress: true, reusePort: false);
         _beaconSocket!.broadcastEnabled = true;
         // Respond unicast directly to active PEERLINK_ROOM_QUERY probes from joiners
-        _beaconSocket!.listen((event) {
-          if (event != RawSocketEvent.read) return;
-          final dg = _beaconSocket?.receive();
-          if (dg == null) return;
-          try {
-            final map = jsonDecode(utf8.decode(dg.data)) as Map<String, dynamic>;
-            if (map['type'] == 'PEERLINK_ROOM_QUERY') {
-              final wantedPin = map['pin']?.toString() ?? '';
-              final session = _activeRooms[wantedPin];
-              if (session != null && !_remoteHostByPin.containsKey(session.pin)) {
-                final reply = utf8.encode(jsonEncode({
-                  'type': 'PEERLINK_ROOM',
-                  'pin': session.pin,
-                  'roomName': session.roomName,
-                  'port': _boundPort,
-                }));
-                _beaconSocket?.send(reply, dg.address, dg.port);
+        _beaconSocket!.listen(
+          (event) {
+            if (event != RawSocketEvent.read) return;
+            final dg = _beaconSocket?.receive();
+            if (dg == null) return;
+            try {
+              final map = jsonDecode(utf8.decode(dg.data)) as Map<String, dynamic>;
+              if (map['type'] == 'PEERLINK_ROOM_QUERY') {
+                final wantedPin = map['pin']?.toString() ?? '';
+                final session = _activeRooms[wantedPin];
+                if (session != null && !_remoteHostByPin.containsKey(session.pin)) {
+                  final reply = utf8.encode(jsonEncode({
+                    'type': 'PEERLINK_ROOM',
+                    'pin': session.pin,
+                    'roomName': session.roomName,
+                    'port': _boundPort,
+                  }));
+                  _beaconSocket?.send(reply, dg.address, dg.port);
+                }
               }
-            }
-          } catch (_) {}
-        });
+            } catch (_) {}
+          },
+          onError: (Object err) {
+            RuntimeDiagnosticsLog.instance.warn('ROOM', 'Beacon socket error: $err');
+          },
+        );
       } catch (_) {
         try {
           _beaconSocket = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
@@ -541,7 +551,8 @@ class PeerRoomService extends ChangeNotifier {
         }
         if (req.method == 'GET' && segs.length == 2) {
           req.response.headers.contentType = ContentType.json;
-          req.response.write(jsonEncode(session.toJson()));
+          final payload = session.toJson()..remove('streamToken');
+          req.response.write(jsonEncode(payload));
           await req.response.close();
           return;
         }
@@ -914,7 +925,7 @@ class PeerRoomService extends ChangeNotifier {
 
   bool _isValidStreamToken(HttpRequest req, PeerRoomSession session) {
     final expected = session.streamToken;
-    if (expected == null || expected.isEmpty) return true;
+    if (expected == null || expected.isEmpty) return false;
     final provided = req.uri.queryParameters['token'] ?? '';
     final a = utf8.encode(provided);
     final b = utf8.encode(expected);
@@ -976,8 +987,8 @@ class PeerRoomService extends ChangeNotifier {
   }
 
   void _startRemotePolling(String pin, Uri hostUri) {
-    _pollTimer?.cancel();
-    _pollTimer = Timer.periodic(const Duration(seconds: 2), (_) async {
+    _pollTimersByPin[pin]?.cancel();
+    _pollTimersByPin[pin] = Timer.periodic(const Duration(seconds: 2), (_) async {
       try {
         final client = HttpClient()..connectionTimeout = const Duration(seconds: 2);
         final req = await client.getUrl(hostUri.replace(path: '/room/$pin'));
@@ -1105,13 +1116,18 @@ class PeerRoomService extends ChangeNotifier {
     _activeRooms.remove(cleanPin);
     _remoteHostByPin.remove(cleanPin);
     _localStreamFilesByPin.remove(cleanPin);
+    _localSubtitleFilesByPin.remove(cleanPin);
+    _pollTimersByPin.remove(cleanPin)?.cancel();
     if (_activeRooms.isEmpty) {
       _beaconTimer?.cancel();
       _beaconSocket?.close();
       _beaconSocket = null;
       _hostServer?.close(force: true);
       _hostServer = null;
-      _pollTimer?.cancel();
+      for (final t in _pollTimersByPin.values) {
+        t.cancel();
+      }
+      _pollTimersByPin.clear();
     }
     notifyListeners();
   }

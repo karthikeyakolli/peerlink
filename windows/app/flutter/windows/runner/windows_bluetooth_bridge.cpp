@@ -33,6 +33,25 @@ constexpr uint8_t kFramePlv1 = 3;
 constexpr uint32_t kMaxFrameBytes = 1024 * 1024;  // 1 MB safety cap
 constexpr DWORD kSampleRate = 16000;
 constexpr size_t kPcmChunkBytes = 640;  // 20 ms @ 16 kHz 16-bit mono
+constexpr DWORD kRfcommTimeoutMs = 30000;
+
+void ApplyRfcommTimeouts(SOCKET sock) {
+  DWORD timeout_ms = kRfcommTimeoutMs;
+  setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO,
+             reinterpret_cast<const char*>(&timeout_ms), sizeof(timeout_ms));
+  setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO,
+             reinterpret_cast<const char*>(&timeout_ms), sizeof(timeout_ms));
+}
+
+bool SendAllBytes(SOCKET sock, const char* data, size_t len) {
+  size_t sent = 0;
+  while (sent < len) {
+    int n = send(sock, data + sent, static_cast<int>(len - sent), 0);
+    if (n <= 0) return false;
+    sent += static_cast<size_t>(n);
+  }
+  return true;
+}
 
 std::string ToLowerAscii(std::string s) {
   std::transform(s.begin(), s.end(), s.begin(),
@@ -141,17 +160,70 @@ void WindowsBluetoothBridge::StartServerIfAvailable() {
   }
 }
 
+void WindowsBluetoothBridge::ReapFinishedThreadsLocked() {
+  auto it = threads_.begin();
+  while (it != threads_.end()) {
+    if (it->done && it->done->load()) {
+      if (it->thread.joinable() &&
+          it->thread.get_id() != std::this_thread::get_id()) {
+        it->thread.join();
+      }
+      it = threads_.erase(it);
+    } else {
+      ++it;
+    }
+  }
+}
+
+void WindowsBluetoothBridge::TrackThread(std::function<void()> fn) {
+  if (disposed_.load()) return;
+  auto done = std::make_shared<std::atomic<bool>>(false);
+  std::lock_guard<std::mutex> lock(threads_mutex_);
+  ReapFinishedThreadsLocked();
+  if (disposed_.load()) return;
+  threads_.push_back(TrackedThread{
+      std::thread([fn = std::move(fn), done]() mutable {
+        fn();
+        done->store(true);
+      }),
+      done});
+}
+
 void WindowsBluetoothBridge::Dispose() {
   if (disposed_.exchange(true)) return;
   server_running_.store(false);
-  CloseActiveSocket();
+  voice_running_.store(false);
   {
     std::lock_guard<std::mutex> lock(socket_mutex_);
+    if (active_socket_ != INVALID_SOCKET) {
+      shutdown(active_socket_, SD_BOTH);
+      closesocket(active_socket_);
+      active_socket_ = INVALID_SOCKET;
+    }
     if (server_socket_ != INVALID_SOCKET) {
+      shutdown(server_socket_, SD_BOTH);
       closesocket(server_socket_);
       server_socket_ = INVALID_SOCKET;
     }
+    connected_address_.clear();
+    connected_name_.clear();
   }
+  std::vector<std::thread> to_join;
+  {
+    std::lock_guard<std::mutex> lock(threads_mutex_);
+    for (auto& entry : threads_) {
+      if (entry.thread.joinable()) {
+        to_join.push_back(std::move(entry.thread));
+      }
+    }
+    threads_.clear();
+  }
+  for (auto& t : to_join) {
+    if (t.joinable() && t.get_id() != std::this_thread::get_id()) {
+      t.join();
+    }
+  }
+  StopVoiceLoop();
   {
     std::lock_guard<std::mutex> lock(sink_mutex_);
     event_sink_.reset();
@@ -339,8 +411,10 @@ void WindowsBluetoothBridge::DrainPendingUiTasks() {
 }
 
 void WindowsBluetoothBridge::StartRfcommServer() {
-  if (!wsa_ready_.load() || server_running_.exchange(true)) return;
-  std::thread([this]() {
+  if (!wsa_ready_.load() || disposed_.load() || server_running_.exchange(true)) {
+    return;
+  }
+  TrackThread([this]() {
     SOCKET listen_sock = socket(AF_BTH, SOCK_STREAM, BTHPROTO_RFCOMM);
     if (listen_sock == INVALID_SOCKET) {
       server_running_.store(false);
@@ -390,12 +464,14 @@ void WindowsBluetoothBridge::StartRfcommServer() {
       int client_len = sizeof(client_sa);
       SOCKET client = accept(listen_sock, reinterpret_cast<SOCKADDR*>(&client_sa), &client_len);
       if (client == INVALID_SOCKET) break;
+      ApplyRfcommTimeouts(client);
 
       std::string peer_addr = BthAddrToString(client_sa.btAddr);
       std::string peer_name = "Bluetooth Peer";
       {
         std::lock_guard<std::mutex> lock(socket_mutex_);
         if (active_socket_ != INVALID_SOCKET) {
+          shutdown(active_socket_, SD_BOTH);
           closesocket(active_socket_);
         }
         active_socket_ = client;
@@ -418,21 +494,22 @@ void WindowsBluetoothBridge::StartRfcommServer() {
       server_socket_ = INVALID_SOCKET;
     }
     server_running_.store(false);
-  }).detach();
+  });
 }
 
 void WindowsBluetoothBridge::ConnectToDevice(const std::string& address_str) {
   BTH_ADDR bth_addr = 0;
-  if (!wsa_ready_.load() || !ParseBthAddr(address_str, &bth_addr)) {
+  if (!wsa_ready_.load() || disposed_.load() || !ParseBthAddr(address_str, &bth_addr)) {
     EmitEvent({
         {flutter::EncodableValue("event"), flutter::EncodableValue("error")},
         {flutter::EncodableValue("message"), flutter::EncodableValue("Invalid Bluetooth address")},
     });
     return;
   }
-  std::thread([this, bth_addr, address_str]() {
+  TrackThread([this, bth_addr, address_str]() {
     SOCKET sock = socket(AF_BTH, SOCK_STREAM, BTHPROTO_RFCOMM);
     if (sock == INVALID_SOCKET) return;
+    ApplyRfcommTimeouts(sock);
     SOCKADDR_BTH sa{};
     sa.addressFamily = AF_BTH;
     sa.btAddr = bth_addr;
@@ -453,7 +530,10 @@ void WindowsBluetoothBridge::ConnectToDevice(const std::string& address_str) {
     }
     {
       std::lock_guard<std::mutex> lock(socket_mutex_);
-      if (active_socket_ != INVALID_SOCKET) closesocket(active_socket_);
+      if (active_socket_ != INVALID_SOCKET) {
+        shutdown(active_socket_, SD_BOTH);
+        closesocket(active_socket_);
+      }
       active_socket_ = sock;
       connected_address_ = address_str;
       connected_name_ = address_str;
@@ -465,7 +545,7 @@ void WindowsBluetoothBridge::ConnectToDevice(const std::string& address_str) {
         {flutter::EncodableValue("name"), flutter::EncodableValue(address_str)},
     });
     ReadSocketLoop(sock, address_str, address_str);
-  }).detach();
+  });
 }
 
 void WindowsBluetoothBridge::ReadSocketLoop(uintptr_t raw_sock, std::string peer_id,
@@ -527,7 +607,7 @@ void WindowsBluetoothBridge::ReadSocketLoop(uintptr_t raw_sock, std::string peer
       PlayIncomingPcm(payload.data(), payload.size());
     }
   }
-  CloseActiveSocket();
+  CloseActiveSocket(raw_sock);
 }
 
 void WindowsBluetoothBridge::StartVoiceLoop() {
@@ -560,7 +640,7 @@ void WindowsBluetoothBridge::StartVoiceLoop() {
   }
 
   // Dedicated capture thread: 20 ms chunks @ 16 kHz mono -> FRAME_PCM over RFCOMM
-  std::thread([this, wfx]() {
+  TrackThread([this, wfx]() {
     HWAVEIN hwi = nullptr;
     if (waveInOpen(&hwi, WAVE_MAPPER, &wfx, 0, 0, CALLBACK_NULL) != MMSYSERR_NOERROR) {
       EmitEvent({
@@ -624,35 +704,39 @@ void WindowsBluetoothBridge::StartVoiceLoop() {
       waveInUnprepareHeader(hwi, &headers[i], sizeof(WAVEHDR));
     }
     waveInClose(hwi);
-  }).detach();
+  });
 }
 
 void WindowsBluetoothBridge::StopVoiceLoop() {
   voice_running_.store(false);
-  std::lock_guard<std::mutex> lock(wave_out_mutex_);
+  std::unique_lock<std::mutex> lock(wave_out_mutex_);
   if (wave_out_) {
     HWAVEOUT hwo = static_cast<HWAVEOUT>(wave_out_);
     waveOutReset(hwo);
-    waveOutClose(hwo);
-    wave_out_ = nullptr;
+    wave_out_cv_.wait(lock, [this]() { return pending_wave_out_ == 0; });
+    if (wave_out_ == hwo) {
+      waveOutClose(hwo);
+      wave_out_ = nullptr;
+    }
   }
 }
 
 void WindowsBluetoothBridge::PlayIncomingPcm(const char* data, size_t len) {
-  if (!voice_running_.load() || len == 0) return;
+  if (!voice_running_.load() || disposed_.load() || len == 0) return;
   auto* buf = new char[len];
   memcpy(buf, data, len);
   auto* hdr = new WAVEHDR{};
   hdr->lpData = buf;
   hdr->dwBufferLength = static_cast<DWORD>(len);
+  HWAVEOUT hwo = nullptr;
   {
     std::lock_guard<std::mutex> lock(wave_out_mutex_);
-    if (!wave_out_) {
+    if (!wave_out_ || !voice_running_.load() || disposed_.load()) {
       delete hdr;
       delete[] buf;
       return;
     }
-    HWAVEOUT hwo = static_cast<HWAVEOUT>(wave_out_);
+    hwo = static_cast<HWAVEOUT>(wave_out_);
     if (waveOutPrepareHeader(hwo, hdr, sizeof(WAVEHDR)) != MMSYSERR_NOERROR ||
         waveOutWrite(hwo, hdr, sizeof(WAVEHDR)) != MMSYSERR_NOERROR) {
       waveOutUnprepareHeader(hwo, hdr, sizeof(WAVEHDR));
@@ -660,23 +744,27 @@ void WindowsBluetoothBridge::PlayIncomingPcm(const char* data, size_t len) {
       delete[] buf;
       return;
     }
+    ++pending_wave_out_;
   }
-  // Safe reclaim guarded by wave_out_mutex_ so StopVoiceLoop() cannot race with close.
-  std::thread([this, hdr, buf]() {
+  // Safe reclaim guarded by wave_out_mutex_ + pending_wave_out_ before waveOutClose().
+  TrackThread([this, hwo, hdr, buf]() {
     int waits = 0;
-    while (voice_running_.load() && (hdr->dwFlags & WHDR_DONE) == 0 && waits < 50) {
+    while (voice_running_.load() && !disposed_.load() &&
+           (hdr->dwFlags & WHDR_DONE) == 0 && waits < 50) {
       Sleep(10);
       ++waits;
     }
     {
       std::lock_guard<std::mutex> lock(wave_out_mutex_);
-      if (wave_out_) {
-        waveOutUnprepareHeader(static_cast<HWAVEOUT>(wave_out_), hdr, sizeof(WAVEHDR));
+      if (wave_out_ == hwo) {
+        waveOutUnprepareHeader(hwo, hdr, sizeof(WAVEHDR));
       }
+      if (pending_wave_out_ > 0) --pending_wave_out_;
+      wave_out_cv_.notify_all();
     }
     delete hdr;
     delete[] buf;
-  }).detach();
+  });
 }
 
 bool WindowsBluetoothBridge::WriteFrame(uint8_t frame_type, const std::string& payload) {
@@ -689,31 +777,34 @@ bool WindowsBluetoothBridge::WriteFrame(uint8_t frame_type, const std::string& p
       static_cast<uint8_t>((len >> 16) & 0xFF),
       static_cast<uint8_t>((len >> 8) & 0xFF),
       static_cast<uint8_t>(len & 0xFF)};
-  if (send(active_socket_, reinterpret_cast<const char*>(header), 5, 0) != 5) {
+  SOCKET sock = static_cast<SOCKET>(active_socket_);
+  if (!SendAllBytes(sock, reinterpret_cast<const char*>(header), sizeof(header))) {
     return false;
   }
-  size_t sent = 0;
-  while (sent < payload.size()) {
-    int n = send(active_socket_, payload.data() + sent,
-                 static_cast<int>(payload.size() - sent), 0);
-    if (n <= 0) return false;
-    sent += static_cast<size_t>(n);
-  }
-  return true;
+  return SendAllBytes(sock, payload.data(), payload.size());
 }
 
-void WindowsBluetoothBridge::CloseActiveSocket() {
-  StopVoiceLoop();
+void WindowsBluetoothBridge::CloseActiveSocket(uintptr_t expected_sock) {
+  constexpr uintptr_t kAnySocket = static_cast<uintptr_t>(~0ULL);
   std::string prev_id;
   std::string prev_name;
+  bool did_close = false;
   {
     std::lock_guard<std::mutex> lock(socket_mutex_);
+    if (expected_sock != kAnySocket && active_socket_ != expected_sock) {
+      return;
+    }
     if (active_socket_ != INVALID_SOCKET) {
+      shutdown(active_socket_, SD_BOTH);
       closesocket(active_socket_);
       active_socket_ = INVALID_SOCKET;
+      did_close = true;
     }
     prev_id = std::move(connected_address_);
     prev_name = std::move(connected_name_);
+  }
+  if (did_close) {
+    StopVoiceLoop();
   }
   if (!prev_id.empty()) {
     EmitEvent({
@@ -740,7 +831,7 @@ void WindowsBluetoothBridge::HandleMethodCall(
     result->Success(flutter::EncodableValue(true));
   } else if (method == "startScan") {
     StartRfcommServer();
-    std::thread([this]() {
+    TrackThread([this]() {
       auto devices = QueryBluetoothDevices(false);
       for (const auto& d : devices) {
         if (const auto* m = std::get_if<flutter::EncodableMap>(&d)) {
@@ -749,7 +840,7 @@ void WindowsBluetoothBridge::HandleMethodCall(
           EmitEvent(evt);
         }
       }
-    }).detach();
+    });
     result->Success(flutter::EncodableValue(true));
   } else if (method == "stopScan") {
     result->Success(flutter::EncodableValue(true));

@@ -135,11 +135,13 @@ class TransferReceivePolicyService extends ChangeNotifier {
         final stem = dot > 0 ? safeName.substring(0, dot) : safeName;
         final ext = dot > 0 ? safeName.substring(dot) : '';
         var idx = 1;
-        while (true) {
+        while (idx <= 1000) {
           final candidate = File('${targetDir.path}${Platform.pathSeparator}$stem ($idx)$ext');
           if (!candidate.existsSync()) return candidate;
           idx++;
         }
+        final ts = DateTime.now().microsecondsSinceEpoch;
+        return File('${targetDir.path}${Platform.pathSeparator}$stem ($ts)$ext');
     }
   }
 
@@ -157,7 +159,18 @@ class TransferReceivePolicyService extends ChangeNotifier {
     final parts = raw.replaceAll('\x00', '').split(RegExp(r'[\\/]'));
     final last = parts.where((s) => s.isNotEmpty && s != '.' && s != '..').lastOrNull;
     final clean = (last ?? 'received_file').replaceAll(RegExp(r'[<>:"|?*\x00-\x1F]'), '_').trim();
-    return clean.isEmpty ? 'received_file' : clean;
+    if (clean.isEmpty) return 'received_file';
+    final dot = clean.indexOf('.');
+    final stemUpper = (dot >= 0 ? clean.substring(0, dot) : clean).toUpperCase();
+    const reserved = {
+      'CON', 'PRN', 'AUX', 'NUL',
+      'COM1', 'COM2', 'COM3', 'COM4', 'COM5', 'COM6', 'COM7', 'COM8', 'COM9',
+      'LPT1', 'LPT2', 'LPT3', 'LPT4', 'LPT5', 'LPT6', 'LPT7', 'LPT8', 'LPT9',
+    };
+    if (reserved.contains(stemUpper)) {
+      return '_$clean';
+    }
+    return clean;
   }
 
   /// Persists policy state to a JSON file.

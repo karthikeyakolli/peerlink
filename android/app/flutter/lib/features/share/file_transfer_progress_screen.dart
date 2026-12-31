@@ -167,8 +167,9 @@ class _FileTransferProgressScreenState extends State<FileTransferProgressScreen>
       _setWakelock(true);
     }
 
-    _eventSub = AndroidNodeBridge.instance.events.listen(_onNativeEvent);
-    if (!PlatformCapabilities.isAndroid) {
+    if (PlatformCapabilities.isAndroid) {
+      _eventSub = AndroidNodeBridge.instance.events.listen(_onNativeEvent);
+    } else {
       _desktopEventSub = NodeIpcClient.instance.transferProgressStream.listen((p) {
         if (!mounted) return;
         final done = p.transferredBytes.toInt();
@@ -219,7 +220,12 @@ class _FileTransferProgressScreenState extends State<FileTransferProgressScreen>
     final normalized = pathOrUri.replaceAll('\\', '/');
     final idx = normalized.lastIndexOf('/');
     final raw = idx >= 0 ? normalized.substring(idx + 1) : normalized;
-    return raw.isEmpty ? 'File' : Uri.decodeComponent(raw);
+    if (raw.isEmpty) return 'File';
+    try {
+      return Uri.decodeComponent(raw);
+    } catch (_) {
+      return raw;
+    }
   }
 
   String _middleEllipsis(String text, {int maxChars = 34}) {
@@ -570,9 +576,11 @@ class _FileTransferProgressScreenState extends State<FileTransferProgressScreen>
           reason: 'Cancelled by $roleLabel',
         ));
       } else if (NodeIpcClient.instance.isAuthenticated) {
-        unawaited(NodeIpcClient.instance
-            .cancelTransfer(txId, reason: 'Cancelled by $roleLabel')
-            .catchError((_) => throw Exception()));
+        unawaited(
+          NodeIpcClient.instance
+              .cancelTransfer(txId, reason: 'Cancelled by $roleLabel')
+              .then<void>((_) {}, onError: (Object _) {}),
+        );
       }
       OperationJournalService.instance.updateState(
         txId,

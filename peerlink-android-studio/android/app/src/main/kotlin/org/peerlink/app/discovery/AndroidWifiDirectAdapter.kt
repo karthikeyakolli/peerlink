@@ -16,6 +16,7 @@ import android.net.wifi.p2p.WifiP2pGroup
 import android.net.wifi.p2p.WifiP2pInfo
 import android.net.wifi.p2p.WifiP2pManager
 import android.os.Build
+import androidx.core.content.ContextCompat
 import org.peerlink.core.android.discovery.PeerTransportRoute
 import org.peerlink.core.android.discovery.WifiDirectDiscoveryAdapter
 import org.peerlink.core.android.discovery.DiscoveryAdapter.DiscoveryCallback
@@ -74,6 +75,7 @@ class AndroidWifiDirectAdapter(
     @Volatile
     internal var lastClientDevices: Collection<WifiP2pDevice>? = null
         private set
+    @Volatile
     internal var currentGroupGeneration: Int = 0
         private set
 
@@ -165,14 +167,27 @@ class AndroidWifiDirectAdapter(
                             @Suppress("DEPRECATION")
                             val networkInfo = intent.getParcelableExtra<NetworkInfo>(WifiP2pManager.EXTRA_NETWORK_INFO)
                             if (networkInfo?.isConnected == true) {
+                                val capturedGeneration = currentGroupGeneration
                                 try {
                                     p2pManager.requestConnectionInfo(channel) { info ->
+                                        if (capturedGeneration != currentGroupGeneration) {
+                                            log.debug("Ignoring stale requestConnectionInfo callback (capturedGen={}, currentGen={})",
+                                                capturedGeneration, currentGroupGeneration)
+                                            return@requestConnectionInfo
+                                        }
                                         try {
                                             p2pManager.requestGroupInfo(channel) { group ->
+                                                if (capturedGeneration != currentGroupGeneration) {
+                                                    log.debug("Ignoring stale requestGroupInfo callback (capturedGen={}, currentGen={})",
+                                                        capturedGeneration, currentGroupGeneration)
+                                                    return@requestGroupInfo
+                                                }
                                                 handleConnectionChanged(info, group)
                                             }
                                         } catch (e: Exception) {
-                                            handleConnectionChanged(info, null)
+                                            if (capturedGeneration == currentGroupGeneration) {
+                                                handleConnectionChanged(info, null)
+                                            }
                                         }
                                     }
                                 } catch (ignored: SecurityException) {}
@@ -190,7 +205,11 @@ class AndroidWifiDirectAdapter(
                 }
             }
             try {
-                ctx.registerReceiver(receiver, filter)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    ContextCompat.registerReceiver(ctx, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
+                } else {
+                    ctx.registerReceiver(receiver, filter)
+                }
                 peerBroadcastReceiver = receiver
             } catch (e: Exception) {
                 peerBroadcastReceiver = null
@@ -559,6 +578,9 @@ class AndroidWifiDirectAdapter(
             if (interfaces != null) {
                 while (interfaces.hasMoreElements()) {
                     val iface = interfaces.nextElement()
+                    if (!iface.isUp || iface.isLoopback) {
+                        continue
+                    }
                     val matchesExplicit = interfaceName != null && iface.name == interfaceName
                     val isP2pInterface = iface.name.startsWith("p2p") || iface.name.contains("p2p")
 
@@ -582,11 +604,16 @@ class AndroidWifiDirectAdapter(
 
                     if (addrsList.isNotEmpty()) {
                         for (addr in addrsList) {
-                            socket.bind(InetSocketAddress(addr, 0))
-                            applyHighSpeedSocketOptions(socket)
-                            log.info("Bound unconnected socket to local Wi-Fi Direct interface {} source address {} (sndBuf={}, rcvBuf={}, tcpNoDelay=true)",
-                                iface.name, addr.hostAddress, socket.sendBufferSize, socket.receiveBufferSize)
-                            return
+                            try {
+                                socket.bind(InetSocketAddress(addr, 0))
+                                applyHighSpeedSocketOptions(socket)
+                                log.info("Bound unconnected socket to local Wi-Fi Direct interface {} source address {} (sndBuf={}, rcvBuf={}, tcpNoDelay=true)",
+                                    iface.name, addr.hostAddress, socket.sendBufferSize, socket.receiveBufferSize)
+                                return
+                            } catch (e: Exception) {
+                                log.warn("Failed to bind socket to candidate P2P interface {} address {}: {}",
+                                    iface.name, addr.hostAddress, e.message)
+                            }
                         }
                     }
                 }
@@ -665,6 +692,11 @@ class AndroidWifiDirectAdapter(
             try {
                 p2pManager.stopPeerDiscovery(channel, null)
             } catch (ignored: Exception) {}
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                try {
+                    channel.close()
+                } catch (ignored: Exception) {}
+            }
         }
         handleDisconnected()
         discoveredDevices.clear()

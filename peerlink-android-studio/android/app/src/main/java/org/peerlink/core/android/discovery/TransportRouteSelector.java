@@ -19,6 +19,7 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Universal transport abstraction and route selection engine.
@@ -37,6 +38,9 @@ public class TransportRouteSelector {
 
     public TransportRouteSelector(TransportProvider transportProvider, long perRouteTimeoutMs) {
         this.transportProvider = Objects.requireNonNull(transportProvider, "transportProvider is required");
+        if (perRouteTimeoutMs <= 0L) {
+            throw new IllegalArgumentException("perRouteTimeoutMs must be > 0, got " + perRouteTimeoutMs);
+        }
         this.perRouteTimeoutMs = perRouteTimeoutMs;
     }
 
@@ -81,24 +85,59 @@ public class TransportRouteSelector {
                 index + 1, routes.size(), peer.getDisplayName(),
                 route.getDiscoveryTechnology(), route.getHostAddress(), route.getPort());
 
-        InetSocketAddress socketAddress = new InetSocketAddress(route.getHostAddress(), route.getPort());
+        String host = route.getHostAddress();
+        int port = route.getPort();
+        InetSocketAddress socketAddress;
+        try {
+            if (host == null || host.isBlank() || port < 1 || port > 65535) {
+                throw new IllegalArgumentException("Invalid host or port: " + host + ":" + port);
+            }
+            socketAddress = new InetSocketAddress(host, port);
+        } catch (IllegalArgumentException | SecurityException ex) {
+            String detail = ex.getMessage() != null && !ex.getMessage().isBlank()
+                    ? ex.getMessage()
+                    : ex.getClass().getSimpleName();
+            String reason = route.getDiscoveryTechnology() + "@" + host + ":" + port + " invalid: " + detail;
+            String userReason = toSimpleUserReason(ex);
+            log.warn("Invalid route address: {} (userReason='{}'). Falling back to next candidate...", reason, userReason);
+            route.markFailure();
+            failureReasons.add(reason);
+            tryRouteAtIndex(peer, routes, index + 1, failureReasons, userReason, resultFuture);
+            return;
+        }
+
+        final AtomicBoolean timedOut = new AtomicBoolean(false);
+        final AtomicBoolean accepted = new AtomicBoolean(false);
 
         CompletableFuture<TransportConnection> connectFuture = transportProvider.connectAsync(socketAddress, route.getSocketBinder());
+        connectFuture.whenComplete((connection, err) -> {
+            if (connection != null && timedOut.get() && !accepted.get()) {
+                closeQuietly(connection);
+            }
+        });
 
         // Bounded per-route timeout
         CompletableFuture<TransportConnection> timedFuture = connectFuture.orTimeout(perRouteTimeoutMs, TimeUnit.MILLISECONDS);
 
         timedFuture.thenAccept(connection -> {
+            if (timedOut.get() || !accepted.compareAndSet(false, true)) {
+                closeQuietly(connection);
+                return;
+            }
             log.info("Successfully connected to {} via route: {}", peer.getDisplayName(), route);
             route.markSuccess();
             resultFuture.complete(new TransportConnectionResult(connection, route, index > 0));
         }).exceptionally(ex -> {
             Throwable cause = unwrapCause(ex);
+            if (cause instanceof TimeoutException) {
+                timedOut.set(true);
+                connectFuture.cancel(true);
+            }
             String detail = cause.getMessage();
             if (detail == null || detail.trim().isEmpty()) {
                 detail = cause.getClass().getSimpleName();
             }
-            String reason = route.getDiscoveryTechnology() + "@" + route.getHostAddress() + ":" + route.getPort() +
+            String reason = route.getDiscoveryTechnology() + "@" + host + ":" + port +
                     " failed: " + detail;
             String userReason = toSimpleUserReason(cause);
             log.warn("Route attempt failed: {} (userReason='{}'). Falling back to next candidate...", reason, userReason);
@@ -109,6 +148,16 @@ public class TransportRouteSelector {
             tryRouteAtIndex(peer, routes, index + 1, failureReasons, userReason, resultFuture);
             return null;
         });
+    }
+
+    private static void closeQuietly(TransportConnection connection) {
+        if (connection != null) {
+            try {
+                connection.close();
+            } catch (IOException closeEx) {
+                log.debug("Error closing late-arriving connection after timeout: {}", closeEx.getMessage());
+            }
+        }
     }
 
     private static Throwable unwrapCause(Throwable ex) {

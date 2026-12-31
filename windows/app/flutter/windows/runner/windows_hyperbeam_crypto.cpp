@@ -7,13 +7,21 @@
 #include "windows_hyperbeam_crypto.h"
 
 #include <cstring>
+#include <limits>
 
 namespace hyperbeam_crypto {
 namespace {
 
+bool FitsUlong(size_t n) {
+  return n <= static_cast<size_t>((std::numeric_limits<ULONG>::max)());
+}
+
 bool HmacSha256(const std::vector<uint8_t>& key,
                 const std::vector<uint8_t>& data,
                 std::vector<uint8_t>* out_mac) {
+  if (!out_mac || !FitsUlong(key.size()) || !FitsUlong(data.size())) {
+    return false;
+  }
   BCRYPT_ALG_HANDLE alg = nullptr;
   BCRYPT_HASH_HANDLE hash = nullptr;
   bool ok = false;
@@ -23,10 +31,14 @@ bool HmacSha256(const std::vector<uint8_t>& key,
   }
   if (BCryptCreateHash(
           alg, &hash, nullptr, 0,
-          const_cast<PUCHAR>(key.empty() ? nullptr : key.data()),
+          key.empty() ? nullptr : const_cast<PUCHAR>(key.data()),
           static_cast<ULONG>(key.size()), 0) == 0) {
-    if (BCryptHashData(hash, const_cast<PUCHAR>(data.data()),
-                       static_cast<ULONG>(data.size()), 0) == 0) {
+    NTSTATUS hash_status = 0;
+    if (!data.empty()) {
+      hash_status = BCryptHashData(hash, const_cast<PUCHAR>(data.data()),
+                                   static_cast<ULONG>(data.size()), 0);
+    }
+    if (hash_status == 0) {
       out_mac->resize(32);
       ok = (BCryptFinishHash(hash, out_mac->data(), 32, 0) == 0);
     }
@@ -59,7 +71,8 @@ bool Aes256GcmEncrypt(const std::vector<uint8_t>& key,
                       const std::vector<uint8_t>& plaintext,
                       std::vector<uint8_t>* out_ciphertext_and_tag) {
   if (!out_ciphertext_and_tag || key.size() != kKeyBytes ||
-      nonce.size() != kNonceBytes) {
+      nonce.size() != kNonceBytes || !FitsUlong(aad.size()) ||
+      !FitsUlong(plaintext.size())) {
     return false;
   }
 
@@ -95,7 +108,8 @@ bool Aes256GcmEncrypt(const std::vector<uint8_t>& key,
             plaintext.empty() ? nullptr : const_cast<PUCHAR>(plaintext.data()),
             static_cast<ULONG>(plaintext.size()), &auth_info, nullptr, 0,
             ciphertext.empty() ? nullptr : ciphertext.data(),
-            static_cast<ULONG>(ciphertext.size()), &out_len, 0) == 0) {
+            static_cast<ULONG>(ciphertext.size()), &out_len, 0) == 0 &&
+        out_len == plaintext.size()) {
       ciphertext.resize(out_len);
       out_ciphertext_and_tag->clear();
       out_ciphertext_and_tag->reserve(ciphertext.size() + tag.size());
@@ -117,11 +131,15 @@ bool Aes256GcmDecrypt(const std::vector<uint8_t>& key,
                       const std::vector<uint8_t>& ciphertext_and_tag,
                       std::vector<uint8_t>* out_plaintext) {
   if (!out_plaintext || key.size() != kKeyBytes ||
-      nonce.size() != kNonceBytes || ciphertext_and_tag.size() < kTagBytes) {
+      nonce.size() != kNonceBytes || ciphertext_and_tag.size() < kTagBytes ||
+      !FitsUlong(aad.size())) {
     return false;
   }
 
   const size_t ct_len = ciphertext_and_tag.size() - kTagBytes;
+  if (!FitsUlong(ct_len)) {
+    return false;
+  }
   const uint8_t* ct_ptr = ciphertext_and_tag.data();
   const uint8_t* tag_ptr = ct_ptr + ct_len;
 
@@ -154,7 +172,8 @@ bool Aes256GcmDecrypt(const std::vector<uint8_t>& key,
                       ct_len == 0 ? nullptr : const_cast<PUCHAR>(ct_ptr),
                       static_cast<ULONG>(ct_len), &auth_info, nullptr, 0,
                       plaintext.empty() ? nullptr : plaintext.data(),
-                      static_cast<ULONG>(plaintext.size()), &out_len, 0) == 0) {
+                      static_cast<ULONG>(plaintext.size()), &out_len, 0) == 0 &&
+        out_len == ct_len) {
       plaintext.resize(out_len);
       *out_plaintext = std::move(plaintext);
       ok = true;

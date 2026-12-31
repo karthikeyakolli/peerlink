@@ -208,6 +208,22 @@ class PermissionPreflight {
     Set<PeerLinkCapability> required, {
     String actionLabel = 'Continue',
   }) async {
+    if (PlatformCapabilities.isWindows) {
+      try {
+        final snap = await checkLive();
+        if (snap.allSatisfied(required)) return true;
+        if (!context.mounted) return false;
+        final ready = await PermissionReadinessSheet.show(
+          context,
+          required: required,
+          initialSnapshot: snap,
+          actionLabel: actionLabel,
+        );
+        return ready == true;
+      } catch (_) {
+        return false;
+      }
+    }
     if (!PlatformCapabilities.isAndroid) return true;
 
     try {

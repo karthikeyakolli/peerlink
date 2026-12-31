@@ -63,6 +63,7 @@ class _PeerLinkReceiveRadarViewState extends State<PeerLinkReceiveRadarView>
   double _rxSpeedMbPerSec = 0.0;
   bool _isReceivingNow = false;
   bool _lastRxSuccess = false;
+  String? _activeOfferTransferId;
 
   @override
   void initState() {
@@ -88,14 +89,19 @@ class _PeerLinkReceiveRadarViewState extends State<PeerLinkReceiveRadarView>
             _rxStartTime = DateTime.now();
             _lastReceivedLabel = offerFileName;
           });
-          if (offerTxId.isNotEmpty && mounted) {
+          if (offerTxId.isNotEmpty && mounted && offerTxId != _activeOfferTransferId) {
+            _activeOfferTransferId = offerTxId;
             FileTransferProgressScreen.openForIncoming(
               context,
               transferId: offerTxId,
               peerId: offerPeerId,
               peerName: offerPeerName,
               fileName: offerFileName,
-            );
+            ).whenComplete(() {
+              if (_activeOfferTransferId == offerTxId) {
+                _activeOfferTransferId = null;
+              }
+            });
           }
         } else if (type == 'transferProgress') {
           final pct = (event['percent'] as num?)?.toInt() ?? 0;
@@ -188,9 +194,13 @@ class _PeerLinkReceiveRadarViewState extends State<PeerLinkReceiveRadarView>
     if (context.mounted) {
       final localId = NodeIpcClient.instance.currentState.peerId ?? 'peer_local';
       final localFp = DeviceTrustService.instance.getLocalFingerprint(localId);
+      final localName = _localDeviceName.isNotEmpty
+          ? _localDeviceName
+          : await AppSettingsService.instance.resolveDeviceName();
+      if (!context.mounted) return;
       QrPairingSheet.show(
         context,
-        deviceName: PlatformCapabilities.isAndroid ? 'This Phone' : 'This PC',
+        deviceName: localName,
         peerId: localId,
         fingerprint: localFp,
         initialTab: 1,
@@ -201,7 +211,6 @@ class _PeerLinkReceiveRadarViewState extends State<PeerLinkReceiveRadarView>
   @override
   Widget build(BuildContext context) {
     final devices = DeviceTrustService.instance.devices;
-    final localId = NodeIpcClient.instance.currentState.peerId ?? 'peer_local';
 
     return Scaffold(
       backgroundColor: colorBackground,

@@ -8,12 +8,15 @@
 #include <flutter/method_channel.h>
 
 #include <atomic>
+#include <condition_variable>
 #include <cstdint>
 #include <functional>
 #include <memory>
 #include <mutex>
 #include <queue>
 #include <string>
+#include <thread>
+#include <vector>
 
 // Real Windows Bluetooth Classic (RFCOMM) bridge matching AndroidBluetoothBridge.kt:
 //   Service UUID: 8c7f3e90-7d4b-4a12-9b1e-0f5a3e2c1d01
@@ -56,8 +59,10 @@ class WindowsBluetoothBridge {
   void StartVoiceLoop();
   void StopVoiceLoop();
   void PlayIncomingPcm(const char* data, size_t len);
-  void CloseActiveSocket();
+  void CloseActiveSocket(uintptr_t expected_sock = static_cast<uintptr_t>(~0ULL));
   void EmitEvent(const flutter::EncodableMap& event);
+  void TrackThread(std::function<void()> fn);
+  void ReapFinishedThreadsLocked();
 
   static std::string BthAddrToString(uint64_t addr);
   static bool ParseBthAddr(const std::string& str, uint64_t* out);
@@ -83,7 +88,15 @@ class WindowsBluetoothBridge {
   std::atomic<bool> voice_running_{false};
   std::atomic<bool> muted_{false};
   std::mutex wave_out_mutex_;
+  std::condition_variable wave_out_cv_;
+  int pending_wave_out_ = 0;
   void* wave_out_ = nullptr;
+  struct TrackedThread {
+    std::thread thread;
+    std::shared_ptr<std::atomic<bool>> done;
+  };
+  std::mutex threads_mutex_;
+  std::vector<TrackedThread> threads_;
   NotificationCallback notification_cb_;
   PostUiCallback post_ui_cb_;
   std::mutex ui_queue_mutex_;

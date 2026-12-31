@@ -70,7 +70,7 @@ void main() {
       expect(exifItem.checked, isTrue);
     });
 
-    testWidgets('Tapping Send button on a peer initiates transfer', (tester) async {
+    testWidgets('Tapping Send button without authenticated node fails honestly', (tester) async {
       await tester.pumpWidget(buildTestWidget());
       await tester.pump();
 
@@ -81,10 +81,10 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
-      expect(find.text('Sending 1 item(s) to Pixel 8 Pro (Nearby)'), findsOneWidget);
+      expect(find.text('Local node not connected'), findsWidgets);
     });
 
-    testWidgets('Tapping a peer avatar node on the radar initiates transfer', (tester) async {
+    testWidgets('Tapping a peer avatar node without authenticated node fails honestly', (tester) async {
       await tester.pumpWidget(buildTestWidget());
       await tester.pump();
 
@@ -95,7 +95,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
-      expect(find.text('Sending 1 item(s) to Pixel 8 Pro (Nearby)'), findsOneWidget);
+      expect(find.text('Local node not connected'), findsWidgets);
     });
   });
 }

@@ -12,28 +12,73 @@
 #include "windows_network_accel.h"
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cstdio>
+#include <cstring>
 #include <sstream>
 #include <vector>
 
 namespace {
 
+constexpr size_t kMaxHttpRequestBytes = 4096;
+
 int GetJpegEncoderClsid(CLSID* pClsid) {
+  static std::mutex clsid_mutex;
+  static bool cached = false;
+  static bool found = false;
+  static CLSID cached_clsid{};
+
+  std::lock_guard<std::mutex> lock(clsid_mutex);
+  if (cached) {
+    if (found) *pClsid = cached_clsid;
+    return found ? 0 : -1;
+  }
+
   UINT num = 0;
   UINT size = 0;
   Gdiplus::GetImageEncodersSize(&num, &size);
-  if (size == 0) return -1;
+  if (size == 0) {
+    cached = true;
+    found = false;
+    return -1;
+  }
   std::vector<BYTE> buffer(size);
   auto* info = reinterpret_cast<Gdiplus::ImageCodecInfo*>(buffer.data());
-  Gdiplus::GetImageEncoders(num, size, info);
+  if (Gdiplus::GetImageEncoders(num, size, info) != Gdiplus::Ok) {
+    cached = true;
+    found = false;
+    return -1;
+  }
   for (UINT i = 0; i < num; ++i) {
     if (wcscmp(info[i].MimeType, L"image/jpeg") == 0) {
-      *pClsid = info[i].Clsid;
+      cached_clsid = info[i].Clsid;
+      cached = true;
+      found = true;
+      *pClsid = cached_clsid;
       return static_cast<int>(i);
     }
   }
+  cached = true;
+  found = false;
   return -1;
+}
+
+bool IsLikelyVirtualAdapter(const NetworkAdapterInfo& adapter) {
+  std::string combined = adapter.name + " " + adapter.description;
+  std::transform(combined.begin(), combined.end(), combined.begin(),
+                 [](unsigned char ch) {
+                   return static_cast<char>(std::tolower(ch));
+                 });
+  static const char* const kVirtualTokens[] = {
+      "hyper-v",   "vethernet", "wsl",      "vmware",   "virtualbox",
+      "virtual",   "loopback",  "teredo",   "isatap",   "6to4",
+      "tap-",      "wintun",    "wireguard","zerotier", "tailscale",
+      "nordlynx",  "docker",    "npcap"};
+  for (const char* tok : kVirtualTokens) {
+    if (combined.find(tok) != std::string::npos) return true;
+  }
+  return false;
 }
 
 std::string ExtractQueryParam(const std::string& target, const std::string& key) {
@@ -73,14 +118,11 @@ bool WindowsScreenCastServer::ConstantTimeEquals(const std::string& a,
 }
 
 std::string WindowsScreenCastServer::GenerateHexToken(size_t bytes) {
+  if (bytes == 0 || bytes > 1024) return {};
   std::vector<unsigned char> buf(bytes);
   if (BCryptGenRandom(nullptr, buf.data(), static_cast<ULONG>(buf.size()),
                       BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0) {
-    // Fallback pseudo-entropy only if CNG fails.
-    const auto ticks = GetTickCount64();
-    for (size_t i = 0; i < bytes; ++i) {
-      buf[i] = static_cast<unsigned char>((ticks >> ((i % 8) * 8)) ^ (i * 37));
-    }
+    return {};
   }
   static const char kHex[] = "0123456789abcdef";
   std::string out;
@@ -94,15 +136,59 @@ std::string WindowsScreenCastServer::GenerateHexToken(size_t bytes) {
 
 std::string WindowsScreenCastServer::DetectBestLanIp() {
   const auto adapters = EnumerateActiveNetworkAdapters();
+  for (const auto& adapter : adapters) {
+    if (!IsLikelyVirtualAdapter(adapter)) {
+      return adapter.ip;
+    }
+  }
   if (!adapters.empty()) {
     return adapters.front().ip;
   }
   return "127.0.0.1";
 }
 
+bool WindowsScreenCastServer::SendAll(uintptr_t sock_handle,
+                                      const char* data,
+                                      size_t len) {
+  SOCKET sock = static_cast<SOCKET>(sock_handle);
+  size_t sent = 0;
+  while (sent < len) {
+    const int chunk = static_cast<int>(
+        (std::min)(len - sent, static_cast<size_t>(64 * 1024)));
+    const int n = send(sock, data + sent, chunk, 0);
+    if (n <= 0) return false;
+    sent += static_cast<size_t>(n);
+  }
+  return true;
+}
+
+void WindowsScreenCastServer::ReapFinishedClientsLocked() {
+  auto it = client_threads_.begin();
+  while (it != client_threads_.end()) {
+    if (it->done && it->done->load()) {
+      if (it->thread.joinable()) it->thread.join();
+      it = client_threads_.erase(it);
+    } else {
+      ++it;
+    }
+  }
+}
+
 bool WindowsScreenCastServer::Start(int port) {
+  std::lock_guard<std::mutex> lifecycle_lock(lifecycle_mutex_);
   if (running_.load()) return true;
   if (port < 1024 || port > 65535) port = 8790;
+
+  if (accept_thread_.joinable()) {
+    accept_thread_.join();
+  }
+
+  const std::string new_token = GenerateHexToken(16);
+  if (new_token.empty()) {
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    last_error_ = "CSPRNG failed to generate session token";
+    return false;
+  }
 
   WSADATA wsa{};
   if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) {
@@ -130,9 +216,9 @@ bool WindowsScreenCastServer::Start(int port) {
     return false;
   }
 
-  BOOL reuse = TRUE;
-  setsockopt(sock, SOL_SOCKET, SO_REUSEADDR,
-             reinterpret_cast<const char*>(&reuse), sizeof(reuse));
+  BOOL exclusive = TRUE;
+  setsockopt(sock, SOL_SOCKET, SO_EXCLUSIVEADDRUSE,
+             reinterpret_cast<const char*>(&exclusive), sizeof(exclusive));
 
   sockaddr_in addr{};
   addr.sin_family = AF_INET;
@@ -141,7 +227,7 @@ bool WindowsScreenCastServer::Start(int port) {
 
   if (bind(sock, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) ==
           SOCKET_ERROR ||
-      listen(sock, 8) == SOCKET_ERROR) {
+      listen(sock, kMaxViewers) == SOCKET_ERROR) {
     std::lock_guard<std::mutex> lock(state_mutex_);
     last_error_ = "Port unavailable";
     closesocket(sock);
@@ -154,7 +240,7 @@ bool WindowsScreenCastServer::Start(int port) {
   {
     std::lock_guard<std::mutex> lock(state_mutex_);
     port_ = port;
-    token_ = GenerateHexToken(16);
+    token_ = new_token;
     lan_ip_ = DetectBestLanIp();
     last_error_.clear();
     frames_sent_ = 0;
@@ -168,6 +254,7 @@ bool WindowsScreenCastServer::Start(int port) {
 }
 
 void WindowsScreenCastServer::Stop() {
+  std::lock_guard<std::mutex> lifecycle_lock(lifecycle_mutex_);
   const bool was_running = running_.exchange(false);
   SOCKET sock = INVALID_SOCKET;
   {
@@ -176,11 +263,36 @@ void WindowsScreenCastServer::Stop() {
     listen_socket_ = static_cast<uintptr_t>(INVALID_SOCKET);
   }
   if (sock != INVALID_SOCKET) {
+    shutdown(sock, SD_BOTH);
     closesocket(sock);
   }
   if (accept_thread_.joinable()) {
     accept_thread_.join();
   }
+
+  std::vector<SOCKET> client_sockets_to_close;
+  std::vector<std::thread> client_threads_to_join;
+  {
+    std::lock_guard<std::mutex> lock(clients_mutex_);
+    for (uintptr_t cs : active_client_sockets_) {
+      client_sockets_to_close.push_back(static_cast<SOCKET>(cs));
+    }
+    active_client_sockets_.clear();
+    for (auto& entry : client_threads_) {
+      if (entry.thread.joinable()) {
+        client_threads_to_join.push_back(std::move(entry.thread));
+      }
+    }
+    client_threads_.clear();
+  }
+  for (SOCKET cs : client_sockets_to_close) {
+    shutdown(cs, SD_BOTH);
+    closesocket(cs);
+  }
+  for (auto& t : client_threads_to_join) {
+    if (t.joinable()) t.join();
+  }
+
   if (was_running) {
     if (gdiplus_token_ != 0) {
       Gdiplus::GdiplusShutdown(gdiplus_token_);
@@ -208,9 +320,25 @@ void WindowsScreenCastServer::AcceptLoop() {
       continue;
     }
 
-    std::thread([this, c = static_cast<uintptr_t>(client)]() {
-      HandleClient(c);
-    }).detach();
+    uintptr_t c = static_cast<uintptr_t>(client);
+    auto done = std::make_shared<std::atomic<bool>>(false);
+    {
+      std::lock_guard<std::mutex> lock(clients_mutex_);
+      ReapFinishedClientsLocked();
+      if (!running_.load() ||
+          static_cast<int>(client_threads_.size()) >= kMaxViewers) {
+        shutdown(client, SD_BOTH);
+        closesocket(client);
+        continue;
+      }
+      active_client_sockets_.push_back(c);
+      client_threads_.push_back(ClientThreadEntry{
+          std::thread([this, c, done]() {
+            HandleClient(c);
+            done->store(true);
+          }),
+          done});
+    }
   }
 }
 
@@ -225,7 +353,11 @@ bool WindowsScreenCastServer::CapturePrimaryScreenJpeg(std::string* out_jpeg,
 
   const int max_w = 1280;
   const int dst_w = (src_w > max_w) ? max_w : src_w;
-  const int dst_h = (src_w > max_w) ? (src_h * max_w / src_w) : src_h;
+  const int dst_h =
+      (src_w > max_w)
+          ? (std::max)(1, static_cast<int>(static_cast<int64_t>(src_h) * max_w /
+                                           src_w))
+          : src_h;
 
   HDC screen_dc = GetDC(nullptr);
   if (!screen_dc) return false;
@@ -248,34 +380,36 @@ bool WindowsScreenCastServer::CapturePrimaryScreenJpeg(std::string* out_jpeg,
   bool ok = false;
   if (GetJpegEncoderClsid(&jpeg_clsid) >= 0) {
     Gdiplus::Bitmap gdip_bmp(bmp, nullptr);
-    IStream* stream = nullptr;
-    if (CreateStreamOnHGlobal(nullptr, TRUE, &stream) == S_OK && stream) {
-      Gdiplus::EncoderParameters params{};
-      params.Count = 1;
-      params.Parameter[0].Guid = Gdiplus::EncoderQuality;
-      params.Parameter[0].Type = Gdiplus::EncoderParameterValueTypeLong;
-      params.Parameter[0].NumberOfValues = 1;
-      ULONG q = static_cast<ULONG>(std::clamp(quality, 25, 90));
-      params.Parameter[0].Value = &q;
+    if (gdip_bmp.GetLastStatus() == Gdiplus::Ok) {
+      IStream* stream = nullptr;
+      if (CreateStreamOnHGlobal(nullptr, TRUE, &stream) == S_OK && stream) {
+        Gdiplus::EncoderParameters params{};
+        params.Count = 1;
+        params.Parameter[0].Guid = Gdiplus::EncoderQuality;
+        params.Parameter[0].Type = Gdiplus::EncoderParameterValueTypeLong;
+        params.Parameter[0].NumberOfValues = 1;
+        ULONG q = static_cast<ULONG>(std::clamp(quality, 25, 90));
+        params.Parameter[0].Value = &q;
 
-      if (gdip_bmp.Save(stream, &jpeg_clsid, &params) == Gdiplus::Ok) {
-        STATSTG stat{};
-        if (stream->Stat(&stat, STATFLAG_NONAME) == S_OK &&
-            stat.cbSize.QuadPart > 0 && stat.cbSize.QuadPart < 8 * 1024 * 1024) {
-          LARGE_INTEGER zero{};
-          stream->Seek(zero, STREAM_SEEK_SET, nullptr);
-          const size_t len = static_cast<size_t>(stat.cbSize.QuadPart);
-          out_jpeg->resize(len);
-          ULONG read_bytes = 0;
-          if (stream->Read(out_jpeg->data(), static_cast<ULONG>(len),
-                           &read_bytes) == S_OK &&
-              read_bytes > 0) {
-            out_jpeg->resize(read_bytes);
-            ok = true;
+        if (gdip_bmp.Save(stream, &jpeg_clsid, &params) == Gdiplus::Ok) {
+          STATSTG stat{};
+          if (stream->Stat(&stat, STATFLAG_NONAME) == S_OK &&
+              stat.cbSize.QuadPart > 0 && stat.cbSize.QuadPart < 8 * 1024 * 1024) {
+            LARGE_INTEGER zero{};
+            stream->Seek(zero, STREAM_SEEK_SET, nullptr);
+            const size_t len = static_cast<size_t>(stat.cbSize.QuadPart);
+            out_jpeg->resize(len);
+            ULONG read_bytes = 0;
+            if (stream->Read(out_jpeg->data(), static_cast<ULONG>(len),
+                             &read_bytes) == S_OK &&
+                read_bytes > 0) {
+              out_jpeg->resize(read_bytes);
+              ok = true;
+            }
           }
         }
+        stream->Release();
       }
-      stream->Release();
     }
   }
 
@@ -285,6 +419,24 @@ bool WindowsScreenCastServer::CapturePrimaryScreenJpeg(std::string* out_jpeg,
 }
 
 void WindowsScreenCastServer::HandleClient(uintptr_t client_socket) {
+  auto close_client = [this, client_socket]() {
+    bool should_close = false;
+    {
+      std::lock_guard<std::mutex> lock(clients_mutex_);
+      auto it = std::find(active_client_sockets_.begin(),
+                          active_client_sockets_.end(), client_socket);
+      if (it != active_client_sockets_.end()) {
+        active_client_sockets_.erase(it);
+        should_close = true;
+      }
+    }
+    if (should_close) {
+      SOCKET s = static_cast<SOCKET>(client_socket);
+      shutdown(s, SD_BOTH);
+      closesocket(s);
+    }
+  };
+
   SOCKET client = static_cast<SOCKET>(client_socket);
   DWORD timeout_ms = 5000;
   setsockopt(client, SOL_SOCKET, SO_RCVTIMEO,
@@ -292,16 +444,40 @@ void WindowsScreenCastServer::HandleClient(uintptr_t client_socket) {
   setsockopt(client, SOL_SOCKET, SO_SNDTIMEO,
              reinterpret_cast<const char*>(&timeout_ms), sizeof(timeout_ms));
 
-  char req_buf[2048]{};
-  int got = recv(client, req_buf, sizeof(req_buf) - 1, 0);
-  if (got <= 0) {
-    closesocket(client);
+  std::string raw_req;
+  raw_req.reserve(512);
+  char chunk[512];
+  bool got_headers = false;
+  while (raw_req.size() < kMaxHttpRequestBytes) {
+    const int remaining = static_cast<int>(kMaxHttpRequestBytes - raw_req.size());
+    const int to_read = (std::min)(remaining, static_cast<int>(sizeof(chunk)));
+    int got = recv(client, chunk, to_read, 0);
+    if (got <= 0) break;
+    raw_req.append(chunk, static_cast<size_t>(got));
+    if (raw_req.find("\r\n\r\n") != std::string::npos) {
+      got_headers = true;
+      break;
+    }
+  }
+  if (!got_headers) {
+    close_client();
     return;
   }
 
-  std::istringstream iss(std::string(req_buf, static_cast<size_t>(got)));
+  std::istringstream iss(raw_req);
   std::string method, target;
   iss >> method >> target;
+  if (method != "GET") {
+    const char* k405 =
+        "HTTP/1.1 405 Method Not Allowed\r\n"
+        "Allow: GET\r\n"
+        "Content-Type: text/plain\r\n"
+        "X-Content-Type-Options: nosniff\r\n"
+        "Connection: close\r\n\r\nMethod not allowed";
+    SendAll(client_socket, k405, strlen(k405));
+    close_client();
+    return;
+  }
 
   std::string expected_token;
   {
@@ -316,8 +492,8 @@ void WindowsScreenCastServer::HandleClient(uintptr_t client_socket) {
         "Content-Type: text/plain\r\n"
         "X-Content-Type-Options: nosniff\r\n"
         "Connection: close\r\n\r\nInvalid cast token";
-    send(client, k403, static_cast<int>(strlen(k403)), 0);
-    closesocket(client);
+    SendAll(client_socket, k403, strlen(k403));
+    close_client();
     return;
   }
 
@@ -327,8 +503,8 @@ void WindowsScreenCastServer::HandleClient(uintptr_t client_socket) {
     if (!CapturePrimaryScreenJpeg(&jpeg, 65)) {
       const char* k500 =
           "HTTP/1.1 500 Internal Server Error\r\nConnection: close\r\n\r\nCapture failed";
-      send(client, k500, static_cast<int>(strlen(k500)), 0);
-      closesocket(client);
+      SendAll(client_socket, k500, strlen(k500));
+      close_client();
       return;
     }
     std::ostringstream hdr;
@@ -339,10 +515,11 @@ void WindowsScreenCastServer::HandleClient(uintptr_t client_socket) {
         << "Content-Length: " << jpeg.size() << "\r\n"
         << "Connection: close\r\n\r\n";
     const std::string h = hdr.str();
-    send(client, h.data(), static_cast<int>(h.size()), 0);
-    send(client, jpeg.data(), static_cast<int>(jpeg.size()), 0);
-    frames_sent_.fetch_add(1);
-    closesocket(client);
+    if (SendAll(client_socket, h.data(), h.size()) &&
+        SendAll(client_socket, jpeg.data(), jpeg.size())) {
+      frames_sent_.fetch_add(1);
+    }
+    close_client();
     return;
   }
 
@@ -354,9 +531,9 @@ void WindowsScreenCastServer::HandleClient(uintptr_t client_socket) {
         "Cache-Control: no-store\r\n"
         "X-Content-Type-Options: nosniff\r\n"
         "Connection: close\r\n\r\n";
-    if (send(client, kStreamHdr, static_cast<int>(strlen(kStreamHdr)), 0) <= 0) {
+    if (!SendAll(client_socket, kStreamHdr, strlen(kStreamHdr))) {
       active_viewers_.fetch_sub(1);
-      closesocket(client);
+      close_client();
       return;
     }
 
@@ -371,16 +548,16 @@ void WindowsScreenCastServer::HandleClient(uintptr_t client_socket) {
            << "Content-Type: image/jpeg\r\n"
            << "Content-Length: " << jpeg.size() << "\r\n\r\n";
       const std::string ph = part.str();
-      if (send(client, ph.data(), static_cast<int>(ph.size()), 0) <= 0 ||
-          send(client, jpeg.data(), static_cast<int>(jpeg.size()), 0) <= 0 ||
-          send(client, "\r\n", 2, 0) <= 0) {
+      if (!SendAll(client_socket, ph.data(), ph.size()) ||
+          !SendAll(client_socket, jpeg.data(), jpeg.size()) ||
+          !SendAll(client_socket, "\r\n", 2)) {
         break;
       }
       frames_sent_.fetch_add(1);
       std::this_thread::sleep_for(std::chrono::milliseconds(80));
     }
     active_viewers_.fetch_sub(1);
-    closesocket(client);
+    close_client();
     return;
   }
 
@@ -403,9 +580,9 @@ void WindowsScreenCastServer::HandleClient(uintptr_t client_socket) {
       << "Content-Length: " << html.size() << "\r\n"
       << "Connection: close\r\n\r\n";
   const std::string h = hdr.str();
-  send(client, h.data(), static_cast<int>(h.size()), 0);
-  send(client, html.data(), static_cast<int>(html.size()), 0);
-  closesocket(client);
+  SendAll(client_socket, h.data(), h.size());
+  SendAll(client_socket, html.data(), html.size());
+  close_client();
 }
 
 flutter::EncodableMap WindowsScreenCastServer::GetStatusEncodable() const {
