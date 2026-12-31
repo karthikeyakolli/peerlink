@@ -14,6 +14,7 @@
 #include "windows_hyperbeam_engine.h"
 #include "windows_mdns_advertiser.h"
 #include "windows_mesh_bridge.h"
+#include "windows_screen_cast.h"
 
 // A window that hosts the Flutter view with native Windows Explorer drag-and-drop
 // (WM_DROPFILES) and System Tray Quick-Send support.
@@ -66,6 +67,9 @@ class FlutterWindow : public Win32Window {
 
   // Native Win32/Winsock2 RFC 6762 mDNS advertiser (_peerlink._tcp.local.).
   std::unique_ptr<WindowsMdnsAdvertiser> mdns_advertiser_;
+
+  // Native Win32 GDI+ token-protected LAN MJPEG Screen Cast server.
+  std::unique_ptr<WindowsScreenCastServer> screen_cast_server_;
 
   bool IsRunAtStartupEnabled();
   bool SetRunAtStartupEnabled(bool enable);

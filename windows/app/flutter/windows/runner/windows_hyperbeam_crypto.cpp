@@ -1,0 +1,168 @@
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include <bcrypt.h>
+
+#include "windows_hyperbeam_crypto.h"
+
+#include <cstring>
+
+namespace hyperbeam_crypto {
+namespace {
+
+bool HmacSha256(const std::vector<uint8_t>& key,
+                const std::vector<uint8_t>& data,
+                std::vector<uint8_t>* out_mac) {
+  BCRYPT_ALG_HANDLE alg = nullptr;
+  BCRYPT_HASH_HANDLE hash = nullptr;
+  bool ok = false;
+  if (BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, nullptr,
+                                  BCRYPT_ALG_HANDLE_HMAC_FLAG) != 0) {
+    return false;
+  }
+  if (BCryptCreateHash(
+          alg, &hash, nullptr, 0,
+          const_cast<PUCHAR>(key.empty() ? nullptr : key.data()),
+          static_cast<ULONG>(key.size()), 0) == 0) {
+    if (BCryptHashData(hash, const_cast<PUCHAR>(data.data()),
+                       static_cast<ULONG>(data.size()), 0) == 0) {
+      out_mac->resize(32);
+      ok = (BCryptFinishHash(hash, out_mac->data(), 32, 0) == 0);
+    }
+    BCryptDestroyHash(hash);
+  }
+  BCryptCloseAlgorithmProvider(alg, 0);
+  return ok;
+}
+
+}  // namespace
+
+bool DeriveKeyHkdfSha256(const std::vector<uint8_t>& ikm,
+                         const std::vector<uint8_t>& salt,
+                         const std::vector<uint8_t>& info,
+                         std::vector<uint8_t>* out_key) {
+  if (!out_key || ikm.empty()) return false;
+  std::vector<uint8_t> effective_salt =
+      salt.empty() ? std::vector<uint8_t>(32, 0) : salt;
+  std::vector<uint8_t> prk;
+  if (!HmacSha256(effective_salt, ikm, &prk)) return false;
+
+  std::vector<uint8_t> expand_input = info;
+  expand_input.push_back(0x01);
+  return HmacSha256(prk, expand_input, out_key) && out_key->size() == kKeyBytes;
+}
+
+bool Aes256GcmEncrypt(const std::vector<uint8_t>& key,
+                      const std::vector<uint8_t>& nonce,
+                      const std::vector<uint8_t>& aad,
+                      const std::vector<uint8_t>& plaintext,
+                      std::vector<uint8_t>* out_ciphertext_and_tag) {
+  if (!out_ciphertext_and_tag || key.size() != kKeyBytes ||
+      nonce.size() != kNonceBytes) {
+    return false;
+  }
+
+  BCRYPT_ALG_HANDLE alg = nullptr;
+  BCRYPT_KEY_HANDLE key_handle = nullptr;
+  bool ok = false;
+
+  if (BCryptOpenAlgorithmProvider(&alg, BCRYPT_AES_ALGORITHM, nullptr, 0) != 0) {
+    return false;
+  }
+  if (BCryptSetProperty(
+          alg, BCRYPT_CHAINING_MODE,
+          reinterpret_cast<PUCHAR>(const_cast<wchar_t*>(BCRYPT_CHAIN_MODE_GCM)),
+          sizeof(BCRYPT_CHAIN_MODE_GCM), 0) == 0 &&
+      BCryptGenerateSymmetricKey(alg, &key_handle, nullptr, 0,
+                                 const_cast<PUCHAR>(key.data()),
+                                 static_cast<ULONG>(key.size()), 0) == 0) {
+    std::vector<uint8_t> tag(kTagBytes, 0);
+    std::vector<uint8_t> ciphertext(plaintext.size());
+
+    BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO auth_info;
+    BCRYPT_INIT_AUTH_MODE_INFO(auth_info);
+    auth_info.pbNonce = const_cast<PUCHAR>(nonce.data());
+    auth_info.cbNonce = static_cast<ULONG>(nonce.size());
+    auth_info.pbAuthData = aad.empty() ? nullptr : const_cast<PUCHAR>(aad.data());
+    auth_info.cbAuthData = static_cast<ULONG>(aad.size());
+    auth_info.pbTag = tag.data();
+    auth_info.cbTag = static_cast<ULONG>(tag.size());
+
+    ULONG out_len = 0;
+    if (BCryptEncrypt(
+            key_handle,
+            plaintext.empty() ? nullptr : const_cast<PUCHAR>(plaintext.data()),
+            static_cast<ULONG>(plaintext.size()), &auth_info, nullptr, 0,
+            ciphertext.empty() ? nullptr : ciphertext.data(),
+            static_cast<ULONG>(ciphertext.size()), &out_len, 0) == 0) {
+      ciphertext.resize(out_len);
+      out_ciphertext_and_tag->clear();
+      out_ciphertext_and_tag->reserve(ciphertext.size() + tag.size());
+      out_ciphertext_and_tag->insert(out_ciphertext_and_tag->end(),
+                                     ciphertext.begin(), ciphertext.end());
+      out_ciphertext_and_tag->insert(out_ciphertext_and_tag->end(), tag.begin(),
+                                     tag.end());
+      ok = true;
+    }
+    BCryptDestroyKey(key_handle);
+  }
+  BCryptCloseAlgorithmProvider(alg, 0);
+  return ok;
+}
+
+bool Aes256GcmDecrypt(const std::vector<uint8_t>& key,
+                      const std::vector<uint8_t>& nonce,
+                      const std::vector<uint8_t>& aad,
+                      const std::vector<uint8_t>& ciphertext_and_tag,
+                      std::vector<uint8_t>* out_plaintext) {
+  if (!out_plaintext || key.size() != kKeyBytes ||
+      nonce.size() != kNonceBytes || ciphertext_and_tag.size() < kTagBytes) {
+    return false;
+  }
+
+  const size_t ct_len = ciphertext_and_tag.size() - kTagBytes;
+  const uint8_t* ct_ptr = ciphertext_and_tag.data();
+  const uint8_t* tag_ptr = ct_ptr + ct_len;
+
+  BCRYPT_ALG_HANDLE alg = nullptr;
+  BCRYPT_KEY_HANDLE key_handle = nullptr;
+  bool ok = false;
+
+  if (BCryptOpenAlgorithmProvider(&alg, BCRYPT_AES_ALGORITHM, nullptr, 0) != 0) {
+    return false;
+  }
+  if (BCryptSetProperty(
+          alg, BCRYPT_CHAINING_MODE,
+          reinterpret_cast<PUCHAR>(const_cast<wchar_t*>(BCRYPT_CHAIN_MODE_GCM)),
+          sizeof(BCRYPT_CHAIN_MODE_GCM), 0) == 0 &&
+      BCryptGenerateSymmetricKey(alg, &key_handle, nullptr, 0,
+                                 const_cast<PUCHAR>(key.data()),
+                                 static_cast<ULONG>(key.size()), 0) == 0) {
+    std::vector<uint8_t> plaintext(ct_len);
+    BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO auth_info;
+    BCRYPT_INIT_AUTH_MODE_INFO(auth_info);
+    auth_info.pbNonce = const_cast<PUCHAR>(nonce.data());
+    auth_info.cbNonce = static_cast<ULONG>(nonce.size());
+    auth_info.pbAuthData = aad.empty() ? nullptr : const_cast<PUCHAR>(aad.data());
+    auth_info.cbAuthData = static_cast<ULONG>(aad.size());
+    auth_info.pbTag = const_cast<PUCHAR>(tag_ptr);
+    auth_info.cbTag = static_cast<ULONG>(kTagBytes);
+
+    ULONG out_len = 0;
+    if (BCryptDecrypt(key_handle,
+                      ct_len == 0 ? nullptr : const_cast<PUCHAR>(ct_ptr),
+                      static_cast<ULONG>(ct_len), &auth_info, nullptr, 0,
+                      plaintext.empty() ? nullptr : plaintext.data(),
+                      static_cast<ULONG>(plaintext.size()), &out_len, 0) == 0) {
+      plaintext.resize(out_len);
+      *out_plaintext = std::move(plaintext);
+      ok = true;
+    }
+    BCryptDestroyKey(key_handle);
+  }
+  BCryptCloseAlgorithmProvider(alg, 0);
+  return ok;
+}
+
+}  // namespace hyperbeam_crypto

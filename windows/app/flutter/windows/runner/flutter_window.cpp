@@ -167,6 +167,37 @@ bool FlutterWindow::OnCreate() {
             }
           }
           result->Success(flutter::EncodableValue(OpenWindowsSettingsPage(page)));
+        } else if (method == "startScreenCast") {
+          if (!screen_cast_server_) {
+            screen_cast_server_ = std::make_unique<WindowsScreenCastServer>();
+          }
+          int port = 8790;
+          if (const auto* args = std::get_if<flutter::EncodableMap>(call.arguments())) {
+            auto it = args->find(flutter::EncodableValue("port"));
+            if (it != args->end()) {
+              if (const auto* p = std::get_if<int32_t>(&it->second)) port = *p;
+            }
+          }
+          screen_cast_server_->Start(port);
+          result->Success(flutter::EncodableValue(screen_cast_server_->GetStatusEncodable()));
+        } else if (method == "stopScreenCast") {
+          if (screen_cast_server_) {
+            screen_cast_server_->Stop();
+          }
+          result->Success(flutter::EncodableValue(true));
+        } else if (method == "getScreenCastStatus") {
+          if (!screen_cast_server_) {
+            flutter::EncodableMap off;
+            off[flutter::EncodableValue("running")] = flutter::EncodableValue(false);
+            off[flutter::EncodableValue("port")] = flutter::EncodableValue(8790);
+            off[flutter::EncodableValue("url")] = flutter::EncodableValue("");
+            off[flutter::EncodableValue("activeViewers")] = flutter::EncodableValue(0);
+            off[flutter::EncodableValue("framesSent")] = flutter::EncodableValue(int64_t{0});
+            off[flutter::EncodableValue("lastError")] = flutter::EncodableValue("");
+            result->Success(flutter::EncodableValue(off));
+          } else {
+            result->Success(flutter::EncodableValue(screen_cast_server_->GetStatusEncodable()));
+          }
         } else {
           result->NotImplemented();
         }
@@ -354,6 +385,10 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  if (screen_cast_server_) {
+    screen_cast_server_->Stop();
+    screen_cast_server_.reset();
+  }
   if (hotkey_registered_) {
     UnregisterHotKey(GetHandle(), kQuickSendHotkeyId);
     hotkey_registered_ = false;

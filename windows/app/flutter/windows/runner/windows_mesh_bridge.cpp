@@ -4,6 +4,7 @@
 #include <winsock2.h>
 #include <ws2bth.h>
 #include <bluetoothapis.h>
+#include <mmsystem.h>
 
 #include "windows_mesh_bridge.h"
 
@@ -86,10 +87,14 @@ std::string WindowsMeshBridge::ResolveLocalName() {
 
 flutter::EncodableMap WindowsMeshBridge::BuildStatusMap() {
   const bool has_radio = IsBluetoothRadioPresent();
+  const bool has_mic = waveInGetNumDevs() > 0;
+  const bool has_speaker = waveOutGetNumDevs() > 0;
   flutter::EncodableMap m;
   m[flutter::EncodableValue("state")] = flutter::EncodableValue(
       !has_radio ? "BLUETOOTH_UNAVAILABLE" : (running_ ? "READY_CLASSIC_ONLY" : "STOPPED"));
   m[flutter::EncodableValue("isRunning")] = flutter::EncodableValue(running_);
+  m[flutter::EncodableValue("hasMic")] = flutter::EncodableValue(has_mic);
+  m[flutter::EncodableValue("hasSpeaker")] = flutter::EncodableValue(has_speaker);
   m[flutter::EncodableValue("isVisible")] = flutter::EncodableValue(visible_);
   m[flutter::EncodableValue("isRelayEnabled")] = flutter::EncodableValue(relay_enabled_);
   m[flutter::EncodableValue("isBitchatInteropEnabled")] = flutter::EncodableValue(bitchat_interop_);

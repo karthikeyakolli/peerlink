@@ -14,8 +14,18 @@ struct NetworkAdapterInfo {
   int64_t link_speed_mbps = 0;
   bool is_usb = false;
   bool is_wifi = false;
+  bool is_bluetooth_pan = false;
+  int recommended_stream_count = 4;
   bool is_recommended_fast_path = false;
 };
+
+// Computes optimal parallel PLHB/1 TCP stream count for an adapter link.
+int ComputeOptimalStreamCount(int64_t link_speed_mbps, bool is_usb, bool is_wifi,
+                              bool is_bluetooth_pan);
+
+// Checks whether Windows has an active IPv4 default route (pure local routing
+// table query via GetBestInterface — sends zero external packets).
+bool HasActiveInternetRoute();
 
 // Enumerates active non-loopback IPv4 network adapters via GetAdaptersAddresses
 // and classifies USB/RNDIS, Wi-Fi, link speed, and recommended fast path.
@@ -35,7 +45,7 @@ flutter::EncodableMap GetWindowsHardwareStateEncodable();
 
 // Opens an allowlisted Windows ms-settings: page by logical capability key
 // ("wifi", "bluetooth", "hotspot", "camera", "microphone", "notifications",
-// "firewall", "network", "storage").
+// "firewall", "network", "storage", "cast", "projection", "nearby", "bttether").
 bool OpenWindowsSettingsPage(const std::string& page);
 
 #endif  // RUNNER_WINDOWS_NETWORK_ACCEL_H_

@@ -68,6 +68,18 @@ bool IsUsbOrRndisAdapter(const std::string& name_lower,
          ContainsAny(desc_lower, kUsbKeywords);
 }
 
+bool IsBluetoothPanAdapter(const std::string& name_lower,
+                           const std::string& desc_lower) {
+  static const std::vector<const char*> kBtPanKeywords = {
+      "bthpan",
+      "bluetooth device (personal area network)",
+      "bluetooth pan",
+      "personal area network",
+  };
+  return ContainsAny(name_lower, kBtPanKeywords) ||
+         ContainsAny(desc_lower, kBtPanKeywords);
+}
+
 bool IsVirtualAdapter(const std::string& name_lower,
                       const std::string& desc_lower) {
   static const std::vector<const char*> kVirtualKeywords = {
@@ -91,6 +103,26 @@ bool IsUsableIpv4(const std::string& ip) {
 }
 
 }  // namespace
+
+int ComputeOptimalStreamCount(int64_t link_speed_mbps, bool is_usb, bool is_wifi,
+                              bool is_bluetooth_pan) {
+  if (is_bluetooth_pan) return 1;
+  if (is_usb && link_speed_mbps >= 400) return 8;
+  if (link_speed_mbps >= 500) return 8;
+  if (is_wifi && link_speed_mbps >= 150) return 4;
+  if (is_wifi || is_usb) return 2;
+  return 4;
+}
+
+bool HasActiveInternetRoute() {
+  DWORD best_if = 0;
+  IN_ADDR dst{};
+  if (InetPtonA(AF_INET, "1.1.1.1", &dst) != 1) {
+    return false;
+  }
+  return GetBestInterface(dst.S_un.S_addr, &best_if) == NO_ERROR &&
+         best_if != 0;
+}
 
 std::vector<NetworkAdapterInfo> EnumerateActiveNetworkAdapters() {
   std::vector<NetworkAdapterInfo> adapters;
@@ -126,11 +158,14 @@ std::vector<NetworkAdapterInfo> EnumerateActiveNetworkAdapters() {
     std::string desc_lower = ToLowerAscii(description);
 
     const bool is_wifi = adapter->IfType == IF_TYPE_IEEE80211;
+    const bool is_bluetooth_pan = IsBluetoothPanAdapter(name_lower, desc_lower);
     const bool is_usb =
+        !is_bluetooth_pan &&
         IsUsbOrRndisAdapter(name_lower, desc_lower, adapter->IfType);
     const bool is_virtual = IsVirtualAdapter(name_lower, desc_lower);
     const bool is_ethernet_or_wifi =
-        is_wifi || adapter->IfType == IF_TYPE_ETHERNET_CSMACD || is_usb;
+        is_wifi || adapter->IfType == IF_TYPE_ETHERNET_CSMACD || is_usb ||
+        is_bluetooth_pan;
     if (!is_ethernet_or_wifi) continue;
 
     int64_t link_speed_mbps = 0;
@@ -165,6 +200,9 @@ std::vector<NetworkAdapterInfo> EnumerateActiveNetworkAdapters() {
       info.link_speed_mbps = link_speed_mbps;
       info.is_usb = is_usb;
       info.is_wifi = is_wifi;
+      info.is_bluetooth_pan = is_bluetooth_pan;
+      info.recommended_stream_count = ComputeOptimalStreamCount(
+          link_speed_mbps, is_usb, is_wifi, is_bluetooth_pan);
       info.is_recommended_fast_path = false;
       adapters.push_back(std::move(info));
       is_virtual_flags.push_back(is_virtual);
@@ -235,6 +273,10 @@ flutter::EncodableList GetNetworkAdaptersEncodable() {
         flutter::EncodableValue(info.is_usb);
     map[flutter::EncodableValue("isWifi")] =
         flutter::EncodableValue(info.is_wifi);
+    map[flutter::EncodableValue("isBluetoothPan")] =
+        flutter::EncodableValue(info.is_bluetooth_pan);
+    map[flutter::EncodableValue("recommendedStreamCount")] =
+        flutter::EncodableValue(info.recommended_stream_count);
     map[flutter::EncodableValue("isRecommendedFastPath")] =
         flutter::EncodableValue(info.is_recommended_fast_path);
     list.push_back(flutter::EncodableValue(map));
@@ -373,11 +415,18 @@ flutter::EncodableMap GetWindowsHardwareStateEncodable() {
   bool wifi_enabled = false;
   bool usb_enabled = false;
   bool lan_enabled = false;
+  bool bt_pan_enabled = false;
+  int max_streams = 2;
   for (const auto& a : adapters) {
     if (a.is_wifi) wifi_enabled = true;
     if (a.is_usb) usb_enabled = true;
+    if (a.is_bluetooth_pan) bt_pan_enabled = true;
+    if (a.recommended_stream_count > max_streams) {
+      max_streams = a.recommended_stream_count;
+    }
     lan_enabled = true;
   }
+  const bool has_internet = HasActiveInternetRoute();
   const bool hotspot_enabled = IsWindowsHotspotActive();
   const bool bt_enabled = IsBluetoothRadioAvailableAndOn();
   const bool camera_allowed = ReadPrivacyConsentAllowed(L"webcam");
@@ -410,6 +459,12 @@ flutter::EncodableMap GetWindowsHardwareStateEncodable() {
       flutter::EncodableValue(hotspot_enabled);
   hw[flutter::EncodableValue("bluetoothEnabled")] =
       flutter::EncodableValue(bt_enabled);
+  hw[flutter::EncodableValue("bluetoothPanEnabled")] =
+      flutter::EncodableValue(bt_pan_enabled);
+  hw[flutter::EncodableValue("hasInternet")] =
+      flutter::EncodableValue(has_internet);
+  hw[flutter::EncodableValue("recommendedStreamCount")] =
+      flutter::EncodableValue(max_streams);
 
   flutter::EncodableMap root;
   root[flutter::EncodableValue("permissions")] = flutter::EncodableValue(perms);
@@ -436,6 +491,14 @@ bool OpenWindowsSettingsPage(const std::string& page) {
     uri = L"ms-settings:network-status";
   } else if (key == "storage") {
     uri = L"ms-settings:storagesense";
+  } else if (key == "cast" || key == "wirelessdisplay") {
+    uri = L"ms-settings:connecteddevices";
+  } else if (key == "projection") {
+    uri = L"ms-settings:project";
+  } else if (key == "nearby") {
+    uri = L"ms-settings:crossdevice";
+  } else if (key == "bttether") {
+    uri = L"ms-settings:network-ethernet";
   }
   if (uri == nullptr) {
     return false;
