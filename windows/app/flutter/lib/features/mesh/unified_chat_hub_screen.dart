@@ -467,6 +467,15 @@ class _UnifiedConversationScreenState extends State<UnifiedConversationScreen> {
       if (!mounted) return;
       if (p.senderDeviceId == (widget.contact.btAddress ?? widget.contact.id) ||
           p.senderName.toLowerCase() == widget.contact.name.toLowerCase()) {
+        // Handle silent delivery ACK frames (e.g. "ACK:<msgId>")
+        if (p.text.startsWith('ACK:')) {
+          final ackId = p.text.substring(4).trim();
+          if (ackId.isNotEmpty) {
+            setState(() => _updateLineStatusById(ackId, 'DELIVERED'));
+            unawaited(_history.updateMessageStatus(_historyKey, ackId, 'DELIVERED'));
+          }
+          return;
+        }
         final msgId = 'in_${DateTime.now().microsecondsSinceEpoch}';
         String? attachmentName = (p.fileName != null && p.fileName!.trim().isNotEmpty)
             ? p.fileName!.trim()

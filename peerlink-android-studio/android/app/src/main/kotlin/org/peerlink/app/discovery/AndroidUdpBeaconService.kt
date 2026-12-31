@@ -223,16 +223,30 @@ class AndroidUdpBeaconService(
         val peerId = json.optString("id", "").trim()
         if (peerId.isEmpty() || peerId == localPeerId) return
 
-        val senderIp = packet.address?.hostAddress?.trim().orEmpty()
-        val payloadHost = json.optString("host", "").trim()
+        val senderIpRaw = packet.address?.hostAddress?.trim().orEmpty().substringBefore('%')
+        val senderIp = if (senderIpRaw.startsWith("::ffff:", ignoreCase = true)) {
+            senderIpRaw.substring(7)
+        } else {
+            senderIpRaw
+        }
+        val payloadHostRaw = json.optString("host", "").trim().substringBefore('%')
+        val payloadHost = if (payloadHostRaw.startsWith("::ffff:", ignoreCase = true)) {
+            payloadHostRaw.substring(7)
+        } else {
+            payloadHostRaw
+        }
         val host = senderIp.ifEmpty { payloadHost }
-        if (host.isEmpty() || host == "127.0.0.1" || host == "0.0.0.0") return
+        if (host.isEmpty() || host == "127.0.0.1" || host == "0.0.0.0" || host == "::1") return
 
         val localIps = collectActiveIpv4Interfaces().localIps
         if (localIps.contains(host)) return
 
-        val name = json.optString("name", host).trim().ifEmpty { host }
-        val port = json.optInt("port", DEFAULT_TCP_PORT).let { if (it > 0) it else DEFAULT_TCP_PORT }
+        val name = if (json.isNull("name")) {
+            host
+        } else {
+            json.optString("name", host).trim().ifEmpty { host }
+        }
+        val port = json.optInt("port", DEFAULT_TCP_PORT).let { if (it in 1..65535) it else DEFAULT_TCP_PORT }
         val platform = json.optString("platform", "unknown").trim().lowercase()
 
         try {

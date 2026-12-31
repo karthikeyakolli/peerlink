@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import '../../platform/desktop_shell_bridge.dart';
 
 /// Windows-native Connection, Parallel Transfer, and Screen Cast panel.
@@ -270,6 +271,24 @@ class _WindowsCastConnectionSheetState
                         ),
                       ],
                       const SizedBox(height: 10),
+                      if (_cast.running && _cast.url.isNotEmpty) ...[
+                        Center(
+                          child: Container(
+                            margin: const EdgeInsets.only(bottom: 10),
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: const Color(0xFFE2E8F0)),
+                            ),
+                            child: QrImageView(
+                              data: _cast.url,
+                              size: 136,
+                              backgroundColor: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ],
                       Row(
                         children: [
                           ElevatedButton.icon(

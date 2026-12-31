@@ -224,16 +224,25 @@ class DesktopLanDiscoveryService {
       final decoded = jsonDecode(utf8.decode(dg.data)) as Map<String, dynamic>;
       if (decoded['type'] != 'PEERLINK_PEER') return;
       final peerId = (decoded['id'] ?? '').toString().trim();
-      final host = dg.address.address;
+      final rawHost = dg.address.address.split('%').first.trim();
+      final host = rawHost.toLowerCase().startsWith('::ffff:')
+          ? rawHost.substring(7)
+          : rawHost;
       if (peerId.isEmpty ||
           peerId == _localId ||
+          host.isEmpty ||
           host == _localIp ||
           _activeLocalIps.contains(host) ||
-          host == '127.0.0.1') {
+          host == '127.0.0.1' ||
+          host == '0.0.0.0' ||
+          host == '::1') {
         return;
       }
       final name = (decoded['name'] ?? host).toString().trim();
-      final port = (decoded['port'] as num?)?.toInt() ?? peerlinkTcpPort;
+      final rawPort = (decoded['port'] as num?)?.toInt();
+      final port = (rawPort != null && rawPort > 0 && rawPort <= 65535)
+          ? rawPort
+          : peerlinkTcpPort;
       final platform = (decoded['platform'] ?? 'android').toString().toLowerCase();
       _lanPeers[host] = DesktopPeerRecord(
         id: peerId,

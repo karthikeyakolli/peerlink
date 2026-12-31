@@ -330,10 +330,9 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
                   _isSending = false;
                   _sendFailed = false;
                   _statusMessage =
-                      'Sent $sentCount ${sentCount == 1 ? 'item' : 'items'} to ${peer.name} via HyperBeam';
+                      'Started HyperBeam ($sentCount/${outgoingPaths.length}) to ${peer.name}';
                 });
               }
-              FileStagingService.instance.clear();
             } else {
               if (mounted) {
                 final err = HyperBeamBridge.instance.lastStatus.lastError ?? 'HyperBeam transfer failed';
