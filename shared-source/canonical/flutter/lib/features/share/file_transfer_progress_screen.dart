@@ -5,6 +5,7 @@ import '../../core/error_message_simplifier.dart';
 import '../../core/node_ipc_client.dart';
 import '../../core/operation_journal_service.dart';
 import '../../core/platform/android_node_bridge.dart';
+import '../../core/transfer/transfer_receive_policy_service.dart';
 import '../../platform/platform_capabilities.dart';
 import '../../platform/windows_file_dialog.dart';
 import 'peerlink_send_select_view.dart';
@@ -338,21 +339,24 @@ class _FileTransferProgressScreenState extends State<FileTransferProgressScreen>
           note: isCancelErr ? 'Transfer cancelled' : simple.oneLineMessage,
         );
         _setWakelock(false);
+        final shortErr = TransferErrorTranslator.toFriendlyMessage(
+          err.isNotEmpty ? err : 'TRANSFER_FAILED',
+        );
         setState(() {
           _phase =
               isCancelErr ? _TransferPhase.cancelled : _TransferPhase.failed;
           _isPaused = false;
           _finishedAt = DateTime.now();
-          _statusText = isCancelErr ? 'Transfer cancelled' : simple.title;
-          _errorTitle = isCancelErr ? null : simple.title;
-          _errorDetail = isCancelErr ? null : simple.oneLineMessage;
+          _statusText = isCancelErr ? 'Cancelled' : shortErr;
+          _errorTitle = isCancelErr ? null : shortErr;
+          _errorDetail = isCancelErr ? null : shortErr;
           _speedLabel = '';
           _etaLabel = '';
           final idx = _findEntryIndex(fileName);
           if (idx >= 0) {
             _files[idx].phase = _phase;
             _files[idx].etaLabel = '';
-            _files[idx].errorNote = isCancelErr ? null : simple.oneLineMessage;
+            _files[idx].errorNote = isCancelErr ? null : shortErr;
           }
           for (final f in _files) {
             if (f.phase == _TransferPhase.transferring ||
@@ -439,17 +443,17 @@ class _FileTransferProgressScreenState extends State<FileTransferProgressScreen>
     } catch (e) {
       _setWakelock(false);
       if (!mounted) return;
-      final simple = ErrorMessageSimplifier.simplify(e.toString());
+      final shortErr = TransferErrorTranslator.toFriendlyMessage(e.toString());
       setState(() {
         _phase = _TransferPhase.failed;
-        _statusText = simple.title;
-        _errorTitle = simple.title;
-        _errorDetail = simple.oneLineMessage;
+        _statusText = shortErr;
+        _errorTitle = shortErr;
+        _errorDetail = shortErr;
         for (final f in _files) {
           if (f.phase == _TransferPhase.preparing ||
               f.phase == _TransferPhase.transferring) {
             f.phase = _TransferPhase.failed;
-            f.errorNote = simple.oneLineMessage;
+            f.errorNote = shortErr;
           }
         }
       });
@@ -950,11 +954,12 @@ class _FileTransferProgressScreenState extends State<FileTransferProgressScreen>
                                 Border.all(color: const Color(0xFFFECACA)),
                           ),
                           child: Text(
-                            _errorTitle != null
-                                ? '$_errorTitle: $_errorDetail'
-                                : _errorDetail!,
+                            _errorDetail!,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                              fontSize: 12,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
                               color: Color(0xFF991B1B),
                             ),
                           ),

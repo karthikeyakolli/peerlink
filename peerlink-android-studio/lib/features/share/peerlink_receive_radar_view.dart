@@ -6,6 +6,7 @@ import '../../core/device_trust_service.dart';
 import '../../core/node_ipc_client.dart';
 import '../../core/operation_journal_service.dart';
 import '../../core/permission_preflight.dart';
+import '../../core/transfer/transfer_receive_policy_service.dart';
 import '../../platform/android_node_bridge.dart';
 import '../../platform/platform_capabilities.dart';
 import '../../design_system/components/qr_pairing_sheet.dart';
@@ -116,7 +117,9 @@ class _PeerLinkReceiveRadarViewState extends State<PeerLinkReceiveRadarView>
             _liveRxPercent = ok ? 100 : _liveRxPercent;
             if (!ok) {
               final err = event['errorMessage']?.toString() ?? '';
-              _lastReceivedLabel = err.isNotEmpty ? 'Failed: $err' : 'Receive failed';
+              _lastReceivedLabel = err.isNotEmpty
+                  ? TransferErrorTranslator.toFriendlyMessage(err)
+                  : 'Transfer failed. Retry.';
             }
           });
         }
@@ -250,7 +253,7 @@ class _PeerLinkReceiveRadarViewState extends State<PeerLinkReceiveRadarView>
                         ),
                         SizedBox(height: 1),
                         Text(
-                          'Waiting for nearby sender to connect...',
+                          'Waiting for sender…',
                           key: Key('receive_radar_subtitle'),
                           style: TextStyle(
                             fontSize: 11,
@@ -284,8 +287,8 @@ class _PeerLinkReceiveRadarViewState extends State<PeerLinkReceiveRadarView>
                     _buildHardwareChip(
                       icon: Icons.wifi_rounded,
                       label: _liveSnapshot == null
-                          ? 'Wi-Fi: Checking...'
-                          : (_liveSnapshot!.wifiEnabled ? 'Wi-Fi: ON' : 'Wi-Fi: OFF'),
+                          ? 'Wi-Fi'
+                          : (_liveSnapshot!.wifiEnabled ? 'Wi-Fi ON' : 'Wi-Fi OFF'),
                       color: _liveSnapshot?.wifiEnabled == true
                           ? const Color(0xFF059669)
                           : const Color(0xFFD97706),
@@ -294,8 +297,8 @@ class _PeerLinkReceiveRadarViewState extends State<PeerLinkReceiveRadarView>
                     _buildHardwareChip(
                       icon: Icons.bluetooth_rounded,
                       label: _liveSnapshot == null
-                          ? 'Bluetooth: Checking...'
-                          : (_liveSnapshot!.bluetoothEnabled ? 'Bluetooth: ON' : 'Bluetooth: OFF'),
+                          ? 'Bluetooth'
+                          : (_liveSnapshot!.bluetoothEnabled ? 'BT ON' : 'BT OFF'),
                       color: _liveSnapshot?.bluetoothEnabled == true
                           ? const Color(0xFF2B66BD)
                           : const Color(0xFFD97706),
@@ -304,8 +307,8 @@ class _PeerLinkReceiveRadarViewState extends State<PeerLinkReceiveRadarView>
                     _buildHardwareChip(
                       icon: Icons.wifi_tethering_rounded,
                       label: _liveSnapshot == null
-                          ? 'Hotspot: Checking...'
-                          : (_liveSnapshot!.hotspotEnabled ? 'Hotspot: ON' : 'Hotspot: OFF'),
+                          ? 'Hotspot'
+                          : (_liveSnapshot!.hotspotEnabled ? 'Hotspot ON' : 'Hotspot OFF'),
                       color: _liveSnapshot?.hotspotEnabled == true
                           ? const Color(0xFF059669)
                           : const Color(0xFF64748B),

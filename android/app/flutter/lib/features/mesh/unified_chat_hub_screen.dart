@@ -15,6 +15,7 @@ import '../../platform/windows_file_dialog.dart';
 import 'mesh_conversation_screen.dart';
 import 'mesh_radar_screen.dart';
 import 'mesh_settings_screen.dart';
+import '../share/file_transfer_progress_screen.dart';
 
 /// Unified contact model combining BLE Mesh (PeerLink + Bitchat) and
 /// phone/laptop Bluetooth devices into one clean WhatsApp-style chat list.
@@ -742,8 +743,24 @@ class _UnifiedConversationScreenState extends State<UnifiedConversationScreen> {
     }
     final size = file.lengthSync();
     if (size > 512 * 1024) {
+      final pathToSend = localPath;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('File too large (>512 KB)')),
+        SnackBar(
+          content: const Text('File too large (>512 KB)'),
+          action: SnackBarAction(
+            label: 'Send fast (Wi-Fi)',
+            onPressed: () {
+              if (!mounted) return;
+              FileTransferProgressScreen.open(
+                context,
+                peerId: widget.contact.id,
+                peerName: widget.contact.name,
+                transportLabel: 'Local Wi-Fi',
+                selectedPaths: [pathToSend],
+              );
+            },
+          ),
+        ),
       );
       return;
     }
