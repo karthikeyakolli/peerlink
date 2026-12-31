@@ -178,28 +178,30 @@ class _QuarantineVaultSheetState extends State<QuarantineVaultSheet> {
                 ),
                 const SizedBox(height: 14),
 
-                // Security Policy Banner
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: Colors.amber.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.amber.withValues(alpha: 0.3)),
-                  ),
-                  child: const Row(
-                    children: [
-                      Icon(Icons.lock_clock_rounded, color: Color(0xFFD97706), size: 20),
-                      SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          'Isolated · Never auto-executed',
-                          style: TextStyle(fontSize: 11, color: Color(0xFF78350F), height: 1.3),
+                // Security Policy Banner (shown only when items are isolated)
+                if (items.isNotEmpty) ...[
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.amber.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.amber.withValues(alpha: 0.3)),
+                    ),
+                    child: const Row(
+                      children: [
+                        Icon(Icons.lock_clock_rounded, color: Color(0xFFD97706), size: 20),
+                        SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'Isolated · Never auto-executed',
+                            style: TextStyle(fontSize: 11, color: Color(0xFF78350F), height: 1.3),
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(height: 16),
+                  const SizedBox(height: 16),
+                ],
 
                 if (items.isEmpty)
                   Container(
@@ -210,8 +212,12 @@ class _QuarantineVaultSheetState extends State<QuarantineVaultSheet> {
                         Icon(Icons.verified_user_rounded, size: 48, color: Colors.green.shade600),
                         const SizedBox(height: 12),
                         const Text(
-                          'Quarantine Vault is Clean',
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                          'All files safe',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 15,
+                            color: Color(0xFF15803D),
+                          ),
                         ),
                         const SizedBox(height: 4),
                         const Text(

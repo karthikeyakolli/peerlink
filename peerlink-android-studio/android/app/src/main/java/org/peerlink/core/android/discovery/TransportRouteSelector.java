@@ -6,12 +6,19 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.net.ConnectException;
 import java.net.InetSocketAddress;
+import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * Universal transport abstraction and route selection engine.
@@ -48,7 +55,7 @@ public class TransportRouteSelector {
         }
 
         CompletableFuture<TransportConnectionResult> resultFuture = new CompletableFuture<>();
-        tryRouteAtIndex(peer, candidateRoutes, 0, new ArrayList<>(), resultFuture);
+        tryRouteAtIndex(peer, candidateRoutes, 0, new ArrayList<>(), null, resultFuture);
         return resultFuture;
     }
 
@@ -56,13 +63,16 @@ public class TransportRouteSelector {
                                  List<PeerTransportRoute> routes,
                                  int index,
                                  List<String> failureReasons,
+                                 String lastUserReason,
                                  CompletableFuture<TransportConnectionResult> resultFuture) {
         if (index >= routes.size()) {
             String combinedReasons = String.join("; ", failureReasons);
-            resultFuture.completeExceptionally(
-                    new IOException("All " + routes.size() + " route(s) failed for peer " +
-                            peer.getDisplayName() + " [" + peer.getPeerId().getValue() + "]: " + combinedReasons)
-            );
+            String userReason = (lastUserReason != null && !lastUserReason.isBlank())
+                    ? lastUserReason
+                    : "Transfer failed. Retry.";
+            log.warn("All {} route(s) failed for peer {} [{}]: {}",
+                    routes.size(), peer.getDisplayName(), peer.getPeerId().getValue(), combinedReasons);
+            resultFuture.completeExceptionally(new IOException(userReason));
             return;
         }
 
@@ -83,16 +93,54 @@ public class TransportRouteSelector {
             route.markSuccess();
             resultFuture.complete(new TransportConnectionResult(connection, route, index > 0));
         }).exceptionally(ex -> {
+            Throwable cause = unwrapCause(ex);
+            String detail = cause.getMessage();
+            if (detail == null || detail.trim().isEmpty()) {
+                detail = cause.getClass().getSimpleName();
+            }
             String reason = route.getDiscoveryTechnology() + "@" + route.getHostAddress() + ":" + route.getPort() +
-                    " failed: " + (ex.getCause() != null ? ex.getCause().getMessage() : ex.getMessage());
-            log.warn("Route attempt failed: {}. Falling back to next candidate...", reason);
+                    " failed: " + detail;
+            String userReason = toSimpleUserReason(cause);
+            log.warn("Route attempt failed: {} (userReason='{}'). Falling back to next candidate...", reason, userReason);
             route.markFailure();
             failureReasons.add(reason);
 
             // Sequential fallback to next candidate route
-            tryRouteAtIndex(peer, routes, index + 1, failureReasons, resultFuture);
+            tryRouteAtIndex(peer, routes, index + 1, failureReasons, userReason, resultFuture);
             return null;
         });
+    }
+
+    private static Throwable unwrapCause(Throwable ex) {
+        Throwable current = ex;
+        while ((current instanceof CompletionException || current instanceof ExecutionException)
+                && current.getCause() != null) {
+            current = current.getCause();
+        }
+        return current != null ? current : new IOException("Unknown error");
+    }
+
+    /**
+     * Maps a transport failure cause to a concise user-facing reason (4 words or fewer).
+     */
+    public static String toSimpleUserReason(Throwable ex) {
+        if (ex == null) {
+            return "Transfer failed. Retry.";
+        }
+        Throwable cause = unwrapCause(ex);
+        String msg = cause.getMessage() != null ? cause.getMessage().toLowerCase(Locale.ROOT) : "";
+        if (cause instanceof ConnectException || msg.contains("refused") || msg.contains("econnrefused")) {
+            return "Other phone not open";
+        }
+        if (cause instanceof SocketTimeoutException || cause instanceof TimeoutException
+                || msg.contains("timeout") || msg.contains("timed out")) {
+            return "Connection timed out";
+        }
+        if (cause instanceof UnknownHostException || msg.contains("unreachable")
+                || msg.contains("enetunreach") || msg.contains("ehostunreach")) {
+            return "Not on same Wi-Fi";
+        }
+        return "Transfer failed. Retry.";
     }
 
     /**

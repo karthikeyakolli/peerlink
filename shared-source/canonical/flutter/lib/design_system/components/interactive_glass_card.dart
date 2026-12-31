@@ -88,7 +88,10 @@ class _InteractiveGlassCardState extends State<InteractiveGlassCard>
           width: widget.isSelected ? 1.5 : 1.0,
         ),
       ),
-      child: widget.child,
+      child: Material(
+        type: MaterialType.transparency,
+        child: widget.child,
+      ),
     );
 
     if (widget.onTap != null || widget.onLongPress != null) {

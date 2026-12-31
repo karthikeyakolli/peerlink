@@ -102,21 +102,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _applyBandwidthLimit() async {
     if (_isAndroid) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(_selectedLimitBps == 0
-                ? 'Unlimited line speed active on Android.'
-                : 'Bandwidth throttling is enforced on Desktop daemon only. Android utilizes adaptive OS transmission rate.'),
-            backgroundColor: const Color(0xFF2563EB),
-          ),
-        );
-      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(_selectedLimitBps == 0
+              ? 'Unlimited line speed active on Android.'
+              : 'Bandwidth throttling is enforced on Desktop daemon only. Android utilizes adaptive OS transmission rate.'),
+          backgroundColor: const Color(0xFF2563EB),
+        ),
+      );
       return;
     }
 
     final client = NodeIpcClient.instance;
     if (!client.isAuthenticated) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Cannot apply bandwidth limit: Local Node daemon is disconnected.'),
@@ -181,6 +181,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     final client = NodeIpcClient.instance;
     if (!client.isAuthenticated) {
+      if (!mounted) return;
       setState(() => _isRestarting = false);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -257,12 +258,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
               if (newPath.isNotEmpty) {
                 _settings.saveLocation = newPath;
                 Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('Save location updated to: $newPath'),
-                    backgroundColor: const Color(0xFF10B981),
-                  ),
-                );
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Save location updated to: $newPath'),
+                      backgroundColor: const Color(0xFF10B981),
+                    ),
+                  );
+                }
               }
             },
             child: const Text('Save'),
@@ -315,12 +318,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
               if (newName.isNotEmpty) {
                 _settings.deviceName = newName;
                 Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('Device name updated to: $newName'),
-                    backgroundColor: const Color(0xFF10B981),
-                  ),
-                );
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Device name updated to: $newName'),
+                      backgroundColor: const Color(0xFF10B981),
+                    ),
+                  );
+                }
               }
             },
             child: const Text('Save'),
@@ -404,7 +409,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
           return ListView(
             physics: const AlwaysScrollableScrollPhysics(parent: ClampingScrollPhysics()),
-            padding: const EdgeInsets.fromLTRB(16.0, 12.0, 16.0, 108.0),
+            padding: const EdgeInsets.fromLTRB(16.0, 12.0, 16.0, 112.0),
             children: [
               // 1. Zero-Trust Invariant Enforcement Header
               GlassContainer(
@@ -676,10 +681,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         border: OutlineInputBorder(),
                         contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                       ),
+                      selectedItemBuilder: (context) => _bandwidthOptions.entries.map((e) {
+                        return Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            e.value,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 13),
+                          ),
+                        );
+                      }).toList(),
                       items: _bandwidthOptions.entries.map((e) {
                         return DropdownMenuItem<int>(
                           value: e.key,
-                          child: Text(e.value, style: const TextStyle(fontSize: 13)),
+                          child: Text(
+                            e.value,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 13),
+                          ),
                         );
                       }).toList(),
                       onChanged: (val) {
@@ -701,27 +722,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                     ),
                     const Divider(height: 20),
-                    _buildToggleRow(
-                      title: 'Auto-accept from trusted devices',
-                      subtitle: 'Automatically receive files from verified paired devices without asking.',
-                      value: _settings.autoAcceptFromTrusted,
-                      onChanged: (val) => setState(() => _settings.autoAcceptFromTrusted = val),
-                    ),
-                    const SizedBox(height: 12),
-                    _buildToggleRow(
-                      title: 'Sound & Alerts',
-                      subtitle: 'Play sound alerts when a transfer finishes or a pairing invitation arrives.',
-                      value: _settings.soundNotifications,
-                      onChanged: (val) => setState(() => _settings.soundNotifications = val),
-                    ),
-                    const SizedBox(height: 12),
-                    _buildToggleRow(
-                      title: 'Automated Background Sync',
-                      subtitle: 'Silently sync paired folder spaces in the background when changes are detected.',
-                      value: _settings.autoSyncEnabled,
-                      onChanged: (val) => setState(() => _settings.autoSyncEnabled = val),
-                    ),
-                    const SizedBox(height: 12),
                     _buildToggleRow(
                       title: 'Drop-Zone Quick-Beam Watcher',
                       subtitle: 'Monitor a designated folder; files dropped inside are automatically staged or beamed.',
@@ -868,7 +868,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     Text(
                       quarantinedCount > 0
                           ? 'Files with checksum errors, interrupted transfers, or unrecognized signatures are safely held in isolation.'
-                          : 'PeerLink automatically holds corrupted or unverified files in isolation so your computer remains completely safe.',
+                          : (_isAndroid
+                              ? 'PeerLink holds unverified files in isolation so your device stays safe.'
+                              : 'PeerLink automatically holds corrupted or unverified files in isolation so your computer remains completely safe.'),
                       style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
                     ),
                     const SizedBox(height: 12),

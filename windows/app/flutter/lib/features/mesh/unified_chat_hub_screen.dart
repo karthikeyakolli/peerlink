@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import '../../core/bluetooth_chat_history_service.dart';
 import '../../core/bluetooth_service.dart';
@@ -8,7 +9,9 @@ import '../../core/permission_preflight.dart';
 import '../../design_system/components/bluetooth_calling_modal.dart';
 import '../../design_system/components/local_walkie_talkie_sheet.dart';
 import '../../design_system/components/peer_room_sheet.dart';
-import '../share/peerlink_send_select_view.dart';
+import '../../platform/android_node_bridge.dart';
+import '../../platform/platform_capabilities.dart';
+import '../../platform/windows_file_dialog.dart';
 import 'mesh_conversation_screen.dart';
 import 'mesh_radar_screen.dart';
 import 'mesh_settings_screen.dart';
@@ -203,6 +206,7 @@ class _UnifiedChatHubScreenState extends State<UnifiedChatHubScreen> {
   Widget build(BuildContext context) {
     final contacts = _buildContacts();
     final meshOnline = _meshStatus.isRunning;
+    final connectedCount = contacts.where((c) => c.isOnline).length;
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -227,7 +231,7 @@ class _UnifiedChatHubScreenState extends State<UnifiedChatHubScreen> {
                 const SizedBox(width: 5),
                 Text(
                   meshOnline
-                      ? 'Mesh active · ${_meshStatus.connectedPeerCount} connected'
+                      ? 'Mesh active · $connectedCount connected'
                       : (_meshStatus.state == 'bluetooth_off'
                           ? 'Turn on Bluetooth to chat'
                           : 'Offline chat ready'),
@@ -645,6 +649,147 @@ class _UnifiedConversationScreenState extends State<UnifiedConversationScreen> {
     }
   }
 
+  Future<void> _showInlineAttachSheet() async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) => SafeArea(
+        child: SizedBox(
+          width: double.infinity,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 36,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE2E8F0),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+                ListTile(
+                  leading: const CircleAvatar(
+                    backgroundColor: Color(0xFFEFF6FF),
+                    child: Icon(Icons.photo_library_rounded, color: Color(0xFF1D4ED8)),
+                  ),
+                  title: const Text('Photo', style: TextStyle(fontWeight: FontWeight.w600)),
+                  onTap: () => Navigator.pop(sheetCtx, 'photo'),
+                ),
+                ListTile(
+                  leading: const CircleAvatar(
+                    backgroundColor: Color(0xFFF0FDF4),
+                    child: Icon(Icons.insert_drive_file_rounded, color: Color(0xFF15803D)),
+                  ),
+                  title: const Text('File', style: TextStyle(fontWeight: FontWeight.w600)),
+                  onTap: () => Navigator.pop(sheetCtx, 'file'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (choice == null || !mounted) return;
+    await _pickAndSendInline(isPhoto: choice == 'photo');
+  }
+
+  Future<void> _pickAndSendInline({required bool isPhoto}) async {
+    String? localPath;
+    String? displayName;
+    try {
+      if (PlatformCapabilities.isAndroid) {
+        final uris = await AndroidNodeBridge.instance.pickContentUris(
+          category: isPhoto ? 'images' : null,
+        );
+        if (uris.isEmpty) return;
+        final uri = uris.first;
+        if (uri.startsWith('content://')) {
+          final resolved = await AndroidNodeBridge.instance.resolveContentUriToCacheFile(uri);
+          localPath = resolved?['path'] as String?;
+          displayName = resolved?['name'] as String?;
+        } else {
+          localPath = uri;
+        }
+      } else {
+        final picked = await WindowsFileDialog.pickFiles(
+          title: isPhoto ? 'Select Photo' : 'Select File',
+        );
+        if (picked.isEmpty) return;
+        localPath = picked.first;
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Pick failed')),
+        );
+      }
+      return;
+    }
+
+    if (localPath == null || localPath.isEmpty || !mounted) return;
+    final file = File(localPath);
+    if (!file.existsSync()) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('File not found')),
+      );
+      return;
+    }
+    final size = file.lengthSync();
+    if (size > 512 * 1024) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('File too large (>512 KB)')),
+      );
+      return;
+    }
+
+    final fileName = (displayName != null && displayName.isNotEmpty)
+        ? displayName
+        : localPath.split(RegExp(r'[\\/]')).last;
+    final bytes = await file.readAsBytes();
+    if (!mounted) return;
+
+    final now = DateTime.now();
+    final msgId = 'file_${now.microsecondsSinceEpoch}';
+    final label = '📎 $fileName';
+    setState(() {
+      _errorBanner = null;
+      _lines.add(_ChatLine(text: label, isMe: true, status: 'QUEUED', timestamp: now));
+    });
+    final idx = _lines.length - 1;
+    unawaited(_history.appendMessage(SavedChatMessage(
+      id: msgId,
+      peerKey: _historyKey,
+      peerName: widget.contact.name,
+      text: label,
+      isMe: true,
+      status: 'QUEUED',
+      timestamp: now,
+    )));
+
+    final addr = widget.contact.btAddress ?? widget.contact.id;
+    final ok = await _bt.sendSmallFile(
+      targetDeviceId: addr,
+      fileName: fileName,
+      bytes: bytes,
+      peerName: widget.contact.name,
+    );
+    if (!mounted) return;
+    final finalStatus = ok ? 'SENT' : 'FAILED';
+    setState(() => _lines[idx] = _lines[idx].copyWith(status: finalStatus));
+    unawaited(_history.updateMessageStatus(_historyKey, msgId, finalStatus));
+    if (!ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Send failed')),
+      );
+    }
+  }
+
   @override
   void dispose() {
     _btMsgSub?.cancel();
@@ -705,7 +850,7 @@ class _UnifiedConversationScreenState extends State<UnifiedConversationScreen> {
           IconButton(
             tooltip: 'Send File',
             icon: const Icon(Icons.attach_file_rounded),
-            onPressed: () => PeerLinkSendSelectView.open(context),
+            onPressed: _showInlineAttachSheet,
           ),
           PopupMenuButton<String>(
             tooltip: 'Chat history options',
@@ -886,7 +1031,7 @@ class _UnifiedConversationScreenState extends State<UnifiedConversationScreen> {
                   IconButton(
                     tooltip: 'Attach file',
                     icon: const Icon(Icons.attach_file_rounded, color: Color(0xFF475569)),
-                    onPressed: () => PeerLinkSendSelectView.open(context),
+                    onPressed: _showInlineAttachSheet,
                   ),
                   Expanded(
                     child: TextField(

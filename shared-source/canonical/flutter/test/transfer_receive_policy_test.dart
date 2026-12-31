@@ -85,11 +85,32 @@ void main() {
       }
     });
 
-    test('TransferErrorTranslator maps raw network errors to actionable advice', () {
-      expect(TransferErrorTranslator.toFriendlyMessage('SocketException: Connection refused'), contains('Receive'));
-      expect(TransferErrorTranslator.toFriendlyMessage('timed out (10060)'), contains('Firewall'));
-      expect(TransferErrorTranslator.toFriendlyMessage('Insufficient disk space'), contains('storage'));
-      expect(TransferErrorTranslator.toFriendlyMessage('SHA-256 verification failed'), contains('integrity'));
+    test('TransferErrorTranslator maps raw network errors to <= 4 word messages', () {
+      final cases = <String, String>{
+        'SocketException: Connection refused': 'Other phone not open',
+        'Error 10061': 'Other phone not open',
+        'Receiver not open yet': 'Other phone not open',
+        'timed out (10060)': 'Connection timed out',
+        'Insufficient disk space': 'Not enough storage',
+        'No space left on device': 'Not enough storage',
+        'disk full': 'Not enough storage',
+        'SHA-256 verification failed': 'File check failed',
+        'checksum mismatch': 'File check failed',
+        'hash mismatch': 'File check failed',
+        'Network is unreachable': 'Not on same Wi-Fi',
+        'Permission denied': 'Storage access blocked',
+        'Access is denied': 'Storage access blocked',
+        'wifi_direct_client_session_required': 'Waiting for other phone',
+        '': 'Transfer failed. Retry.',
+        'Some unexpected weird internal exception trace': 'Transfer failed. Retry.',
+      };
+
+      cases.forEach((raw, expected) {
+        final actual = TransferErrorTranslator.toFriendlyMessage(raw);
+        expect(actual, expected, reason: 'For raw error: "$raw"');
+        expect(actual.split(RegExp(r'\s+')).length, lessThanOrEqualTo(4),
+            reason: 'Expected <= 4 words for "$actual"');
+      });
     });
   });
 }

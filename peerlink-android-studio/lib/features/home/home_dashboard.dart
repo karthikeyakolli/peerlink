@@ -22,6 +22,7 @@ import '../../core/app_constants.dart';
 import '../../core/app_settings_service.dart';
 import '../../core/permission_preflight.dart';
 import '../../core/network_utils.dart';
+import '../../core/web_beam_server_service.dart';
 import '../../design_system/components/bluetooth_chat_sheet.dart';
 import '../../design_system/components/bluetooth_calling_modal.dart';
 import '../../design_system/components/bluetooth_device_picker_sheet.dart';
@@ -770,119 +771,142 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => FutureBuilder<String>(
-        future: ipFuture,
-        builder: (ctx, snapshot) {
-          final localIp = snapshot.data ?? '127.0.0.1';
-          final portalUrl = 'http://$localIp:8080';
-          return Container(
-            padding: const EdgeInsets.all(20),
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-            ),
-            child: SafeArea(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+      builder: (ctx) => StreamBuilder<WebBeamSessionState>(
+        stream: WebBeamServerService.instance.stateStream,
+        initialData: WebBeamServerService.instance.currentState,
+        builder: (ctx, beamSnap) {
+          final beamState = beamSnap.data ?? WebBeamServerService.instance.currentState;
+          return FutureBuilder<String>(
+            future: ipFuture,
+            builder: (ctx, snapshot) {
+              final localIp = snapshot.data ?? '127.0.0.1';
+              final hasWifi = localIp.isNotEmpty && localIp != '127.0.0.1';
+              final isRunning = beamState.isRunning && beamState.portalUrl.isNotEmpty;
+              final portalUrl = isRunning
+                  ? beamState.portalUrl
+                  : (hasWifi ? 'Start Web Beam' : 'Wi-Fi is off');
+              return Container(
+                padding: const EdgeInsets.all(20),
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+                ),
+                child: SafeArea(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFEFF6FF),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Icon(Icons.laptop_chromebook_rounded, color: Color(0xFF2563EB), size: 24),
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFEFF6FF),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Icon(Icons.laptop_chromebook_rounded, color: Color(0xFF2563EB), size: 24),
+                          ),
+                          const SizedBox(width: 12),
+                          const Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Connect to PC / Mac',
+                                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                                ),
+                                SizedBox(height: 2),
+                                Text(
+                                  'Direct LAN file transfer without USB cables',
+                                  style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 12),
-                      const Expanded(
+                      const SizedBox(height: 18),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                        ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              'Connect to PC / Mac',
-                              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                            const Text(
+                              'How to connect:',
+                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
                             ),
-                            SizedBox(height: 2),
+                            const SizedBox(height: 6),
                             Text(
-                              'Direct LAN file transfer without USB cables',
-                              style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                              isRunning
+                                  ? '1. Ensure phone & PC are on the same Wi-Fi network.\n'
+                                    '2. Open your computer browser and navigate to:\n'
+                                    '   $portalUrl\n'
+                                    '3. Drag and drop files to send, or download transfers instantly.'
+                                  : (hasWifi
+                                      ? 'Tap "Start Web Beam" to open a live LAN link for your PC browser.'
+                                      : 'Wi-Fi is off. Connect to Wi-Fi or enable hotspot first.'),
+                              style: const TextStyle(fontSize: 12, color: Color(0xFF475569), height: 1.4),
                             ),
                           ],
                         ),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF8FAFC),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'How to connect:',
-                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          '1. Ensure phone & PC are on the same Wi-Fi network.\n'
-                          '2. Open your computer browser and navigate to:\n'
-                          '   $portalUrl\n'
-                          '3. Drag and drop files to send, or download transfers instantly.',
-                          style: const TextStyle(fontSize: 12, color: Color(0xFF475569), height: 1.4),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      const SizedBox(height: 18),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              ),
+                              icon: Icon(isRunning ? Icons.copy_rounded : Icons.wifi_tethering_rounded, size: 18),
+                              label: Text(isRunning ? 'Copy PC Link' : (hasWifi ? 'Start Web Beam' : 'Wi-Fi is off')),
+                              onPressed: isRunning
+                                  ? () {
+                                      Clipboard.setData(ClipboardData(text: portalUrl));
+                                      Navigator.pop(ctx);
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(content: Text('PC Link copied: $portalUrl')),
+                                      );
+                                    }
+                                  : (hasWifi
+                                      ? () {
+                                          Navigator.pop(ctx);
+                                          WebBeamModal.showLive(context);
+                                        }
+                                      : null),
+                            ),
                           ),
-                          icon: const Icon(Icons.copy_rounded, size: 18),
-                          label: const Text('Copy PC Link'),
-                          onPressed: () {
-                            Clipboard.setData(ClipboardData(text: portalUrl));
-                            Navigator.pop(ctx);
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('PC Link copied: $portalUrl')),
-                            );
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF2563EB),
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFF2563EB),
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              ),
+                              icon: const Icon(Icons.send_rounded, size: 18),
+                              label: const Text('Send to PC'),
+                              onPressed: () {
+                                Navigator.pop(ctx);
+                                PeerLinkSendSelectView.open(context);
+                              },
+                            ),
                           ),
-                          icon: const Icon(Icons.send_rounded, size: 18),
-                          label: const Text('Send to PC'),
-                          onPressed: () {
-                            Navigator.pop(ctx);
-                            PeerLinkSendSelectView.open(context);
-                          },
-                        ),
+                        ],
                       ),
                     ],
                   ),
-                ],
-              ),
-            ),
+                ),
+              );
+            },
           );
         },
       ),
@@ -890,115 +914,144 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
   }
 
   void _showWebShareSheet(BuildContext context) {
+    final ipFuture = NetworkUtils.getLocalIpAddress();
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        padding: const EdgeInsets.all(20),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-        ),
-        child: SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFEF3C7),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(Icons.public_rounded, color: Color(0xFFD97706), size: 24),
-                  ),
-                  const SizedBox(width: 12),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'WebShare (Browser Portal)',
-                          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
-                        ),
-                        SizedBox(height: 2),
-                        Text(
-                          'Zero-app sharing across iOS, Android, Mac & Windows',
-                          style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 18),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
+      builder: (ctx) => StreamBuilder<WebBeamSessionState>(
+        stream: WebBeamServerService.instance.stateStream,
+        initialData: WebBeamServerService.instance.currentState,
+        builder: (ctx, beamSnap) {
+          final beamState = beamSnap.data ?? WebBeamServerService.instance.currentState;
+          return FutureBuilder<String>(
+            future: ipFuture,
+            builder: (ctx, snapshot) {
+              final localIp = snapshot.data ?? '127.0.0.1';
+              final hasWifi = localIp.isNotEmpty && localIp != '127.0.0.1';
+              final isRunning = beamState.isRunning && beamState.portalUrl.isNotEmpty;
+              final liveUrl = beamState.portalUrl;
+              return Container(
+                padding: const EdgeInsets.all(20),
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
                 ),
-                child: const Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'No app needed on receiver device!',
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
-                    ),
-                    SizedBox(height: 6),
-                    Text(
-                      'Open live LAN link in browser',
-                      style: TextStyle(fontSize: 12, color: Color(0xFF475569), height: 1.4),
-                    ),
-                  ],
+                child: SafeArea(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFEF3C7),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Icon(Icons.public_rounded, color: Color(0xFFD97706), size: 24),
+                          ),
+                          const SizedBox(width: 12),
+                          const Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'WebShare (Browser Portal)',
+                                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                                ),
+                                SizedBox(height: 2),
+                                Text(
+                                  'Zero-app sharing across iOS, Android, Mac & Windows',
+                                  style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 18),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              isRunning ? liveUrl : (hasWifi ? 'Start Web Beam' : 'Wi-Fi is off'),
+                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              isRunning
+                                  ? 'Open live LAN link in browser'
+                                  : (hasWifi
+                                      ? 'Start Web Beam to share via browser'
+                                      : 'Connect to Wi-Fi first'),
+                              style: const TextStyle(fontSize: 12, color: Color(0xFF475569), height: 1.4),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              ),
+                              icon: Icon(isRunning ? Icons.copy_rounded : Icons.wifi_tethering_rounded, size: 18),
+                              label: Text(isRunning ? 'Copy Portal URL' : (hasWifi ? 'Start Web Beam' : 'Wi-Fi is off')),
+                              onPressed: isRunning
+                                  ? () {
+                                      Clipboard.setData(ClipboardData(text: liveUrl));
+                                      Navigator.pop(ctx);
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(content: Text('Portal URL copied: $liveUrl')),
+                                      );
+                                    }
+                                  : (hasWifi
+                                      ? () {
+                                          Navigator.pop(ctx);
+                                          WebBeamModal.showLive(context);
+                                        }
+                                      : null),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFFD97706),
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              ),
+                              icon: const Icon(Icons.share_rounded, size: 18),
+                              label: const Text('Select Files'),
+                              onPressed: () {
+                                Navigator.pop(ctx);
+                                PeerLinkSendSelectView.open(context);
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(height: 18),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                      ),
-                      icon: const Icon(Icons.copy_rounded, size: 18),
-                      label: const Text('Copy Portal URL'),
-                      onPressed: () {
-                        Clipboard.setData(const ClipboardData(text: 'http://192.168.1.3:8080/portal.html'));
-                        Navigator.pop(ctx);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Portal URL copied: http://192.168.1.3:8080/portal.html')),
-                        );
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFFD97706),
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                      ),
-                      icon: const Icon(Icons.share_rounded, size: 18),
-                      label: const Text('Select Files'),
-                      onPressed: () {
-                        Navigator.pop(ctx);
-                        PeerLinkSendSelectView.open(context);
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
+              );
+            },
+          );
+        },
       ),
     );
   }

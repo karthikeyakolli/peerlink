@@ -82,17 +82,17 @@ enum HardwareAccessType {
   String get label {
     switch (this) {
       case HardwareAccessType.camera:
-        return 'Camera Optical Scanner';
+        return 'Camera';
       case HardwareAccessType.nearby:
-        return 'Nearby Devices & Wi-Fi Direct';
+        return 'Nearby & Wi-Fi';
       case HardwareAccessType.notifications:
-        return 'Transfer Notifications';
+        return 'Notifications';
       case HardwareAccessType.bluetooth:
-        return 'Bluetooth Discovery & Beam';
+        return 'Bluetooth';
       case HardwareAccessType.storage:
-        return 'Storage & Vault Access';
+        return 'Storage';
       case HardwareAccessType.localNetwork:
-        return 'Local Network Sockets';
+        return 'Local Network';
     }
   }
 
@@ -171,6 +171,7 @@ class HardwareAccessStatusBadge extends StatelessWidget {
   final bool isVerified;
   final bool isHardwareOff;
   final bool isRequesting;
+  final bool compact;
   final VoidCallback? onTap;
   final VoidCallback? onEnableHardware;
 
@@ -180,6 +181,7 @@ class HardwareAccessStatusBadge extends StatelessWidget {
     required this.isVerified,
     this.isHardwareOff = false,
     this.isRequesting = false,
+    this.compact = false,
     this.onTap,
     this.onEnableHardware,
   });
@@ -257,14 +259,26 @@ class HardwareAccessStatusBadge extends StatelessWidget {
           children: [
             statusIcon,
             const SizedBox(width: 4),
-            Text(
-              isHardwareOff
-                  ? statusText
-                  : '${type.shortLabel}: $statusText',
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.bold,
-                color: textColor,
+            Flexible(
+              child: Text(
+                compact
+                    ? (isRequesting
+                        ? 'Checking'
+                        : isHardwareOff
+                            ? 'OFF'
+                            : isVerified
+                                ? 'Verified'
+                                : 'Allow')
+                    : (isHardwareOff
+                        ? statusText
+                        : '${type.shortLabel}: $statusText'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.bold,
+                  color: textColor,
+                ),
               ),
             ),
           ],
@@ -869,43 +883,50 @@ class _HardwareAccessCenterCardState extends State<HardwareAccessCenterCard> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF2563EB).withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(10),
+              Expanded(
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF2563EB).withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(Icons.shield_rounded, color: Color(0xFF2563EB), size: 20),
                     ),
-                    child: const Icon(Icons.shield_rounded, color: Color(0xFF2563EB), size: 20),
-                  ),
-                  const SizedBox(width: 10),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Hardware Access & Readiness',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Hardware Access & Readiness',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                          ),
+                          Text(
+                            isAllFullyReady
+                                ? 'All permissions granted & radios ON'
+                                : (!allPermsGranted
+                                    ? 'Permissions need attention'
+                                    : 'Some hardware radios are OFF'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: isAllFullyReady
+                                  ? const Color(0xFF16A34A)
+                                  : const Color(0xFFD97706),
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
                       ),
-                      Text(
-                        isAllFullyReady
-                            ? 'All permissions granted & hardware radios ON'
-                            : (!allPermsGranted
-                                ? 'Some hardware permissions require attention'
-                                : 'Permissions granted, but some hardware radios are OFF'),
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: isAllFullyReady
-                              ? const Color(0xFF16A34A)
-                              : const Color(0xFFD97706),
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                    ),
+                  ],
+                ),
               ),
               IconButton(
                 icon: const Icon(Icons.refresh_rounded, size: 18),
@@ -932,6 +953,8 @@ class _HardwareAccessCenterCardState extends State<HardwareAccessCenterCard> {
                       children: [
                         Text(
                           type.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                         ),
                         Text(
@@ -952,6 +975,7 @@ class _HardwareAccessCenterCardState extends State<HardwareAccessCenterCard> {
                       // Status Badge
                       HardwareAccessStatusBadge(
                         type: type,
+                        compact: true,
                         isVerified: _permissions[type.permissionKey] == true &&
                             (type.hardwareKey == null || (_hardwareStates[type.hardwareKey] ?? true)),
                         isHardwareOff: _permissions[type.permissionKey] == true &&

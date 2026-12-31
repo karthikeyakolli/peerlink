@@ -903,9 +903,23 @@ public class AndroidNodeFacade {
 
         if (targetRecord.getAvailableRoutes().isEmpty()) {
             if (targetPeer.getValue().startsWith("p2p_")) {
-                throw new IOException("WIFI_DIRECT_CLIENT_SESSION_REQUIRED: Local device is Wi-Fi Direct Group Owner. Waiting for remote client [" + targetRecord.getDisplayName() + "] to connect before transfer can begin.");
+                final int maxAttempts = 3;
+                for (int attempt = 1; attempt <= maxAttempts && targetRecord.getAvailableRoutes().isEmpty(); attempt++) {
+                    log.info("Waiting for Wi-Fi Direct route for peer {} [attempt {}/{}]",
+                            targetRecord.getDisplayName(), attempt, maxAttempts);
+                    try {
+                        Thread.sleep(1000L);
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
+                }
+                if (targetRecord.getAvailableRoutes().isEmpty()) {
+                    throw new IOException("Waiting for other phone");
+                }
+            } else {
+                throw new IOException("No device found");
             }
-            throw new IOException("Target peer " + targetPeer.getValue() + " has no available transport routes");
         }
 
         if (routeSelector == null) {

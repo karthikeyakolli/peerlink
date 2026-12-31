@@ -24,7 +24,7 @@ class TransferReceivePolicyService extends ChangeNotifier {
   bool _autoAcceptTrusted = false;
   final Set<String> _blockedPeerIds = {};
   final Set<String> _pinnedPeerIds = {};
-  File? _backingFile;
+  File? _autoPersistFile;
 
   FileConflictPolicy get conflictPolicy => _conflictPolicy;
   bool get sortByFileType => _sortByFileType;
@@ -32,16 +32,13 @@ class TransferReceivePolicyService extends ChangeNotifier {
   Set<String> get blockedPeerIds => Set.unmodifiable(_blockedPeerIds);
   Set<String> get pinnedPeerIds => Set.unmodifiable(_pinnedPeerIds);
 
-  /// Binds a backing JSON file, loads existing settings, and auto-saves every future change.
-  Future<void> enableAutoPersistence(File file) async {
-    _backingFile = file;
-    try {
-      await loadFromFile(file);
-    } catch (_) {}
+  /// Binds a JSON file so every subsequent policy change saves automatically.
+  void enableAutoPersistence(File file) {
+    _autoPersistFile = file;
   }
 
   void _persistIfBound() {
-    final file = _backingFile;
+    final file = _autoPersistFile;
     if (file == null) return;
     saveToFile(file).catchError((_) {});
   }
@@ -198,12 +195,12 @@ class TransferReceivePolicyService extends ChangeNotifier {
 
   /// Resets in-memory state (used by unit tests).
   void resetForTesting() {
-    _backingFile = null;
     _conflictPolicy = FileConflictPolicy.keepBoth;
     _sortByFileType = false;
     _autoAcceptTrusted = false;
     _blockedPeerIds.clear();
     _pinnedPeerIds.clear();
+    _autoPersistFile = null;
     notifyListeners();
   }
 }
@@ -212,28 +209,37 @@ class TransferReceivePolicyService extends ChangeNotifier {
 class TransferErrorTranslator {
   TransferErrorTranslator._();
 
+  /// Returns a crisp, plain-English error hint (always 4 words or fewer).
   static String toFriendlyMessage(String rawError) {
     final lower = rawError.toLowerCase();
-    if (lower.contains('connection refused') || lower.contains('10061')) {
-      return 'Receiver is not listening yet. Open PeerLink → Receive on the other device and tap Retry.';
+    if (lower.contains('wifi_direct_client_session_required')) {
+      return 'Waiting for other phone';
+    }
+    if (lower.contains('connection refused') ||
+        lower.contains('refused') ||
+        lower.contains('10061') ||
+        lower.contains('not open')) {
+      return 'Other phone not open';
     }
     if (lower.contains('timed out') || lower.contains('timeout') || lower.contains('10060')) {
-      return 'Connection timed out. Make sure both devices are on the same Wi-Fi/Hotspot and allow PeerLink on Private networks in Windows Firewall.';
+      return 'Connection timed out';
     }
     if (lower.contains('no space') || lower.contains('insufficient') || lower.contains('disk full')) {
-      return 'Not enough free storage space on the receiving device.';
+      return 'Not enough storage';
     }
-    if (lower.contains('sha-256') || lower.contains('checksum') || lower.contains('hash mismatch')) {
-      return 'File integrity check failed — the transfer was not saved. Please retry.';
+    if (lower.contains('sha-256') ||
+        lower.contains('checksum') ||
+        lower.contains('hash')) {
+      return 'File check failed';
     }
-    if (lower.contains('network is unreachable') || lower.contains('host is unreachable')) {
-      return 'Devices cannot reach each other. Turn on Wi-Fi Hotspot or plug in a USB cable.';
+    if (lower.contains('unreachable')) {
+      return 'Not on same Wi-Fi';
     }
-    if (lower.contains('permission denied') || lower.contains('access is denied')) {
-      return 'Storage permission denied. Choose a writable download folder and retry.';
+    if (lower.contains('permission denied') ||
+        lower.contains('access is denied') ||
+        lower.contains('access denied')) {
+      return 'Storage access blocked';
     }
-    return rawError.trim().isEmpty
-        ? 'Transfer interrupted unexpectedly. Check connection and tap Retry.'
-        : rawError;
+    return 'Transfer failed. Retry.';
   }
 }

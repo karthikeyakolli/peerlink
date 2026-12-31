@@ -104,7 +104,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
               const Icon(Icons.qr_code_scanner_rounded, color: Colors.blue),
               const SizedBox(width: 8),
               const Expanded(
-                child: Text('Pair New Device', overflow: TextOverflow.ellipsis),
+                child: Text('Pair Device', maxLines: 1, overflow: TextOverflow.ellipsis),
               ),
               IconButton(
                 icon: const Icon(Icons.qr_code_2_rounded, color: Colors.blue),
@@ -376,7 +376,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
           children: [
             Icon(Icons.lan_outlined, color: Color(0xFF2563EB)),
             SizedBox(width: 8),
-            Expanded(child: Text('Direct IP Connect', overflow: TextOverflow.ellipsis)),
+            Expanded(child: Text('Direct IP', maxLines: 1, overflow: TextOverflow.ellipsis)),
           ],
         ),
         content: SingleChildScrollView(
@@ -655,10 +655,11 @@ class _DevicesScreenState extends State<DevicesScreen> {
                   children: [
                     Row(
                       children: [
-                        Flexible(
+                        Expanded(
                           child: Text(
                             device.name,
                             style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+                            maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
@@ -673,7 +674,21 @@ class _DevicesScreenState extends State<DevicesScreen> {
                           const SizedBox(width: 4),
                           const Icon(Icons.verified_rounded, size: 15, color: Color(0xFF059669)),
                         ],
-                        const SizedBox(width: 6),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${device.id} · ${device.lastSeen}',
+                      style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                      overflow: TextOverflow.ellipsis,
+                      maxLines: 1,
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                           decoration: BoxDecoration(
@@ -689,13 +704,23 @@ class _DevicesScreenState extends State<DevicesScreen> {
                             ),
                           ),
                         ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: glow.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: glow),
+                          ),
+                          child: Text(
+                            isGuest ? 'GUEST SHARE' : 'TRUSTED PEER',
+                            style: TextStyle(
+                              fontSize: 9,
+                              fontWeight: FontWeight.bold,
+                              color: glow,
+                            ),
+                          ),
+                        ),
                       ],
-                    ),
-                    Text(
-                      'ID: ${device.id} • ${device.lastSeen}',
-                      style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
-                      overflow: TextOverflow.ellipsis,
-                      maxLines: 1,
                     ),
                   ],
                 ),
@@ -712,22 +737,6 @@ class _DevicesScreenState extends State<DevicesScreen> {
                     DeviceTrustService.instance.togglePinDevice(device.id);
                   });
                 },
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: glow.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: glow),
-                ),
-                child: Text(
-                  isGuest ? 'GUEST SHARE' : 'TRUSTED PEER',
-                  style: TextStyle(
-                    fontSize: 9,
-                    fontWeight: FontWeight.bold,
-                    color: glow,
-                  ),
-                ),
               ),
             ],
           ),
@@ -843,40 +852,43 @@ class _DevicesScreenState extends State<DevicesScreen> {
         builder: (ctx, setSheetState) {
           final blocked = DeviceTrustService.instance.blockedDeviceIds.toList();
           return SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Blocked Devices',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Color(0xFF202B3C)),
-                  ),
-                  const SizedBox(height: 10),
-                  if (blocked.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 16),
-                      child: Text(
-                        'No blocked devices.',
-                        style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
-                      ),
-                    )
-                  else
-                    for (final id in blocked)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.block_rounded, color: Color(0xFFDC2626)),
-                        title: Text(id, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
-                        trailing: TextButton(
-                          onPressed: () {
-                            DeviceTrustService.instance.unblockDevice(id);
-                            setSheetState(() {});
-                          },
-                          child: const Text('Unblock'),
+            child: SizedBox(
+              width: double.infinity,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Blocked Devices',
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Color(0xFF202B3C)),
+                    ),
+                    const SizedBox(height: 10),
+                    if (blocked.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 16),
+                        child: Text(
+                          'No blocked devices.',
+                          style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
                         ),
-                      ),
-                ],
+                      )
+                    else
+                      for (final id in blocked)
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.block_rounded, color: Color(0xFFDC2626)),
+                          title: Text(id, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                          trailing: TextButton(
+                            onPressed: () {
+                              DeviceTrustService.instance.unblockDevice(id);
+                              setSheetState(() {});
+                            },
+                            child: const Text('Unblock'),
+                          ),
+                        ),
+                  ],
+                ),
               ),
             ),
           );

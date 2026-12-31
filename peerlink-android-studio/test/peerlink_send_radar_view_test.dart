@@ -29,7 +29,9 @@ void main() {
       await tester.pumpWidget(buildTestWidget());
       await tester.pump();
 
-      expect(find.text('Visible to nearby PeerLink devices'), findsOneWidget);
+      expect(find.byKey(const Key('send_radar_canvas')), findsOneWidget);
+      expect(find.text('Scanning nearby…'), findsWidgets);
+      expect(find.byKey(const Key('send_radar_node_mock_peer_pixel')), findsOneWidget);
       expect(find.byKey(const Key('send_radar_peers_count')), findsOneWidget);
       expect(find.text('Pixel 8 Pro (Nearby)'), findsOneWidget);
       expect(find.text('Windows Desktop (Living Room)'), findsOneWidget);
@@ -76,6 +78,20 @@ void main() {
       expect(beamBtn, findsOneWidget);
 
       await tester.tap(beamBtn);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.text('Sending 1 item(s) to Pixel 8 Pro (Nearby)'), findsOneWidget);
+    });
+
+    testWidgets('Tapping a peer avatar node on the radar initiates transfer', (tester) async {
+      await tester.pumpWidget(buildTestWidget());
+      await tester.pump();
+
+      final node = find.byKey(const Key('send_radar_node_mock_peer_pixel'));
+      expect(node, findsOneWidget);
+
+      await tester.tap(node);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 

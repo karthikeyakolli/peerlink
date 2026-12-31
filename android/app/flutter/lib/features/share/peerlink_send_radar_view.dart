@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/app_settings_service.dart';
@@ -689,7 +690,7 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         const Text(
-                          'Scanning nearby Wi-Fi Direct & Mesh peers',
+                          'Scanning nearby…',
                           key: Key('send_radar_subtitle'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -724,88 +725,7 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
               ),
             ),
 
-            // Animated Radar Sonar Scanning Section
-            Container(
-              height: 220,
-              width: double.infinity,
-              color: colorSurfaceContainerLow,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  // Animated concentric ripples
-                  AnimatedBuilder(
-                    animation: _pulseController,
-                    builder: (context, _) {
-                      return CustomPaint(
-                        size: const Size(220, 220),
-                        painter: _RadarWavePainter(
-                          progress: _pulseController.value,
-                          color: colorPrimary,
-                        ),
-                      );
-                    },
-                  ),
-                  // Central device icon
-                  Container(
-                    width: 56,
-                    height: 56,
-                    decoration: BoxDecoration(
-                      color: colorPrimary,
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: colorPrimary.withValues(alpha: 0.25),
-                          blurRadius: 16,
-                          spreadRadius: 4,
-                        ),
-                      ],
-                    ),
-                    alignment: Alignment.center,
-                    child: const Icon(
-                      Icons.wifi_tethering_rounded,
-                      color: Colors.white,
-                      size: 28,
-                    ),
-                  ),
-                  // Scanning status text
-                  Positioned(
-                    bottom: 12,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.9),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: colorOutlineVariant),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          SizedBox(
-                            width: 10,
-                            height: 10,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: colorPrimary,
-                            ),
-                          ),
-                          SizedBox(width: 8),
-                          Text(
-                            'Visible to nearby PeerLink devices',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: colorOnSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            // Discovered Peers List (real-time Android bridge OR real-time Windows discovery)
+            // Radar-First Scanning Canvas + Discovered Peers
             Expanded(
               child: StreamBuilder<DesktopDiscoverySnapshot>(
                 stream: (!PlatformCapabilities.isAndroid &&
@@ -900,6 +820,8 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      // Primary Animated Radar Sonar Canvas with Clickable Peer Avatar Nodes
+                      _buildRadarCanvas(peers),
                       if (isRealWindows) _buildWindowsVerificationBar(desktopSnapshot),
                       if (_statusMessage != null)
                         Container(
@@ -997,24 +919,14 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       const Text(
-                                        'No nearby devices found yet',
+                                        'No devices found',
                                         style: TextStyle(
                                           fontSize: 14.5,
                                           fontWeight: FontWeight.w600,
                                           color: colorOnSurface,
                                         ),
                                       ),
-                                      const SizedBox(height: 6),
-                                      const Text(
-                                        'Open PeerLink → Receive on the other phone/PC on the same Wi-Fi or Hotspot, or connect using QR Pair / Direct IP.',
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: colorOnSurfaceVariant,
-                                          height: 1.4,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 12),
+                                      const SizedBox(height: 10),
                                       OutlinedButton.icon(
                                         key: const Key('send_radar_direct_ip_button'),
                                         onPressed: _showDirectIpDialog,
@@ -1053,22 +965,220 @@ class _PeerLinkSendRadarViewState extends State<PeerLinkSendRadarView>
     );
   }
 
-  Widget _buildPeerCard(RadarPeerInfo peer) {
-    IconData icon;
-    switch (peer.deviceType.toLowerCase()) {
+  IconData _deviceIcon(String deviceType) {
+    switch (deviceType.toLowerCase()) {
       case 'phone':
-        icon = Icons.phone_android_rounded;
-        break;
+        return Icons.phone_android_rounded;
       case 'tablet':
-        icon = Icons.tablet_android_rounded;
-        break;
+        return Icons.tablet_android_rounded;
       case 'desktop':
       case 'laptop':
-        icon = Icons.computer_rounded;
-        break;
+        return Icons.computer_rounded;
       default:
-        icon = Icons.devices_rounded;
+        return Icons.devices_rounded;
     }
+  }
+
+  String _shortPeerName(String name) {
+    final cleaned = name.replaceAll(RegExp(r'\s*\([^)]*\)'), '').trim();
+    if (cleaned.length <= 12) return cleaned;
+    return '${cleaned.substring(0, 11)}…';
+  }
+
+  Widget _buildRadarCanvas(List<RadarPeerInfo> peers) {
+    const double radarHeight = 290;
+    const double centerY = 134;
+    const double nodeHalfW = 36;
+    const double nodeHalfH = 32;
+    final visiblePeers = peers.take(6).toList();
+
+    return Container(
+      key: const Key('send_radar_canvas'),
+      height: radarHeight,
+      width: double.infinity,
+      color: colorSurfaceContainerLow,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final centerX = constraints.maxWidth / 2;
+          return Stack(
+            alignment: Alignment.center,
+            children: [
+              // Animated concentric ripples
+              Positioned(
+                left: centerX - 135,
+                top: centerY - 135,
+                child: AnimatedBuilder(
+                  animation: _pulseController,
+                  builder: (context, _) {
+                    return CustomPaint(
+                      size: const Size(270, 270),
+                      painter: _RadarWavePainter(
+                        progress: _pulseController.value,
+                        color: colorPrimary,
+                      ),
+                    );
+                  },
+                ),
+              ),
+              // Central device icon
+              Positioned(
+                left: centerX - 30,
+                top: centerY - 30,
+                child: Container(
+                  width: 60,
+                  height: 60,
+                  decoration: BoxDecoration(
+                    color: colorPrimary,
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: colorPrimary.withValues(alpha: 0.28),
+                        blurRadius: 18,
+                        spreadRadius: 5,
+                      ),
+                    ],
+                  ),
+                  alignment: Alignment.center,
+                  child: const Icon(
+                    Icons.wifi_tethering_rounded,
+                    color: Colors.white,
+                    size: 30,
+                  ),
+                ),
+              ),
+              // Clickable peer avatar nodes plotted directly on the radar rings
+              for (int i = 0; i < visiblePeers.length; i++)
+                () {
+                  final peer = visiblePeers[i];
+                  final angle = (-math.pi / 4) +
+                      (2 * math.pi * i / visiblePeers.length);
+                  final ringRadius = i.isEven ? 94.0 : 110.0;
+                  final dx = centerX + math.cos(angle) * ringRadius - nodeHalfW;
+                  final dy = centerY + math.sin(angle) * ringRadius - nodeHalfH;
+                  return Positioned(
+                    left: dx,
+                    top: dy,
+                    child: _buildRadarPeerNode(peer),
+                  );
+                }(),
+              // Compact scanning status pill
+              Positioned(
+                bottom: 10,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.92),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: colorOutlineVariant),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: 10,
+                        height: 10,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: colorPrimary,
+                        ),
+                      ),
+                      SizedBox(width: 8),
+                      Text(
+                        'Scanning nearby…',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: colorOnSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildRadarPeerNode(RadarPeerInfo peer) {
+    final icon = _deviceIcon(peer.deviceType);
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: Key('send_radar_node_${peer.id}'),
+        borderRadius: BorderRadius.circular(16),
+        onTap: _isSending ? null : () => _sendToPeer(peer),
+        child: SizedBox(
+          width: 72,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Container(
+                    width: 46,
+                    height: 46,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: colorPrimary, width: 2),
+                      boxShadow: [
+                        BoxShadow(
+                          color: colorPrimary.withValues(alpha: 0.16),
+                          blurRadius: 10,
+                          offset: const Offset(0, 3),
+                        ),
+                      ],
+                    ),
+                    alignment: Alignment.center,
+                    child: Icon(icon, color: colorPrimary, size: 22),
+                  ),
+                  Positioned(
+                    right: 1,
+                    bottom: 1,
+                    child: Container(
+                      width: 12,
+                      height: 12,
+                      decoration: BoxDecoration(
+                        color: colorSecondary,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 2),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 3),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.94),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: colorOutlineVariant),
+                ),
+                child: Text(
+                  _shortPeerName(peer.name),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                    color: colorOnSurface,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPeerCard(RadarPeerInfo peer) {
+    final icon = _deviceIcon(peer.deviceType);
 
     return Container(
       key: Key('send_radar_peer_${peer.id}'),

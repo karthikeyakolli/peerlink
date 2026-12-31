@@ -64,14 +64,6 @@ class _ActivityScreenState extends State<ActivityScreen> {
     try {
       if (PlatformCapabilities.isAndroid) {
         await OperationJournalService.instance.reloadAuthoritativeJournal();
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Authoritative journal refreshed from native storage.'),
-              duration: Duration(seconds: 1),
-            ),
-          );
-        }
         return;
       }
       if (NodeIpcClient.instance.isAuthenticated) {
@@ -607,11 +599,15 @@ class _ActivityScreenState extends State<ActivityScreen> {
                   children: [
                     Text(
                       h.summary,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      'Peer: ${h.peerId} • ID: ${h.operationId}',
+                      '${h.peerId} · ${_shortOpId(h.operationId)} · ${_shortTime(h.timestamp)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 10, color: Colors.grey),
                     ),
                     if (h.errorNote != null) ...[
@@ -645,6 +641,21 @@ class _ActivityScreenState extends State<ActivityScreen> {
         );
       },
     );
+  }
+
+  String _shortOpId(String id) {
+    final cleaned = id.startsWith('op_send_')
+        ? id.substring('op_send_'.length)
+        : (id.startsWith('op_') ? id.substring(3) : id);
+    if (cleaned.length <= 10) return cleaned;
+    return '${cleaned.substring(0, 8)}…';
+  }
+
+  String _shortTime(DateTime dt) {
+    final h = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
+    final m = dt.minute.toString().padLeft(2, '0');
+    final p = dt.hour >= 12 ? 'PM' : 'AM';
+    return '$h:$m $p';
   }
 
   Widget _buildHealthTag(String label, Color color) {
