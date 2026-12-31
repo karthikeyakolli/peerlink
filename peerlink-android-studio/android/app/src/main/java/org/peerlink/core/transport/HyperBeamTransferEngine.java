@@ -23,10 +23,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Deque;
 import java.util.List;
 import java.util.Objects;
@@ -1092,6 +1094,48 @@ public final class HyperBeamTransferEngine implements AutoCloseable {
             hex[i * 2 + 1] = digits[v & 0x0F];
         }
         return new String(hex);
+    }
+
+    /**
+     * Runs a quick HKDF-SHA256 + AES-256-GCM round-trip and tamper-rejection sanity check.
+     */
+    public static boolean isCryptoReady() {
+        byte[] ikm = "PLHB/1-self-test-ikm".getBytes(StandardCharsets.UTF_8);
+        byte[] salt = new byte[]{
+                0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08,
+                0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10
+        };
+        byte[] info = "peerlink-hb-v1".getBytes(StandardCharsets.UTF_8);
+        byte[] aad = new byte[]{'P', 'L', 'H', 'B', 0x01};
+        byte[] plaintext = "HyperBeam-GCM-OK".getBytes(StandardCharsets.UTF_8);
+        byte[] key = null;
+        byte[] decrypted = null;
+        try {
+            key = HyperBeamCrypto.deriveSubkey(ikm, salt, info);
+            byte[] nonce = HyperBeamCrypto.deriveNonce(1L, 1L);
+            byte[] ciphertext = HyperBeamCrypto.encrypt(key, nonce, plaintext, aad);
+            decrypted = HyperBeamCrypto.decrypt(key, nonce, ciphertext, aad);
+            if (!Arrays.equals(plaintext, decrypted)) {
+                return false;
+            }
+            ciphertext[0] ^= 0x01;
+            try {
+                HyperBeamCrypto.decrypt(key, nonce, ciphertext, aad);
+                return false;
+            } catch (GeneralSecurityException expected) {
+                return true;
+            }
+        } catch (GeneralSecurityException | RuntimeException e) {
+            log.warn("HyperBeam crypto self-test failed", e);
+            return false;
+        } finally {
+            if (key != null) {
+                Arrays.fill(key, (byte) 0);
+            }
+            if (decrypted != null) {
+                Arrays.fill(decrypted, (byte) 0);
+            }
+        }
     }
 
     private static ThreadFactory newNamedDaemonFactory(String prefix) {

@@ -155,6 +155,41 @@ bool FlutterWindow::OnCreate() {
           HINSTANCE h = ShellExecuteW(
               nullptr, L"open", L"ms-settings:network-status", nullptr, nullptr, SW_SHOWNORMAL);
           result->Success(flutter::EncodableValue(reinterpret_cast<INT_PTR>(h) > 32));
+        } else if (method == "runFirewallHelper") {
+          const wchar_t* kHelperName = L"Allow LAN & HyperBeam Firewall.cmd";
+          std::wstring exe_path = GetExecutablePath();
+          std::wstring exe_dir;
+          size_t sep = exe_path.find_last_of(L"\\/");
+          if (sep != std::wstring::npos) {
+            exe_dir = exe_path.substr(0, sep);
+          }
+          std::vector<std::wstring> candidates;
+          if (!exe_dir.empty()) {
+            candidates.push_back(exe_dir + L"\\" + kHelperName);
+            size_t parent_sep = exe_dir.find_last_of(L"\\/");
+            if (parent_sep != std::wstring::npos) {
+              candidates.push_back(
+                  exe_dir.substr(0, parent_sep) +
+                  L"\\dist_share\\PeerLink-Windows-x64\\" + kHelperName);
+            }
+          }
+          std::wstring cmd_path;
+          for (const auto& candidate : candidates) {
+            DWORD attrs = GetFileAttributesW(candidate.c_str());
+            if (attrs != INVALID_FILE_ATTRIBUTES &&
+                (attrs & FILE_ATTRIBUTE_DIRECTORY) == 0 &&
+                (attrs & FILE_ATTRIBUTE_REPARSE_POINT) == 0) {
+              cmd_path = candidate;
+              break;
+            }
+          }
+          if (cmd_path.empty()) {
+            result->Success(flutter::EncodableValue(false));
+            return;
+          }
+          HINSTANCE h = ShellExecuteW(
+              nullptr, L"runas", cmd_path.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+          result->Success(flutter::EncodableValue(reinterpret_cast<INT_PTR>(h) > 32));
         } else if (method == "getNetworkAdapters") {
           result->Success(flutter::EncodableValue(GetNetworkAdaptersEncodable()));
         } else if (method == "openMobileHotspotSettings") {
@@ -321,6 +356,10 @@ bool FlutterWindow::OnCreate() {
               flutter::EncodableValue(static_cast<int64_t>(st.bytes_sent));
           map[flutter::EncodableValue("bytesReceived")] =
               flutter::EncodableValue(static_cast<int64_t>(st.bytes_received));
+          map[flutter::EncodableValue("encryptedCapable")] =
+              flutter::EncodableValue(st.encrypted_capable);
+          map[flutter::EncodableValue("cryptoSelfTestOk")] =
+              flutter::EncodableValue(st.crypto_self_test_ok);
           map[flutter::EncodableValue("lastError")] = flutter::EncodableValue(st.last_error);
           result->Success(flutter::EncodableValue(map));
         } else if (method == "startServer") {

@@ -56,6 +56,10 @@ public final class HyperBeamCrypto {
             throw new IllegalArgumentException(
                     "streamId must fit in unsigned 32-bit integer [0, 0xFFFFFFFF]: " + streamId);
         }
+        if (frameCounter < 0) {
+            throw new IllegalArgumentException(
+                    "frameCounter must be non-negative: " + frameCounter);
+        }
         ByteBuffer buffer = ByteBuffer.allocate(NONCE_SIZE_BYTES);
         buffer.order(ByteOrder.BIG_ENDIAN);
         buffer.putInt((int) streamId);
@@ -138,16 +142,24 @@ public final class HyperBeamCrypto {
 
         // HKDF-Extract: PRK = HMAC-SHA256(salt, IKM)
         byte[] prk = hmacSha256(effectiveSalt, masterSecret);
+        byte[] expandInput = null;
+        byte[] okm = null;
         try {
             // HKDF-Expand for L = 32 bytes (N = ceil(32 / 32) = 1):
             // T(1) = HMAC-SHA256(PRK, info || 0x01)
             byte[] effectiveInfo = (info == null) ? new byte[0] : info;
-            byte[] expandInput = Arrays.copyOf(effectiveInfo, effectiveInfo.length + 1);
+            expandInput = Arrays.copyOf(effectiveInfo, effectiveInfo.length + 1);
             expandInput[effectiveInfo.length] = 0x01;
-            byte[] okm = hmacSha256(prk, expandInput);
+            okm = hmacSha256(prk, expandInput);
             return Arrays.copyOf(okm, KEY_SIZE_BYTES);
         } finally {
             Arrays.fill(prk, (byte) 0);
+            if (expandInput != null) {
+                Arrays.fill(expandInput, (byte) 0);
+            }
+            if (okm != null) {
+                Arrays.fill(okm, (byte) 0);
+            }
         }
     }
 

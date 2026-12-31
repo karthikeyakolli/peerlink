@@ -468,6 +468,17 @@ class _UnifiedConversationScreenState extends State<UnifiedConversationScreen> {
       if (p.senderDeviceId == (widget.contact.btAddress ?? widget.contact.id) ||
           p.senderName.toLowerCase() == widget.contact.name.toLowerCase()) {
         final msgId = 'in_${DateTime.now().microsecondsSinceEpoch}';
+        String? attachmentName = (p.fileName != null && p.fileName!.trim().isNotEmpty)
+            ? p.fileName!.trim()
+            : null;
+        if (attachmentName == null && p.text.startsWith('📎 ')) {
+          final derived = p.text.substring('📎 '.length).trim();
+          if (derived.isNotEmpty) {
+            attachmentName = derived;
+          }
+        }
+        final attachmentSize =
+            (attachmentName != null && p.sizeBytes > 0) ? p.sizeBytes : null;
         setState(() {
           _lines.add(_ChatLine(
             id: msgId,
@@ -475,6 +486,8 @@ class _UnifiedConversationScreenState extends State<UnifiedConversationScreen> {
             isMe: false,
             status: 'Received',
             timestamp: p.timestamp,
+            attachmentName: attachmentName,
+            attachmentSizeBytes: attachmentSize,
           ));
         });
         unawaited(_history.appendMessage(SavedChatMessage(
@@ -485,6 +498,8 @@ class _UnifiedConversationScreenState extends State<UnifiedConversationScreen> {
           isMe: false,
           status: 'Received',
           timestamp: p.timestamp,
+          attachmentName: attachmentName,
+          attachmentSizeBytes: attachmentSize,
         )));
       }
     });
@@ -634,6 +649,29 @@ class _UnifiedConversationScreenState extends State<UnifiedConversationScreen> {
       status: 'QUEUED',
       timestamp: now,
     )));
+    await _deliverTextMessage(msgId, text);
+  }
+
+  Future<void> _retryMessage(_ChatLine line) async {
+    final msgId = line.id ?? 'out_${DateTime.now().microsecondsSinceEpoch}';
+    setState(() {
+      _errorBanner = null;
+      if (line.id != null) {
+        _updateLineStatusById(line.id!, 'QUEUED');
+      } else {
+        final idx = _lines.indexOf(line);
+        if (idx != -1) {
+          _lines[idx] = _lines[idx].copyWith(id: msgId, status: 'QUEUED');
+        }
+      }
+    });
+    if (line.id != null) {
+      unawaited(_history.updateMessageStatus(_historyKey, msgId, 'QUEUED'));
+    }
+    await _deliverTextMessage(msgId, line.text);
+  }
+
+  Future<void> _deliverTextMessage(String msgId, String text) async {
     final addr = widget.contact.btAddress ?? widget.contact.id;
 
     // 1. Try BLE Mesh first when peer is discovered over Mesh
@@ -901,6 +939,62 @@ class _UnifiedConversationScreenState extends State<UnifiedConversationScreen> {
           ],
         ),
         actions: [
+          Center(
+            child: Tooltip(
+              message: _history.retentionMode == ChatRetentionMode.sevenDays
+                  ? 'Auto-cleans after 7 days (tap to keep)'
+                  : 'Kept until cleared (tap for 7 days)',
+              child: Material(
+                color: const Color(0xFFF1F5F9),
+                borderRadius: BorderRadius.circular(999),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(999),
+                  onTap: () async {
+                    final next = _history.retentionMode == ChatRetentionMode.sevenDays
+                        ? ChatRetentionMode.untilCleared
+                        : ChatRetentionMode.sevenDays;
+                    await _history.setRetentionMode(next);
+                    if (mounted) setState(() {});
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            next == ChatRetentionMode.sevenDays
+                                ? 'Chats auto-clean after 7 days'
+                                : 'Chats kept until you clear them',
+                          ),
+                        ),
+                      );
+                    }
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          _history.retentionMode == ChatRetentionMode.sevenDays
+                              ? Icons.schedule_rounded
+                              : Icons.all_inclusive_rounded,
+                          size: 13,
+                          color: const Color(0xFF475569),
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          _history.retentionMode == ChatRetentionMode.sevenDays ? '7d' : 'Keep',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF334155),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
           IconButton(
             tooltip: 'Voice Call',
             icon: Icon(Icons.call_rounded, color: accent),
@@ -1110,6 +1204,38 @@ class _UnifiedConversationScreenState extends State<UnifiedConversationScreen> {
                                       ],
                                     ],
                                   ),
+                                  if (line.isMe &&
+                                      !line.hasAttachment &&
+                                      (line.status.toUpperCase() == 'FAILED' ||
+                                          line.status.toUpperCase() == 'OFFLINE')) ...[
+                                    const SizedBox(height: 5),
+                                    Material(
+                                      color: Colors.white.withValues(alpha: 0.2),
+                                      borderRadius: BorderRadius.circular(999),
+                                      child: InkWell(
+                                        borderRadius: BorderRadius.circular(999),
+                                        onTap: () => _retryMessage(line),
+                                        child: const Padding(
+                                          padding: EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(Icons.refresh_rounded, size: 12, color: Colors.white),
+                                              SizedBox(width: 3),
+                                              Text(
+                                                'Retry',
+                                                style: TextStyle(
+                                                  color: Colors.white,
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ],
                               ),
                             ),
@@ -1384,8 +1510,8 @@ class _ChatLine {
       (attachmentName != null && attachmentName!.isNotEmpty) ||
       (localPath != null && localPath!.isNotEmpty);
 
-  _ChatLine copyWith({String? status}) => _ChatLine(
-        id: id,
+  _ChatLine copyWith({String? id, String? status}) => _ChatLine(
+        id: id ?? this.id,
         text: text,
         isMe: isMe,
         status: status ?? this.status,

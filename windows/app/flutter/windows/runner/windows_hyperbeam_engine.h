@@ -15,6 +15,8 @@ struct HyperBeamStatus {
   int active_transfers = 0;
   uint64_t bytes_sent = 0;
   uint64_t bytes_received = 0;
+  bool encrypted_capable = true;
+  bool crypto_self_test_ok = false;
   std::string last_error;
 };
 
@@ -107,6 +109,7 @@ class WindowsHyperBeamEngine {
   std::atomic<int> active_transfers_{0};
   std::atomic<uint64_t> bytes_sent_{0};
   std::atomic<uint64_t> bytes_received_{0};
+  bool crypto_self_test_ok_ = false;
 };
 
 #endif  // RUNNER_WINDOWS_HYPERBEAM_ENGINE_H_

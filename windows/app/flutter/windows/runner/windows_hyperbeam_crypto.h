@@ -32,6 +32,9 @@ bool Aes256GcmDecrypt(const std::vector<uint8_t>& key,
                       const std::vector<uint8_t>& ciphertext_and_tag,
                       std::vector<uint8_t>* out_plaintext);
 
+// Verifies HKDF-SHA256 + AES-256-GCM round-trip and tamper rejection.
+bool SelfTest();
+
 }  // namespace hyperbeam_crypto
 
 #endif  // RUNNER_WINDOWS_HYPERBEAM_CRYPTO_H_

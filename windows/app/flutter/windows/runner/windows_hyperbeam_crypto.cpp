@@ -184,4 +184,56 @@ bool Aes256GcmDecrypt(const std::vector<uint8_t>& key,
   return ok;
 }
 
+bool SelfTest() {
+  static const uint8_t kIkm[] = {'P', 'L', 'H', 'B', '/', '1', '-', 's',
+                                 'e', 'l', 'f', '-', 't', 'e', 's', 't',
+                                 '-', 'i', 'k', 'm'};
+  static const uint8_t kSalt[] = {0x01, 0x02, 0x03, 0x04, 0x05, 0x06,
+                                  0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C,
+                                  0x0D, 0x0E, 0x0F, 0x10};
+  static const uint8_t kInfo[] = {'p', 'e', 'e', 'r', 'l', 'i', 'n', 'k',
+                                  '-', 'h', 'b', '-', 'v', '1'};
+  static const uint8_t kNonce[kNonceBytes] = {0x00, 0x00, 0x00, 0x01,
+                                              0x00, 0x00, 0x00, 0x00,
+                                              0x00, 0x00, 0x00, 0x01};
+  static const uint8_t kAad[] = {'P', 'L', 'H', 'B', 0x01};
+  static const uint8_t kPlaintext[] = {'H', 'y', 'p', 'e', 'r', 'B', 'e', 'a',
+                                       'm', '-', 'G', 'C', 'M', '-', 'O', 'K'};
+
+  std::vector<uint8_t> key;
+  std::vector<uint8_t> ciphertext_and_tag;
+  std::vector<uint8_t> decrypted;
+
+  if (!DeriveKeyHkdfSha256(
+          std::vector<uint8_t>(kIkm, kIkm + sizeof(kIkm)),
+          std::vector<uint8_t>(kSalt, kSalt + sizeof(kSalt)),
+          std::vector<uint8_t>(kInfo, kInfo + sizeof(kInfo)), &key) ||
+      key.size() != kKeyBytes) {
+    return false;
+  }
+
+  std::vector<uint8_t> nonce(kNonce, kNonce + sizeof(kNonce));
+  std::vector<uint8_t> aad(kAad, kAad + sizeof(kAad));
+  std::vector<uint8_t> plaintext(kPlaintext, kPlaintext + sizeof(kPlaintext));
+
+  bool ok = false;
+  if (Aes256GcmEncrypt(key, nonce, aad, plaintext, &ciphertext_and_tag) &&
+      ciphertext_and_tag.size() == plaintext.size() + kTagBytes &&
+      Aes256GcmDecrypt(key, nonce, aad, ciphertext_and_tag, &decrypted) &&
+      decrypted == plaintext) {
+    // Flip a ciphertext/tag byte and confirm authentication fails.
+    ciphertext_and_tag[0] ^= 0x01;
+    std::vector<uint8_t> tampered_out;
+    ok = !Aes256GcmDecrypt(key, nonce, aad, ciphertext_and_tag, &tampered_out);
+  }
+
+  if (!key.empty()) {
+    SecureZeroMemory(key.data(), key.size());
+  }
+  if (!decrypted.empty()) {
+    SecureZeroMemory(decrypted.data(), decrypted.size());
+  }
+  return ok;
+}
+
 }  // namespace hyperbeam_crypto

@@ -207,6 +207,17 @@ class DesktopShellBridge {
     }
   }
 
+  /// Launches the bundled Firewall helper script (`Allow LAN & HyperBeam Firewall.cmd`)
+  /// via UAC elevation only when explicitly invoked by the user.
+  Future<bool> runFirewallHelper() async {
+    if (!Platform.isWindows) return false;
+    try {
+      return await _channel.invokeMethod<bool>('runFirewallHelper') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Queries live Windows network adapters (USB RNDIS, Wi-Fi, Ethernet) with link speeds.
   Future<List<WindowsNetworkAdapter>> getNetworkAdapters() async {
     if (!Platform.isWindows) return const [];

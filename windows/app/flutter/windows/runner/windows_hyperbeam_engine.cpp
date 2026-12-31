@@ -1,4 +1,5 @@
 #include "windows_hyperbeam_engine.h"
+#include "windows_hyperbeam_crypto.h"
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -587,7 +588,8 @@ struct WindowsHyperBeamEngine::RuntimeState {
 };
 
 WindowsHyperBeamEngine::WindowsHyperBeamEngine()
-    : runtime_(std::make_unique<RuntimeState>()) {}
+    : runtime_(std::make_unique<RuntimeState>()),
+      crypto_self_test_ok_(hyperbeam_crypto::SelfTest()) {}
 
 WindowsHyperBeamEngine::~WindowsHyperBeamEngine() {
   Dispose();
@@ -1454,6 +1456,8 @@ HyperBeamStatus WindowsHyperBeamEngine::GetStatus() const {
   status.active_transfers = active_transfers_.load();
   status.bytes_sent = bytes_sent_.load();
   status.bytes_received = bytes_received_.load();
+  status.encrypted_capable = true;
+  status.crypto_self_test_ok = crypto_self_test_ok_;
   return status;
 }
 

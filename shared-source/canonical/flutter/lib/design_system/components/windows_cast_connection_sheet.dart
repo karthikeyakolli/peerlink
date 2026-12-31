@@ -330,6 +330,23 @@ class _WindowsCastConnectionSheetState
                           DesktopShellBridge.instance.openSettingsPage('hotspot'),
                     ),
                     ActionChip(
+                      avatar: const Icon(Icons.security_rounded, size: 16),
+                      label: const Text('Allow Firewall'),
+                      onPressed: () async {
+                        final ok = await DesktopShellBridge.instance
+                            .runFirewallHelper();
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              ok ? 'Firewall prompt opened' : 'Helper not found',
+                            ),
+                            duration: const Duration(seconds: 2),
+                          ),
+                        );
+                      },
+                    ),
+                    ActionChip(
                       avatar: const Icon(Icons.bluetooth_rounded, size: 16),
                       label: const Text('BT Tether'),
                       onPressed: () => DesktopShellBridge.instance
